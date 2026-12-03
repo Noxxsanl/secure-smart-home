@@ -14,10 +14,14 @@ static uint32_t s_rate;
 
 esp_err_t board_audio_init(void)
 {
-#if CONFIG_NODE_AUDIO_ENABLE
+#if CONFIG_NODE_SPK_ENABLE || CONFIG_NODE_MIC_ENABLE
     if (s_mic != NULL || s_spk != NULL) {
         return ESP_OK;
     }
+    bool started = false;     /* có ít nhất một phần chạy */
+    esp_err_t first_err = ESP_OK;
+
+#if CONFIG_NODE_MIC_ENABLE
     /* Mic và loa mỗi bên 1 cổng I2S (khác chân xung nhịp) để không phụ thuộc nhau. */
     const drv_mic_config_t mic = {
         .port = I2S_NUM_1,
@@ -30,26 +34,46 @@ esp_err_t board_audio_init(void)
 #endif
     };
     esp_err_t mic_err = drv_mic_init(&mic, &s_mic);
-    if (mic_err != ESP_OK) {
-        ESP_LOGW(TAG, "mic INMP441 not started (%s): check SCK/WS/SD in menuconfig", esp_err_to_name(mic_err));
+    if (mic_err == ESP_OK) {
+        started = true;
+    } else {
+        first_err = mic_err;
+        ESP_LOGW(TAG, "mic INMP441 not started (%s): check SCK/WS/SD in menuconfig (Node S3: âm thanh)",
+                 esp_err_to_name(mic_err));
     }
+#endif
 
+#if CONFIG_NODE_SPK_ENABLE
     const drv_speaker_config_t spk = {
         .port = I2S_NUM_0,
         .bclk_gpio = CONFIG_NODE_SPK_PIN_BCLK,
         .ws_gpio = CONFIG_NODE_SPK_PIN_LRCLK,
         .dout_gpio = CONFIG_NODE_SPK_PIN_DIN,
-        .sd_gpio = CONFIG_NODE_SPK_PIN_CTRL,
+        .sd_gpio = CONFIG_NODE_SPK_PIN_SD,
         .sample_rate_hz = CONFIG_NODE_AUDIO_SAMPLE_RATE,
         .volume_pct = CONFIG_NODE_SPK_VOLUME,
     };
     esp_err_t spk_err = drv_speaker_init(&spk, &s_spk);
-    if (spk_err != ESP_OK) {
-        ESP_LOGW(TAG, "speaker NS4168 not started (%s): check BCLK/LRCLK/DIN in menuconfig", esp_err_to_name(spk_err));
+    if (spk_err == ESP_OK) {
+        started = true;
+#if CONFIG_NODE_SPK_PIN_SD < 0
+        ESP_LOGI(TAG, "speaker MAX98357A on I2S0: BCLK %d, LRC %d, DIN %d, SD not connected (amp always on)",
+                 CONFIG_NODE_SPK_PIN_BCLK, CONFIG_NODE_SPK_PIN_LRCLK, CONFIG_NODE_SPK_PIN_DIN);
+#else
+        ESP_LOGI(TAG, "speaker MAX98357A on I2S0: BCLK %d, LRC %d, DIN %d, SD GPIO %d", CONFIG_NODE_SPK_PIN_BCLK,
+                 CONFIG_NODE_SPK_PIN_LRCLK, CONFIG_NODE_SPK_PIN_DIN, CONFIG_NODE_SPK_PIN_SD);
+#endif
+    } else {
+        if (first_err == ESP_OK) {
+            first_err = spk_err;
+        }
+        ESP_LOGW(TAG, "speaker MAX98357A not started (%s): check BCLK/LRC/DIN in menuconfig (Node S3: âm thanh)",
+                 esp_err_to_name(spk_err));
     }
+#endif
 
-    if (mic_err != ESP_OK && spk_err != ESP_OK) {
-        return mic_err;
+    if (!started) {
+        return first_err;
     }
     s_rate = CONFIG_NODE_AUDIO_SAMPLE_RATE;
     return ESP_OK;
@@ -77,6 +101,12 @@ esp_err_t board_audio_tone(uint32_t freq_hz, uint32_t duration_ms)
 {
     ESP_RETURN_ON_FALSE(s_spk != NULL, ESP_ERR_INVALID_STATE, TAG, "speaker not initialised");
     return drv_speaker_tone(s_spk, freq_hz, duration_ms);
+}
+
+esp_err_t board_audio_silence(uint32_t duration_ms)
+{
+    ESP_RETURN_ON_FALSE(s_spk != NULL, ESP_ERR_INVALID_STATE, TAG, "speaker not initialised");
+    return drv_speaker_silence(s_spk, duration_ms);
 }
 
 esp_err_t board_audio_play(const int16_t *pcm, size_t samples, uint32_t timeout_ms)

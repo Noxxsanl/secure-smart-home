@@ -1,5 +1,7 @@
 # Hướng Dẫn Demo: Threat Model & Kịch Bản Tấn Công
 
+> **Lưu ý (2026-11-28):** tài liệu này viết cho bản Prototype (MQTT 1883, firmware Arduino, route `/api/auth` · `/api/devices`, role viewer, brute force HTTP làm khoá gateway). Kịch bản, tham số và kết quả kỳ vọng HIỆN HÀNH của `attack_demo.sh` · `attack_demo_extended.sh` · `check_mqtt_*.sh` nằm ở [ATTACK_SIMULATION_GUIDE.md — mục 0](ATTACK_SIMULATION_GUIDE.md).
+
 > **Mục tiêu tài liệu:** Hướng dẫn từng bước thực hiện demo 11 kịch bản tấn công trên hệ thống IoT, giải thích cơ chế kỹ thuật bên trong, và kiểm tra phản ứng của hệ thống — phục vụ báo cáo/thuyết trình môn An Toàn Hệ Thống Nhúng và IoT.
 
 ---

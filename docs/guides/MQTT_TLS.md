@@ -9,7 +9,7 @@
 | **Yêu cầu** | FR-12.3 (MUST): MQTT Gateway ↔ Backend dùng TLS. FR-12.4 (MUST): tắt `allow_anonymous`, mỗi Gateway có danh tính riêng và ACL theo topic. NFR-S1 |
 | **Trạng thái** | FR-12.3 và FR-12.4 **đã có code** (mTLS bắt buộc + ACL theo CN chứng chỉ + CRL thu hồi). Đã kiểm trên broker thật chạy trong container tạm (2026-11-16): không cert → bị từ chối, cert bị thu hồi → bị từ chối, publish topic gateway khác → `Not authorized`, gateway nghe `#`/`$SYS` → không nhận gì, giả client id backend → bị ép về CN. **Chưa kiểm tra đầu-cuối với Gateway ESP32 thật** |
 | **Ngày kiểm tra** | 2026-09-27 (TLS một chiều); 2026-11-16 (mTLS + ACL) |
-| **Cập nhật** | 2026-11-16 |
+| **Cập nhật** | 2026-11-24 — đối chiếu lại code: thêm §2.4 (nội dung ACL, 4 kết nối backend, 7 topic), log mẫu của Gateway ESP-IDF, bảng xử lý sự cố theo log `gw_mqtt` (bỏ mục thời Arduino), lỗ hổng còn mở V-11 |
 
 ---
 
@@ -223,7 +223,7 @@ flowchart LR
 - Số `#` là mã phép thử ở [mục 3](#3-những-gì-đã-kiểm-tra) (⑤–⑦ do `check_mqtt_tls.sh` và `check_mqtt_acl.sh`).
 - TLS chặn được nghe lén, giả mạo broker, kết nối plaintext và hạ cấp giao thức (① đến ④). mTLS + ACL (⑤ đến ⑦) chặn kẻ không có chứng chỉ client và giới hạn một gateway bị chiếm trong topic của chính nó.
 - Một gateway bị chiếm vẫn publish được dữ liệu sai **dưới danh nghĩa chính nó**; chữ ký Node (Gateway không giữ secret Node) khiến nó không giả được số đo của Node ([Bảo mật](../SECURITY_ARCHITECTURE.md)). Đây là lý do hệ thống giữ cả TLS, ACL lẫn HMAC.
-- ① mới được xác nhận qua handshake (#4, #5). Chưa có ảnh Wireshark chụp trên mạng LAN thật (xem bước 7 ở mục 4).
+- ① mới được xác nhận qua handshake (#4, #5). Chưa có ảnh Wireshark chụp trên mạng LAN thật (xem bước 8 ở mục 4).
 
 ---
 
@@ -252,8 +252,8 @@ flowchart LR
 | `infra/pki/gen_mqtt_certs.sh` | Sinh CA nội bộ (tuỳ chọn mã hoá `ca.key` bằng `CA_KEY_PASS`), `server.crt` cho broker, `web.crt` riêng cho nginx (SAN `localhost`, `admin/operator/user.localhost`, IP), `clients/iot-backend-*.crt` (4 kết nối backend), `ca.crl` |
 | `infra/pki/gen_mqtt_client.sh` (mới) | `<gateway_id>`: cấp cert client ECDSA CN = `gateway_id`, ghi `firmware/.../08_lvgl_Porting/certs/mqtt_client.{crt,key}`; `--revoke <id>`: đưa vào CRL |
 | `Makefile` | `make gateway-cert GW=<id>`, `make revoke-gateway GW=<id>`, `make test-mqtt-acl GW=<id>` |
-| `tests/security/check_mqtt_tls.sh` | 5 phép thử mTLS (xem mục 3) |
-| `tests/security/check_mqtt_acl.sh` (mới) | Kiểm mTLS + ACL của broker đang chạy (container tạm) |
+| `tests/security/check_mqtt_tls.sh` | 6 phép thử mTLS (xem mục 3; phép thử 6 — cert client do CA khác ký — thêm 2026-11-28) |
+| `tests/security/check_mqtt_acl.sh` (mới) | Kiểm mTLS + ACL của broker đang chạy (container tạm); cert đã thu hồi → phép thử R (xem đầu script) |
 | `compose.yaml`, `compose.prod.yaml` | Broker mount `acl`, `ca.crl`; backend mount `clients/` và đặt `MQTT_CLIENT_CERT_DIR=/certs/clients` |
 | `backend/src/infrastructure/mqtt/broker.ts` | `connectBroker()` dùng `mqtts://`, `ca`, `cert`/`key` của kết nối tương ứng, `rejectUnauthorized: true`; thiếu CA/cert thì dừng |
 | `backend/src/modules/telemetry/features/ingest-mqtt/`, `control/features/command-ack/`, heartbeat, camera-event (consumer) | Mỗi consumer dùng chứng chỉ riêng; so `gateway_id` payload với topic |
@@ -289,7 +289,48 @@ flowchart LR
 | `clients/iot-backend-*.crt/.key` | 4 kết nối MQTT của backend (`iot-backend-data`, `-commands`, `-heartbeat`, `-camera`) | Backend |
 | `issued/<gateway_id>.crt` | Sổ cái cert gateway đã cấp (để thu hồi) | **Không** |
 
-Thời hạn: CA 3650 ngày, cert server 825 ngày.
+Thời hạn (`infra/pki/lib.sh`): CA 3650 ngày (`CA_DAYS`, RSA-2048); cert server, web, backend và gateway 825 ngày
+(`LEAF_DAYS`). Cert gateway dùng khoá EC P-256; cert server/web/backend RSA-2048. Script ghi sổ cert gateway đã cấp ở
+`issued/<gateway_id>.crt` để thu hồi được.
+
+### 2.4. Nội dung ACL và bốn kết nối của backend
+
+`infra/mosquitto/acl` (viết gọn — phần backend trong file là các khối `user …` + `topic read|write …`; username = CN chứng
+chỉ; không có dòng nào cho phép → bị từ chối, kể cả `$SYS/#`):
+
+```text
+# Gateway: %u = CN = gateway_id
+pattern write gateway/%u/data
+pattern write home/+/gateway/%u/heartbeat
+pattern write home/+/gateway/%u/device/+/command/ack
+pattern write home/+/gateway/%u/device/+/camera/event
+pattern read  home/+/gateway/%u/device/+/command
+pattern read  home/+/gateway/%u/command
+pattern read  home/+/gateway/%u/ota/command
+
+# Backend: 4 kết nối, mỗi kết nối một chứng chỉ
+user iot-backend-data        → topic read  gateway/+/data
+user iot-backend-heartbeat   → topic read  home/+/gateway/+/heartbeat
+user iot-backend-camera      → topic read  home/+/gateway/+/device/+/camera/event
+user iot-backend-commands    → topic read  home/+/gateway/+/device/+/command/ack
+                               topic write home/+/gateway/+/device/+/command
+                               topic write home/+/gateway/+/command
+                               topic write home/+/gateway/+/ota/command
+```
+
+| Topic | Ai publish | Ai đọc | QoS | Chữ ký (chi tiết [API_DESIGN](../API_DESIGN.md) §3, §9) |
+|---|---|---|:-:|---|
+| `gateway/<gw>/data` | Gateway | `iot-backend-data` | 1 | `v2|gw` + `v2|sn` (Node) + `sn_ctr` |
+| `home/<h>/gateway/<gw>/heartbeat` | Gateway, 30 s | `iot-backend-heartbeat` | 0 | `v2|hb` + `ctr` |
+| `home/<h>/gateway/<gw>/device/<dev>/command` | `iot-backend-commands` | Gateway | 1 | `<command_id>:<device_id>:<action>:<ts>` |
+| `home/<h>/gateway/<gw>/device/<dev>/command/ack` | Gateway | `iot-backend-commands` | 1 | `v2|ack` |
+| `home/<h>/gateway/<gw>/device/<cam>/camera/event` | Gateway | `iot-backend-camera` | 1 | `v2|evt` |
+| `home/<h>/gateway/<gw>/command` | `iot-backend-commands` | Gateway | 1 | như lệnh thiết bị (`restart`, `factory_reset`) |
+| `home/<h>/gateway/<gw>/ota/command` | `iot-backend-commands` | Gateway | 1 | `<job_id>:<version>:<ts>` |
+
+Lộ khoá của kết nối đọc số đo không gửi được lệnh. Backend còn kiểm lại thứ ACL không kiểm được: `gateway_id` trong
+payload = id trên topic (`401 TOPIC_MISMATCH`), `home_id` trên topic heartbeat = nhà của gateway, chữ ký và bộ đếm từng gói.
+Tên kết nối backend phải khớp `^iot-backend-[a-z]+$` trước khi ghép đường dẫn file cert (`backend/src/infrastructure/mqtt/broker.ts`).
 
 ---
 
@@ -416,6 +457,13 @@ mqtt-broker  | ... Opening ipv4 listen socket on port 8883.
 backend        | [mqttData] connected, subscribing to gateway/+/data
 ```
 
+Phía Gateway (`idf.py monitor`) khi nối thành công:
+
+```
+I (…) gw_mqtt: connecting to mqtts://192.168.1.100:8883 as gw-s3-demo-01
+I (…) gw_mqtt: connected to broker
+```
+
 Chạy không dùng Docker thì làm theo [`CHAY_LOCAL.md`](CHAY_LOCAL.md) Bước 3 (config broker local có TLS + ACL).
 
 ### Bước 6 — Nạp firmware gateway
@@ -470,13 +518,16 @@ nginx (443) dùng `web.crt` do cùng CA ký, nên trình duyệt/điện thoại
 | Backend log `[mqttData] error: self-signed certificate in certificate chain` | Backend đang dùng một CA khác với CA đã ký cert của broker | Trỏ `MQTT_CA_FILE` về `infra/mosquitto/certs/ca.crt` hiện tại. Khởi động lại broker sau khi sinh cert |
 | Backend log `Hostname/IP does not match certificate's altnames` | `MQTT_HOST` không có trong SAN | Dùng `localhost`/`mqtt-broker`, hoặc sinh lại cert kèm host đó |
 | Backend log `connect ECONNREFUSED ...:1884` | `.env` cũ vẫn còn `MQTT_PORT=1884` | Đổi thành `MQTT_PORT=8883` |
-| Gateway log `FAILED (rc=-2, TLS: X509 - Certificate verification failed ...)` | `MQTT_BROKER2_HOST` không có trong SAN, hoặc firmware đang chứa CA cũ | Sinh lại cert với đúng IP. Nếu đã thay CA thì build và nạp lại firmware |
-| Gateway log `FAILED (rc=-2)` và không có dòng TLS | Không mở được TCP tới `IP:8883` | Kiểm tra IP, firewall (bước 6), container Broker MQTT có đang chạy không |
+| Gateway log `gw_mqtt: transport error: tls 0x…, sock errno 0`, trước đó `esp-tls-mbedtls: … verify … failed` | Host trong NVS `cloud/mqtt_uri` không có trong SAN của `server.crt`, hoặc firmware đang nhúng CA cũ | Sinh lại cert với đúng IP (`gen_mqtt_certs.sh <IP>`). Nếu đã thay CA thì chép `ca.crt` vào `certs/mqtt_ca.crt`, build và nạp lại firmware |
+| Gateway log `gw_mqtt: transport error: tls 0x0, sock errno 113/104/…` (không có lỗi TLS) | Không mở được TCP tới `IP:8883` | Kiểm tra IP, firewall (bước 7), container `mqtt-broker` có đang chạy không |
+| Gateway log `gw_mqtt: missing MQTT client certificate (NVS cloud/mqtt_cert, cloud/mqtt_key)` | NVS chưa có cert/khoá client | Bước 3: thêm 2 dòng `mqtt_cert`, `mqtt_key` vào `nvs_dev.csv`, nạp lại NVS |
+| Gateway log `gw_mqtt: connection refused by broker (code 5) — client certificate revoked or CN not allowed` | Broker từ chối danh tính | Kiểm CN = `identity/device_uuid`; cert có bị `--revoke` chưa (cấp lại bằng `--force` nếu cần) |
+| Gateway log `gw_tls: DEV: … without TLS` | Đang build với `CONFIG_GW_DEV_ALLOW_PLAINTEXT=y` và URI `mqtt://` | Tắt cờ DEV, dùng `mqtts://` (broker không còn cổng plaintext) |
 | Build firmware cảnh báo thiếu `certs/mqtt_ca.crt` | Chưa chép CA vào project gateway | Chép `infra/mosquitto/certs/ca.crt` vào `certs/mqtt_ca.crt` (chạy `gen_mqtt_certs.sh` trước) |
 | `check_mqtt_tls.sh` báo không đạt ở phép thử 1 | Broker chưa bật TLS, sai cổng, sai tên/IP, hoặc thiếu `clients/iot-backend-data.*` | Xem log của broker. Chạy lại `gen_mqtt_certs.sh <IP>`, rồi script với đúng `host port` |
 | Gateway log TLS handshake fail dù CA đúng | Chưa nạp `cloud/mqtt_cert`/`mqtt_key` vào NVS, cert đã bị thu hồi, hoặc cert/khoá không khớp nhau | Chạy lại `gen_mqtt_client.sh <gateway_id>` (thêm `--force` nếu đã cấp), nạp lại NVS. Xem log broker: `tlsv1 alert` / `certificate revoked` |
 | Backend log `[mqtt…] error: … alert certificate required` hoặc `bad certificate` | Chưa có `clients/iot-backend-*.crt`, hoặc `MQTT_CLIENT_CERT_DIR` sai | Chạy lại `gen_mqtt_certs.sh <IP>`; chạy ngoài Docker thì trỏ `MQTT_CLIENT_CERT_DIR` tới `infra/mosquitto/certs/clients` |
-| Gateway kết nối được nhưng publish bị bỏ/ngắt, log broker `Denied PUBLISH` | Topic/gateway_id không khớp CN | Cert phải cấp đúng `gateway_id` của thiết bị (CN = `identity/device_uuid`) |
+| Gateway kết nối được nhưng backend không nhận gói | Topic mang `gateway_id` khác CN: broker bỏ gói âm thầm (MQTT 3.1.1; chỉ thấy `Denied PUBLISH` khi tạm bật `log_type debug`); hoặc `gateway_id` trong payload ≠ topic → backend `401 TOPIC_MISMATCH` (audit `GATEWAY_AUTH_FAIL`) | Cert phải cấp đúng `gateway_id` của thiết bị (CN = `identity/device_uuid`); kiểm bằng `check_mqtt_acl.sh` |
 | Gateway cũ (gói v1) bị backend `401 PROTOCOL_V1_DISABLED` | Chưa nạp firmware Node + Gateway giao thức v2 | Nạp lại cả hai ([API_DESIGN](../API_DESIGN.md) §3); chỉ tạm dùng `DEVICE_HMAC_V1=true` khi chuyển tiếp (biến này nay bao cả heartbeat, ack và sự kiện camera dạng cũ; Camera ↔ Gateway không có chế độ cũ nên nạp Camera + Gateway cùng lúc) |
 
 Cần thay CA (ví dụ khi `ca.key` bị lộ): xoá `infra/mosquitto/certs/ca.crt` và `ca.key`, chạy lại script, khởi động lại broker và backend, rồi **build lại firmware và cấp + nạp lại cert client cho mọi gateway** (cert cũ do CA cũ ký không còn hợp lệ). Cert client của backend và `web.crt` cũng được cấp lại.
@@ -496,6 +547,7 @@ FR-12.4 (tắt `allow_anonymous`, ACL theo gateway) và mTLS **đã làm** (2026
 | Cấp cert client lúc provisioning (CSR trên thiết bị) | — | Hiện cấp bằng script trên máy chủ rồi nạp tay NVS; khoá riêng đi qua máy dev | Gateway tự sinh khoá, gửi CSR qua kênh provisioning ([WiFi Provisioning](../firmware/SMART_HOME_WIFI_PROVISIONING.md)) |
 | Khoá riêng của CA không có passphrase mặc định | — | Chỉ mã hoá khi đặt `CA_KEY_PASS`; nếu không `ca.key` nằm dạng rõ trên máy dev (gitignore, không mount vào container) | Dùng `CA_KEY_PASS`; production lưu CA tách khỏi máy chạy dịch vụ (HSM/KMS) |
 | Thu hồi cần khởi động lại broker | — | Mosquitto đọc `ca.crl` lúc khởi động | Chấp nhận cho demo; sau này reload hoặc dùng Dynamic Security |
+| Khoá gateway trên Dashboard không thu hồi cert; `--force` cấp lại không thu hồi cert cũ (audit V-11) | — | Gateway bị khoá vẫn nối được broker và nghe lệnh topic của nó (backend bỏ gói dữ liệu); cấp lại bằng `--force` để lại 2 cert hợp lệ | `--force` tự `--revoke` bản cũ; khoá gateway → gọi thu hồi + nạp lại broker; bắt buộc `CA_KEY_PASS` |
 | Kiểm tra trên Gateway ESP32 thật | — | Xem mục 3.1, "Chưa kiểm tra" | Làm theo mục 4, ghi kết quả vào bảng ở mục 3 |
 
 HTTPS cho `/api/device/**`: **đã làm** — nginx 443 (`web.crt`), 80 → 301 https; Gateway gọi HTTPS và kiểm chứng bằng CA ([LEN_SERVER](LEN_SERVER.md)).

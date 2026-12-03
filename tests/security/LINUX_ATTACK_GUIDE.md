@@ -1,5 +1,7 @@
 # Hướng dẫn mô phỏng tấn công IoT — Ubuntu Linux (VMware) → Server Windows
 
+> **Lưu ý (2026-11-28):** tài liệu này viết cho bản Prototype (MQTT 1883, firmware Arduino, route `/api/auth` · `/api/devices`, role viewer, brute force HTTP làm khoá gateway). Kịch bản, tham số và kết quả kỳ vọng HIỆN HÀNH của `attack_demo.sh` · `attack_demo_extended.sh` · `check_mqtt_*.sh` nằm ở [ATTACK_SIMULATION_GUIDE.md — mục 0](ATTACK_SIMULATION_GUIDE.md).
+
 > **Môi trường:**
 > - **Máy server:** Windows 11 — chạy hệ thống IoT qua Docker (backend :5000, frontend :3000)
 > - **Máy tấn công:** Ubuntu Linux trên VMware Workstation

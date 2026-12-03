@@ -1,10 +1,16 @@
-# IOT_NODE_NETWORK.md
+# IOT_NODE_NETWORK.md — Mạng thiết bị: phần cứng, giao thức từng chặng, luồng dữ liệu
 
-> **Mạng node IoT của đồ án — phần cứng, giao thức từng chặng và luồng dữ liệu từ node tới client.**
-> Đường đi: **Node (ESP32-CAM, Node phòng khách) → Gateway (Waveshare ESP32-S3-Touch-LCD-4.3B-BOX) → Server (Broker MQTT TLS + Backend) → Client (Web Dashboard, Mobile)**.
-> Tài liệu này mô tả **thiết kế đích cho bộ phần cứng demo**. Hiện trạng code (gateway ESP32 DOIT + `sensor-node` gửi qua Broker 1) nằm ở mục 9. Nguyên tắc chung (ESP-NOW cho node, Local AP cho camera, key hierarchy) đã chốt ở [WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md); cấu trúc firmware ESP-IDF ở [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md); bảng tổng hợp mọi API (hiện có + dự kiến) ở [API Design](../API_DESIGN.md). Tài liệu này **không lặp lại** các phần đó mà áp chúng vào phần cứng cụ thể.
+> **Phạm vi.** Bộ phần cứng demo và đường đi dữ liệu **Node / Camera → Gateway → Server → Web/App** như **đang hiện thực**
+> (đọc lại firmware 3 board + backend ngày 2026-11-24). Phần chưa làm ghi "**Chưa làm**"; câu hỏi còn mở ở §10.
 >
-> **Trạng thái:** bản thiết kế; code Gateway, Camera, Node phòng khách đã có (mục 8). Phần cứng Node phòng khách đã chốt (mục 4.3, 2026-11-13). Các hợp đồng đánh dấu **(đề xuất)** chưa có ở backend.
+> **Trạng thái kiểm chứng.** Đã chạy trên board trước 2026-11-16: Node → Gateway (số đo 10 s), IR điều hoà, Camera → Gateway
+> (ảnh + xem trực tiếp trên LCD), Gateway → Server. Bản chữ ký v2 + bộ đếm (2026-11-16): build đạt, **chưa nạp lại board**;
+> xem từ xa (web 2026-11-13, mobile 2026-11-16): backend + firmware đã viết, **chưa thử đầu-cuối với phần cứng**.
+>
+> **Đọc kèm.** Kiến trúc firmware (tầng, task, NVS, phân vùng): [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) · provisioning/ghép
+> nối đích: [WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md) · hợp đồng đầy đủ: [API_DESIGN](../API_DESIGN.md) §3, §8–§11 ·
+> giải thích code: [docs/code/FIRMWARE.md](../code/FIRMWARE.md) · nạp + nối server: [NAP_CAMERA_GATEWAY](../guides/NAP_CAMERA_GATEWAY.md),
+> [LEN_SERVER](../guides/LEN_SERVER.md) · màn hình: [MAN_HINH_GATEWAY](../guides/MAN_HINH_GATEWAY.md), [MAN_HINH_NODE](../guides/MAN_HINH_NODE.md).
 
 ---
 
@@ -18,7 +24,7 @@
 6. [Luồng dữ liệu chính](#6-luồng-dữ-liệu-chính)
 7. [Đồng bộ thời gian và chạy khi mất Internet](#7-đồng-bộ-thời-gian-và-chạy-khi-mất-internet)
 8. [Tổ chức firmware](#8-tổ-chức-firmware)
-9. [Hiện trạng và lộ trình chuyển đổi](#9-hiện-trạng-và-lộ-trình-chuyển-đổi)
+9. [Hiện trạng và lộ trình](#9-hiện-trạng-và-lộ-trình)
 10. [Câu hỏi còn mở](#10-câu-hỏi-còn-mở)
 11. [Nguồn tham khảo](#11-nguồn-tham-khảo)
 
@@ -28,15 +34,18 @@
 
 | Thiết bị | Phần cứng | Kết nối lên trên | Vai trò |
 |---|---|---|---|
-| **Gateway** | Waveshare ESP32-S3-Touch-LCD-4.3B-BOX (ESP32-S3, 16 MB flash, 8 MB PSRAM, LCD 4.3" cảm ứng) | WiFi Station → router nhà → Internet → Broker MQTT (TLS) và Backend (HTTPS) | Thiết bị **duy nhất** giữ WiFi thật của khách. Gom dữ liệu node, xác thực HMAC lớp 1, ký HMAC lớp 2, chuyển lệnh xuống node, hiển thị và điều khiển tại chỗ trên màn hình |
-| **Camera cửa** | ESP32-CAM (giả định module AI-Thinker, OV2640) | ESP-NOW (điều khiển, sự kiện) + WiFi vào **Local AP của Gateway** (ảnh và luồng MJPEG) | Chụp ảnh khi có chuyển động hoặc khi được yêu cầu; phát luồng hình trực tiếp về Gateway khi có người xem |
-| **Node phòng khách** | Mạch tự thiết kế — **chờ chi tiết** | ESP-NOW tới Gateway | Cảm biến môi trường + điều khiển thiết bị trong phòng khách (theo Kit ở [Kiến trúc sản phẩm](../SMART_HOME_PRODUCT_ARCHITECTURE.md) §4.1) |
+| **Gateway** | Waveshare ESP32-S3-Touch-LCD-4.3B-BOX (ESP32-S3 N16R8: 16 MB flash, 8 MB PSRAM; LCD 4.3" 800×480 cảm ứng; RTC) | Wi-Fi Station → router nhà → Server: MQTT mTLS 8883, HTTPS/WSS 443 | Thiết bị **duy nhất** giữ Wi-Fi thật. Gom số đo, kiểm MAC/giờ/bộ đếm, ký lớp 2, chuyển lệnh xuống node, nhận ảnh/luồng camera, hiển thị + điều khiển tại chỗ |
+| **Camera cửa** | ESP32-CAM AI-Thinker (OV2640, 4 MB flash, 4 MB PSRAM) + PIR GPIO13 | ESP-NOW (sự kiện, lệnh chụp, giờ) + Wi-Fi vào **Local AP của Gateway** (ảnh, luồng MJPEG) | Chụp khi có chuyển động hoặc theo lệnh; phát luồng khi Gateway yêu cầu |
+| **Node phòng khách** | PCB tự thiết kế, ESP32-S3-WROOM-1 N16R8 + SHT31 + TFT 3.5" cảm ứng + relay đèn/quạt + động cơ bước rèm + IR điều hoà | ESP-NOW tới Gateway | Đo nhiệt/ẩm; điều khiển đèn, quạt, rèm (0–100 %), điều hoà (IR, học mã); màn hình tại chỗ |
 
 Ba quyết định chính:
 
-1. **Node không bao giờ nói chuyện trực tiếp với Server.** Mọi dữ liệu đi qua Gateway, đúng mô hình "chỉ Gateway giữ WiFi thật" của [WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md) §2.
-2. **Hợp đồng Gateway ↔ Backend giữ nguyên** (`gateway/+/data`, lệnh `home/.../command`). Chỉ chặng Node ↔ Gateway đổi từ MQTT Broker 1 sang ESP-NOW. Backend không phải sửa để chạy được telemetry và lệnh.
-3. **Ảnh và luồng hình camera đi Camera → Gateway**, không NAT camera ra Internet. Luồng trực tiếp xem trên màn hình Gateway là mục tiêu chính; xem từ xa trên Mobile thì Gateway chuyển tiếp lên Backend (mở rộng tuỳ chọn, mục 5.5). Gateway là nơi duy nhất mở kết nối TLS ra ngoài.
+1. **Node và Camera không bao giờ nói chuyện trực tiếp với Server**, không biết Wi-Fi nhà — "chỉ Gateway giữ Wi-Fi thật"
+   ([WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md) §2).
+2. **Không tin bên nào một mình**: Node ký số đo bằng secret của Node; Gateway **không giữ secret Node**, chỉ kiểm được MAC,
+   giờ, bộ đếm rồi ký lớp 2; backend kiểm cả hai chữ ký + bộ đếm (bất biến 5).
+3. **Ảnh và luồng camera đi Camera → Gateway trên Local AP**, không NAT camera ra Internet; Gateway là nơi duy nhất mở kết nối
+   TLS ra ngoài. Xem từ xa: Gateway chuyển tiếp nguyên khung JPEG lên Backend qua WebSocket TLS.
 
 ---
 
@@ -44,57 +53,46 @@ Ba quyết định chính:
 
 ```mermaid
 flowchart LR
-    subgraph HOME["Trong nhà"]
-        subgraph NODES["Node"]
-            LR["Node phòng khách<br/>(mạch tự thiết kế)"]
-            CAM["ESP32-CAM<br/>camera cửa"]
-        end
-
-        subgraph GW["Gateway — ESP32-S3-Touch-LCD-4.3B-BOX"]
-            ESPNOW["ESP-NOW"]
-            LAP["Local AP<br/>(SSID/mật khẩu tự sinh)"]
-            STA["WiFi Station"]
-            UI["LCD 4.3&quot; + cảm ứng<br/>(LVGL)"]
-            SD["Thẻ TF<br/>(đệm khi mất mạng)"]
-        end
-
-        ROUTER["Router WiFi<br/>của khách"]
+  subgraph HOME["Trong nhà"]
+    LR["Node phòng khách<br/>(ESP32-S3)"]
+    CAM["ESP32-CAM<br/>camera cửa"]
+    subgraph GW["Gateway ESP32-S3 + LCD"]
+      ESPNOW["ESP-NOW"]
+      LAP["Local AP (WPA2)"]
+      STA["Wi-Fi Station"]
     end
-
-    subgraph SERVER["Server"]
-        B2["Mosquitto Broker MQTT<br/>:8883 TLS"]
-        API["Backend Express<br/>/api/device/** (HMAC)"]
-        DB[("PostgreSQL")]
-    end
-
-    subgraph CLIENT["Client"]
-        WEB["Web Dashboard<br/>(Admin/Operator)"]
-        MOB["Mobile app<br/>(khách hàng)"]
-    end
-
-    LR <-->|"ESP-NOW (mã hoá LMK)"| ESPNOW
-    CAM <-->|"ESP-NOW: lệnh, sự kiện"| ESPNOW
-    CAM -->|"WiFi: ảnh JPEG + luồng MJPEG"| LAP
-    STA <-->|"WPA2/WPA3"| ROUTER
-    ROUTER -->|"MQTT TLS"| B2
-    ROUTER -->|"HTTPS"| API
-    B2 <--> API
-    API --> DB
-    API -->|"REST /api/dashboard"| WEB
-    API -->|"REST + WebSocket /api/mobile/ws"| MOB
+    ROUTER["Router Wi-Fi<br/>của khách"]
+  end
+  subgraph SERVER["Server (Docker)"]
+    BR["Mosquitto :8883<br/>mTLS + ACL"]
+    NG["nginx :443"]
+    BE["Backend"]
+  end
+  CLI["Web / App"]
+  LR <-->|"ESP-NOW, LMK"| ESPNOW
+  CAM <-->|"ESP-NOW, LMK"| ESPNOW
+  CAM -->|"ảnh + MJPEG"| LAP
+  STA <-->|"WPA2"| ROUTER
+  ROUTER -->|"MQTT mTLS"| BR
+  ROUTER -->|"HTTPS / WSS"| NG
+  BR --> BE
+  NG --> BE
+  BE -->|"REST + WebSocket"| CLI
 ```
 
 | Chặng | Kênh | Bảo vệ |
 |---|---|---|
-| Node phòng khách ↔ Gateway | ESP-NOW | Mã hoá ESP-NOW bằng LMK riêng từng node (cấp lúc ghép nối) + HMAC node |
-| Camera ↔ Gateway (lệnh, sự kiện) | ESP-NOW | Như trên |
-| Camera → Gateway (ảnh) | HTTP trên Local AP | WPA2 của Local AP (mật khẩu tự sinh) + HMAC camera ở header |
-| Camera → Gateway (luồng trực tiếp) | HTTP MJPEG trên Local AP, Gateway kéo về | WPA2 của Local AP + Gateway ký HMAC khi mở luồng; camera chỉ nhận 1 kết nối luồng |
-| Gateway → Server (luồng từ xa, tuỳ chọn) | WebSocket TLS | TLS + HMAC gateway; chỉ mở khi có người xem, tự đóng khi hết hạn |
-| Gateway → Server | MQTT TLS (Broker MQTT, cổng 8883) cho telemetry, sự kiện, ack; HTTPS cho ảnh | TLS có kiểm chứng CA (bất biến 3) + HMAC gateway |
-| Server → Client | REST, WebSocket | Cookie phiên (Web), JWT Bearer (Mobile); RBAC 2 tầng |
+| Node ↔ Gateway | ESP-NOW | CCMP bằng LMK riêng mỗi node (nạp NVS, thiếu LMK → Gateway từ chối peer); lọc MAC; chống trùng `seq`; số đo ký `v2|sn` + `ctr` bằng secret Node |
+| Camera ↔ Gateway (lệnh, sự kiện, giờ) | ESP-NOW | Như trên |
+| Camera → Gateway (ảnh) | HTTP trên Local AP | WPA2 của Local AP + chữ ký `v2|cam-up` + `X-Counter`; chỉ nhận trên interface AP |
+| Gateway ← Camera (luồng) | HTTP MJPEG trên Local AP, Gateway kéo về | WPA2 + Gateway ký `v2|cam-stream` + `ctr`; camera chỉ phục vụ 1 luồng |
+| Gateway → Server (số đo, heartbeat, ack, sự kiện) | MQTT TLS 8883 | **mTLS** (cert client CN = `gateway_id`, broker ACL theo CN, CRL) + HMAC v2 mọi gói |
+| Gateway → Server (ảnh, số đo dự phòng) | HTTPS 443 | TLS kiểm CA nhúng + tên host; chữ ký trong header (ảnh có sha256) |
+| Gateway → Server (luồng từ xa) | WebSocket TLS 443 | TLS + header HMAC gateway; chỉ mở khi có người xem |
+| Server → Gateway (lệnh) | MQTT | HMAC secret gateway + `ts` ±300 s + `command_id` dùng một lần |
+| Server → Client | REST, WebSocket | Cookie phiên (web), Bearer (mobile); RBAC 2 tầng |
 
-Mobile **không** kết nối MQTT (bất biến 7). Dữ liệu realtime tới Mobile đi qua WebSocket `/api/mobile/ws` của Backend.
+Mobile **không** kết nối MQTT (bất biến 7); sự kiện realtime đi WebSocket `/api/mobile/ws`.
 
 ---
 
@@ -102,60 +100,60 @@ Mobile **không** kết nối MQTT (bất biến 7). Dữ liệu realtime tới 
 
 ### 3.1. Thông số liên quan tới thiết kế
 
-Số liệu theo trang Waveshare và trang bán hàng (mục 11).
-
-| Hạng mục | Thông số | Dùng để làm gì trong đồ án |
+| Hạng mục | Thông số | Dùng trong đồ án |
 |---|---|---|
-| SoC | ESP32-S3-WROOM-1-N16R8, Xtensa LX7 2 nhân, tới 240 MHz | Nhân 0 cho WiFi/ESP-NOW/MQTT, nhân 1 cho giao diện và xử lý |
-| Bộ nhớ | 512 KB SRAM, **16 MB flash**, **8 MB PSRAM** | Flash đủ 2 slot OTA + phân vùng tài nguyên giao diện; PSRAM chứa framebuffer LCD và bộ đệm ảnh camera |
-| Không dây | WiFi 2.4 GHz 802.11 b/g/n, Bluetooth 5 LE, anten trên mạch | Station lên router, SoftAP cho camera, ESP-NOW cho node, BLE cho provisioning |
-| Màn hình | 4.3", 800×480, IPS, giao tiếp RGB song song | Bảng điều khiển tại chỗ (mục 3.3) |
-| Cảm ứng | Điện dung 5 điểm, I2C (GPIO8 SDA, GPIO9 SCL), ngắt GPIO4 | Thao tác trên màn hình |
-| RTC | PCF85063 trên I2C, pin CR927 | Giữ giờ khi mất điện, mất Internet — cần cho timestamp HMAC (mục 7) |
-| Thẻ nhớ | Khe TF (SPI: GPIO11/12/13, CS qua CH422G) | Đệm telemetry và ảnh khi mất Internet |
-| Vào/ra cách ly | 2 DI (5–36 V), 2 DO open-drain (5–36 V, tối đa 450 mA/kênh) | Dự phòng: còi báo động 12 V, tiếp điểm cửa có dây |
-| Bus mở rộng | CAN, RS485, I2C (header 5 V hoặc 3,3 V) | Dự phòng, chưa dùng ở V2 |
-| Nguồn | DC 7–36 V hoặc USB-C 5 V; tiêu thụ 5 V/450 mA; cổng pin Li-ion 3,7 V (vỏ BOX vừa pin 60×30×6 mm, mua riêng) | Pin giúp Gateway chạy tiếp khi cúp điện ngắn |
-| Vỏ BOX | Vỏ nhựa, lỗ bắt VESA 75 mm, chỉ đi dây phía sau | Gắn tường cạnh cửa ra vào |
+| SoC | ESP32-S3-WROOM-1-N16R8, Xtensa LX7 2 nhân 240 MHz | Nhân 0: ESP-NOW, app, nhận luồng; nhân 1: LVGL, giải nén JPEG, HTTPS uplink |
+| Bộ nhớ | 512 KB SRAM, **16 MB flash**, **8 MB PSRAM** octal | 2 slot OTA 6 MB; PSRAM chứa framebuffer LCD, 4 bộ đệm JPEG 200 KB, mbedTLS |
+| Không dây | Wi-Fi 2.4 GHz b/g/n, BLE 5 | STA lên router + SoftAP cho camera + ESP-NOW cho node (cùng một radio, cùng kênh) |
+| Màn hình | 4.3" IPS 800×480, RGB song song | Bảng điều khiển tại chỗ (§3.3) |
+| Cảm ứng | GT911 điện dung, I2C | Thao tác trên màn hình |
+| RTC | PCF85063 + pin CR927 | Có giờ ngay khi khởi động, trước cả khi có mạng (§7) |
+| Thẻ nhớ | Khe TF | **Chưa dùng** |
+| Vào/ra cách ly | 2 DI, 2 DO (5–36 V) | Chưa dùng (dự phòng còi, tiếp điểm cửa có dây) |
+| Bus mở rộng | CAN, RS485, I2C | Chưa dùng |
+| Nguồn | DC 7–36 V hoặc USB-C 5 V; cổng pin Li-ion 3,7 V | |
 
 ### 3.2. Ràng buộc phần cứng cần nhớ khi viết firmware
 
-- **Gần như không còn GPIO trống.** LCD RGB, cảm ứng, thẻ TF, CAN, RS485, USB đã dùng GPIO0–5, 7–21, 38–48; GPIO22–37 thuộc flash/PSRAM bên trong module. Gateway **không** đọc cảm biến trực tiếp — mọi cảm biến nằm ở node. Mở rộng phần cứng cho Gateway chỉ qua I2C header, RS485/CAN hoặc DI/DO.
-- **Nhiều ngoại vi qua bộ mở rộng CH422G** (đèn nền, reset cảm ứng, CS thẻ TF, DI/DO). Driver CH422G phải khởi tạo trước LCD và thẻ TF.
-- **GPIO8/9 dùng chung** cho cảm ứng, RTC và header I2C — mọi truy cập I2C qua một bus driver duy nhất, có mutex.
-- **Màn hình RGB dùng PSRAM làm framebuffer.** Khi ghi flash (OTA, NVS) cache bị tắt tạm thời, ảnh có thể bị trôi. ESP-IDF xử lý bằng *bounce buffer* và các tuỳ chọn `CONFIG_SPIRAM_FETCH_INSTRUCTIONS`, `CONFIG_SPIRAM_RODATA`. Cần kiểm chứng trên board khi bật cùng lúc WiFi, OTA và LVGL.
-- **Một radio dùng chung cho Station, SoftAP và ESP-NOW**, nên cả ba chạy **cùng một kênh WiFi** — kênh của router. Hệ quả ở mục 5.1.
-- **Chỉ có WiFi 2.4 GHz** (giả định đã có trong [PRD](../PRD_SMART_HOME.md) §9.1).
+- **Gần như hết GPIO trống** (LCD RGB, cảm ứng, TF, CAN, RS485, USB). Gateway **không** đọc cảm biến trực tiếp — cảm biến ở node.
+- **I2C dùng chung** cho cảm ứng, RTC, header → một driver bus (`gw_i2c`, driver `driver/i2c.h` cũ theo code Waveshare) có mutex.
+- **Framebuffer RGB ở PSRAM**: khi ghi flash (OTA, NVS) cache tắt tạm thời → dùng bounce buffer (`EXAMPLE_LCD_RGB_BOUNCE_BUFFER_HEIGHT`),
+  `CONFIG_SPIRAM_FETCH_INSTRUCTIONS`, `CONFIG_SPIRAM_RODATA`, chống xé hình bật.
+- **Một radio cho STA + SoftAP + ESP-NOW** → cả ba chạy **cùng kênh của router**; Node phải tự dò kênh (§5.1).
+- **Chỉ Wi-Fi 2.4 GHz** ([PRD](../PRD_SMART_HOME.md) §9.1).
+- Chân LCD đã đảo lại theo bản mạch (commit 2026-11-20, "đảo chân lcd") — build đạt, chưa nạp lại.
 
 ### 3.3. Màn hình tại chỗ
 
-Giao diện LVGL, tiếng Việt (bất biến 10). Màn hình là **kênh điều khiển cục bộ**, không thay Mobile app.
+Giao diện LVGL 8.4, tiếng Việt (bất biến 10), font Montserrat + font tiếng Việt. Màn hình là **kênh điều khiển cục bộ**, không thay app.
 
-| Màn hình | Nội dung |
+| Trang | Nội dung (đang có) |
 |---|---|
-| Trang chủ | Nhiệt độ, độ ẩm, trạng thái thiết bị phòng khách; biểu tượng trạng thái WiFi, Server, số node online |
-| Camera | Mặc định hiện ảnh chụp gần nhất kèm thời điểm. Nút "Xem trực tiếp" mở luồng hình (mục 5.4), nút "Chụp ảnh". Rời màn hình hoặc tắt màn hình thì luồng tự dừng |
-| Thiết bị | Danh sách node: tên, phòng, RSSI, pin (nếu có), lần cuối thấy |
-| *(chung)* | Khi màn hình tắt (hết thời gian chờ), mọi luồng camera do màn hình mở đều dừng |
-| Ghép nối | Bật chế độ ghép nối 60 giây ([WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md) §9); hiển thị kết quả |
-| Cài đặt | Trạng thái mạng, phiên bản firmware, khôi phục cài đặt gốc (cần xác nhận 2 bước) |
+| **Camera** | Khung trực tiếp 448×336 (giải nén `esp_new_jpeg`), số khung/giây, nhãn "Đang được xem từ xa" khi có phiên relay; tự chuyển sang trang này khi có chuyển động. Rời trang → dừng luồng LCD (luồng vẫn chạy nếu có người xem từ xa) |
+| **Phòng khách** | Nhiệt độ, độ ẩm; công tắc đèn/quạt, nút mức rèm, điều hoà — gửi lệnh tại chỗ qua ESP-NOW (`command_id` tiền tố `gw-`) |
+| **Thiết bị** | Bảng node/camera: liên kết 3 mức, RSSI, lần cuối thấy |
 
 Quy tắc:
-- Thao tác trên màn hình được ghi về Server như một lệnh có `source = "gateway_local"` để có audit log. Ai đứng trước Gateway được coi là người trong nhà; nếu cần khoá, thêm mã PIN ở màn hình Cài đặt.
-- Màn hình **không** hiển thị secret, mật khẩu WiFi hay token (bất biến 1, 2).
 
-### 3.4. Phân vùng flash (16 MB, đề xuất)
+- Thao tác tại chỗ đi thẳng ESP-NOW tới Node (không qua server). Server biết nhờ số đo kế tiếp mang trạng thái tải mới →
+  `user_behavior_logs` `source = local` (không có audit log riêng cho thao tác tại chỗ).
+- Màn hình **không** hiển thị secret, mật khẩu Wi-Fi, token (bất biến 1, 2).
+- **Chưa làm:** trang Ghép nối (cửa sổ 60 s), trang Cài đặt (trạng thái mạng, phiên bản firmware, khôi phục cài đặt gốc 2 bước), mã PIN.
+
+Chi tiết từng ô, quy tắc liên kết 3 mức, ý nghĩa RSSI: [MAN_HINH_GATEWAY](../guides/MAN_HINH_GATEWAY.md).
+
+### 3.4. Phân vùng flash (16 MB) — `partitions_gateway.csv`
 
 | Phân vùng | Kích thước | Ghi chú |
 |---|---|---|
-| `nvs` | 24 KB | WiFi, secret gateway, danh sách node (mã hoá NVS) |
+| `nvs` | 24 KB | identity, Wi-Fi, Local AP, cloud (URI, `home_id`, cert/key MQTT), danh sách node/camera, `seen`, `sec` — **chưa mã hoá** |
 | `otadata` | 8 KB | |
 | `phy_init` | 4 KB | |
-| `ota_0` | 6 MB | Ứng dụng có LVGL + font tiếng Việt nên lớn hơn gateway cũ |
-| `ota_1` | 6 MB | Slot OTA thứ hai, có rollback |
-| `storage` | ~3,9 MB | LittleFS: ảnh nền, icon, font bổ sung, log vòng |
+| `ota_0`, `ota_1` | 6 MB × 2 | 2 slot, rollback bootloader bật |
+| `storage` | 3712 KB (spiffs) | Dành cho font/ảnh/log — chưa dùng |
+| `log` | 256 KB (type 0x40) | Log vòng — chưa dùng |
 
-Khung chung về OTA và NVS ở [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) §14–16.
+Khung chung OTA/NVS: [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) §14–16.
 
 ---
 
@@ -163,47 +161,53 @@ Khung chung về OTA và NVS ở [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) §
 
 ### 4.1. Nguyên tắc chung cho mọi node
 
-- Giao tiếp với Gateway bằng **ESP-NOW**; không giữ WiFi thật, không biết địa chỉ Server.
-- Mỗi node có `device_id` và `secret` riêng (bất biến 1: secret chỉ trả 1 lần khi tạo), lưu NVS, ký HMAC telemetry v2 `HMAC-SHA256(secret node, "v2|sn|<sensor_id>|<sn_timestamp>|<sn_ctr>|<sha256_hex(data_raw)>")` hex thường (bất biến 5; từ 2026-11-16, [API](../API_DESIGN.md) §3). Gateway không giữ secret Node, chữ ký Node chỉ backend kiểm; camera ký chặng Camera ↔ Gateway bằng chuỗi v2 riêng `v2|cam-up|…`/`v2|cam-stream|…` (mục 5.2, 5.4).
-- Không có NTP — thời gian lấy từ Gateway (mục 7).
-- Báo heartbeat 30 giây/lần (RSSI, uptime, pin nếu có, phiên bản firmware).
+- Giao tiếp với Gateway bằng **ESP-NOW**; không giữ Wi-Fi thật (Camera chỉ biết Local AP), không biết địa chỉ Server.
+- Mỗi thiết bị có `device_id` + secret riêng ở NVS (`identity/device_uuid`, `identity/device_secret`), do người đăng ký nhập trên
+  server (bất biến 1: secret không bao giờ hiện lại).
+- Node ký số đo `HMAC-SHA256(secret node, "v2|sn|<device_id>|<ts>|<ctr>|<sha256_hex(data)>")`, hex thường (bất biến 5). Camera ký
+  chặng Camera ↔ Gateway bằng `v2|cam-up|…`/`v2|cam-stream|…`. Bộ đếm `ctr` từ `sm_counter` (dùng chung 3 board).
+- Không có NTP — giờ lấy từ Gateway (§7).
+- Heartbeat 30 s (`uptime`, `rssi`, `fw_version`).
 
 ### 4.2. Camera cửa — ESP32-CAM
 
-| Hạng mục | Giá trị (giả định module AI-Thinker — cần xác nhận) | Ghi chú thiết kế |
+| Hạng mục | Giá trị | Ghi chú |
 |---|---|---|
-| SoC | ESP32 (2 nhân, 240 MHz), WiFi + BT | Đủ cho JPEG từ phần cứng của OV2640 |
-| Bộ nhớ | 4 MB flash, 4 MB PSRAM | PSRAM cần cho bộ đệm khung hình (2 buffer) |
-| Cảm biến ảnh | OV2640, xuất JPEG trực tiếp | Mặc định SVGA 800×600, chất lượng 12 → ảnh khoảng 20–60 KB |
-| Đèn flash | LED trắng trên GPIO4 | Chỉ bật khi chụp trong tối; GPIO4 dùng chung với thẻ SD ở chế độ 4-bit |
-| Cảm biến chuyển động | PIR (VD HC-SR501) — **thêm ngoài** | Nối GPIO13; nếu dùng thẻ SD thì chạy SD ở chế độ 1-bit để giải phóng chân |
-| Nạp code | Không có USB-UART trên module | Cần đế ESP32-CAM-MB hoặc USB-TTL, kéo GPIO0 xuống GND khi nạp |
-| Nguồn | 5 V | Dòng đỉnh khi WiFi phát + flash LED cao, nguồn yếu gây *brownout* reset. Dùng adapter 5 V riêng (khuyến nghị ≥ 2 A) và tụ lọc gần chân nguồn |
+| SoC | ESP32 2 nhân 240 MHz | `esp32` target |
+| Bộ nhớ | 4 MB flash, 4 MB PSRAM | 3 frame buffer PSRAM, `CAMERA_GRAB_LATEST` |
+| Cảm biến ảnh | OV2640, JPEG phần cứng | Ảnh chụp SVGA 800×600 q=12 (~20–60 KB); luồng theo yêu cầu của Gateway (`fs=vga` mặc định, `qvga` tuỳ chọn) |
+| Đèn flash | LED trắng GPIO4 (LEDC PWM 20 %) | Dùng làm đèn báo đang chạy; tạm dừng khi phát luồng |
+| PIR | HC-SR501 trên **GPIO13** | Bỏ 30 s đầu (ổn định), nghỉ 10 s giữa 2 sự kiện |
+| Nạp code | Không có USB-UART | Đế ESP32-CAM-MB hoặc USB-TTL, GPIO0 xuống GND khi nạp |
+| Nguồn | 5 V ≥ 2 A riêng + tụ lọc | Dòng đỉnh Wi-Fi + flash gây brownout nếu nguồn yếu |
 
 Hai kênh song song trên cùng radio:
 
 | Kênh | Nội dung | Lý do |
 |---|---|---|
-| **ESP-NOW** | Ghép nối, heartbeat, sự kiện chuyển động, lệnh "chụp ảnh", ack | Dùng chung cơ chế với mọi node khác; nhận thông tin Local AP qua kênh này lúc ghép nối ([WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md) §5.2) |
-| **WiFi Station → Local AP của Gateway** | Gửi ảnh JPEG; phục vụ luồng MJPEG khi Gateway yêu cầu | ESP-NOW tối đa 250 byte/gói (ESP-NOW v1), không phù hợp truyền ảnh/hình |
+| **ESP-NOW** | PING/TIME_SYNC, HEARTBEAT, `EVENT motion`, `CMD snapshot`, `CMD_ACK` | Cùng cơ chế với node khác |
+| **Wi-Fi Station → Local AP** | `POST /local/camera/snapshot` (ảnh), phục vụ `GET /stream` (MJPEG) | Khung ESP-NOW ≤ 250 byte, không chở được ảnh |
 
-Camera **chỉ** kết nối Local AP của Gateway, không bao giờ biết WiFi thật. Luồng trực tiếp thiết kế ở mục 5.4 (xem trên Gateway) và 5.5 (xem từ xa — tuỳ chọn, [PRD](../PRD_SMART_HOME.md) FR-5.8 xếp live view là COULD).
+Camera **chỉ** vào Local AP của Gateway (NVS `wifi/*` là thông tin Local AP), không bao giờ biết Wi-Fi nhà.
 
 ### 4.3. Node phòng khách
 
-PCB do nhóm tự thiết kế, module **ESP32-S3-WROOM-1 N16R8** (flash 16 MB, PSRAM Octal 8 MB), nạp và xem log qua USB native. Bảng chân đầy đủ + cách đấu, hiệu chuẩn, chạy thử: [README của Node](../../firmware/esp32_s3_firmware_node/README.md) (mục *Sơ đồ chân*).
+PCB nhóm tự thiết kế, ESP32-S3-WROOM-1 N16R8 (16 MB, PSRAM octal 8 MB), nạp và xem log qua USB native. Chân lấy từ Kconfig
+"Node S3: …" (`components/board/Kconfig.projbuild`); bảng đấu dây + hiệu chuẩn: [README của Node](../../firmware/esp32_s3_firmware_node/README.md).
 
 | Nhóm | Thiết bị | Chân ESP32-S3 | Firmware |
 |---|---|---|---|
-| Cảm biến | SHT31 nhiệt độ, độ ẩm (I2C0) | SDA 15, SCL 7 | `board_sensors`, gửi `temperature`, `humidity` |
-| Màn hình | TFT 3.5" ILI9488 SPI + cảm ứng XPT2046, LVGL 8.4 | SCK 21, MOSI 13, MISO (T_DO) 12, LCD CS 39, RESET 38, DC 48, LED 47, T_CS 14 | `board_display` + `node_ui`: 4 ô Đèn / Quạt / Rèm / Điều hòa nhận chạm |
-| Điều hòa | LED IR 940 nm (RMT TX) + mắt thu VS1838B (RMT RX) | TX 2, RX 1 | `node_ac`: học mã remote, phát lại ([Học mã IR](../guides/HOC_MA_IR_DIEU_HOA.md)) |
-| Đèn, quạt | Relay HF46F 12 V, kích qua transistor (mức cao = đóng) | Đèn 41 (Relay_1), Quạt 42 (Relay_2) | `node_switches`: khôi phục trạng thái khi có điện lại |
-| Rèm cửa | Động cơ bước 28BYJ-48 5 V qua ULN2003, không công tắc hành trình | IN1 8, IN2 18, IN3 17, IN4 16 | `node_curtain`: vị trí đếm theo bước, hiệu chuẩn trên màn hình, lưu NVS |
-| LED trạng thái | WS2812 1 bóng (RMT TX) | 40 | `node_status_led` |
-| Âm thanh | Mic INMP441 (I2S1) + ampli NS4168 (I2S0) | Mic SCK 4, WS 5, SD 6; loa BCLK 10, LRCLK 11, DIN 9 | `node_audio` — viết sẵn, **mặc định tắt** |
+| Cảm biến | SHT31 nhiệt/ẩm (I2C, tự dò 0x44/0x45, CRC) | SDA 15, SCL 7 (kéo lên nội) | `board_sensors`, task `climate`; gửi `temperature`, `humidity` |
+| Màn hình | TFT 3.5" ILI9488 SPI 320×480 + cảm ứng XPT2046, LVGL 8.4 | SCK 21, MOSI 13, T_DO 12, LCD CS 39, RST 38, DC 48, BL 47, T_CS 14 | `board_display` + `node_ui` |
+| Điều hoà | LED IR 940 nm (RMT TX) + VS1838B (RMT RX) | TX 2, RX 1 | `node_ac`: học mã remote 10 s, phát lại sóng mang 38 kHz ([Học mã IR](../guides/HOC_MA_IR_DIEU_HOA.md)) |
+| Đèn, quạt | Relay HF46F 12 V qua transistor (mức cao = đóng) | Đèn 41, Quạt 42 | `node_switches`: chống đổi < 500 ms, khôi phục sau mất điện |
+| Rèm | 28BYJ-48 5 V qua ULN2003, không công tắc hành trình | IN1 8, IN2 18, IN3 17, IN4 16 | `node_curtain`: nửa bước, hành trình mặc định 20480 bước, hiệu chuẩn 2 bước trên màn hình, vị trí lưu NVS |
+| LED trạng thái | WS2812 1 bóng (RMT) | 40 | `node_status_led`: xanh dương khởi động · đỏ nháy chưa ghép · vàng nháy đang tìm Gateway · xanh lá đã liên kết |
+| Âm thanh | Loa qua ampli I2S MAX98357A + mic INMP441 (chưa gắn) | Loa DIN 9, BCLK 10, LRC 11 (SD, GAIN để trống); mic SCK 4, WS 5, SD 6 | `node_audio` — loa **bật** (âm báo bật/tắt/lỗi + âm khởi động, `NODE_SPK_ENABLE=y`), mic tắt (`NODE_MIC_ENABLE=n`) |
 
-Nguồn: điện lưới (relay 12 V, động cơ 5 V riêng), không deep-sleep. Lệnh `action` và trường telemetry của từng thiết bị: [API Design](../API_DESIGN.md) §11.
+Nguồn điện lưới (relay 12 V, động cơ 5 V riêng), không deep-sleep. Số đo gửi mỗi 10 s gồm cả trạng thái tải: `temperature`,
+`humidity`, `lamp`, `fan`, `curtain` (%), `ac` (bật/tắt), `ac_temp` (°C), `ac_codes` (bitmask mã IR đã học). Lệnh `action` và
+trường số đo của từng thiết bị: [API_DESIGN](../API_DESIGN.md) §11.
 
 ---
 
@@ -211,31 +215,47 @@ Nguồn: điện lưới (relay 12 V, động cơ 5 V riêng), không deep-sleep
 
 ### 5.1. Node ↔ Gateway: ESP-NOW
 
-**Kênh WiFi.** ESP-NOW chạy trên kênh mà Gateway đang kết nối router. Node không biết trước kênh này, nên:
-1. Khi khởi động, node thử gửi `PING` tới MAC của Gateway (lưu trong NVS khi ghép nối) lần lượt trên kênh 1–13 cho tới khi nhận ack.
-2. Lưu kênh vừa tìm được; lần sau thử kênh đó trước.
-3. Mất ack liên tiếp 3 lần → quét lại. Trường hợp router đổi kênh xử lý tự động theo cách này.
+**Kênh Wi-Fi.** ESP-NOW chạy trên kênh mà Gateway đang nối router; Node không biết trước:
 
-**Mã hoá.** Mỗi node là một peer mã hoá với LMK riêng, cấp trong phiên ghép nối ECDH ([WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md) §6, §9). ESP-IDF giới hạn số peer mã hoá (mặc định 7, tối đa 17), đủ cho một nhà ở V2.
+1. Khởi động: thử kênh đã lưu (NVS `pairing/channel`), gửi `PING` tới MAC Gateway (NVS `pairing/gateway_mac`).
+2. Không có phản hồi → dò lần lượt kênh 1–13; thấy thì lưu kênh mới.
+3. Mất phản hồi liên tiếp `NODE_LINK_MAX_FAILS` (3) lần → dò lại. Router đổi kênh được xử lý tự động.
 
-**Khung tin (đề xuất).** Mỗi gói ≤ 250 byte:
+**Mã hoá.** Mỗi node/camera là một peer mã hoá với LMK riêng (16 byte, 32 hex) — **nạp tĩnh** ở cả hai đầu: Gateway
+`nodes/<i>_lmk`, Node `pairing/session_key`. Thiếu LMK → Gateway từ chối thêm peer (trừ cờ DEV `*_ESPNOW_ALLOW_UNENCRYPTED`).
+`CONFIG_ESP_WIFI_ESPNOW_MAX_ENCRYPT_NUM = 8` → tối đa 8 thiết bị/Gateway (`GW_REGISTRY_MAX`). PMK dùng mặc định (V-09).
+**Chưa làm:** cấp LMK bằng phiên ghép nối ECDH ([WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md) §6, §9).
+
+**Khung tin** (`firmware/common/espnow_proto`), ≤ 250 byte:
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
-| `ver` | uint8 | Phiên bản khung, bắt đầu từ 1 |
-| `type` | uint8 | `TELEMETRY`, `EVENT`, `CMD`, `CMD_ACK`, `HEARTBEAT`, `TIME_SYNC`, `PING`, `PAIR_*` |
-| `seq` | uint16 | Tăng dần, Gateway bỏ gói trùng |
-| `body` | JSON thu gọn | Nội dung theo `type` |
+| `ver` | uint8 | Phiên bản khung = 1 |
+| `type` | uint8 | Loại (bảng dưới) |
+| `seq` | uint16 | Bên nhận bỏ gói trùng trong cửa sổ 8 gói; Gateway bắt đầu `seq` ngẫu nhiên sau mỗi lần khởi động |
+| `body` | JSON thu gọn | ≤ 246 byte |
 
-Với `TELEMETRY`, `body` **chính là `sensor_payload` mà backend đang nhận**, để Gateway chỉ việc bọc lại như hiện nay:
+| `type` | Hướng | Body |
+|---|---|---|
+| `PING` 0x01 | Node/Camera → GW | `{}` — xin giờ |
+| `TIME_SYNC` 0x02 | GW → Node/Camera | `{ts}` |
+| `HEARTBEAT` 0x03 | Node/Camera → GW | `{uptime, rssi, fw_version}` |
+| `TELEMETRY` 0x10 | — | Chữ ký v1 cũ — **Gateway bỏ** |
+| `EVENT` 0x11 | Camera → GW | `{event:"motion", ts}` |
+| `TELEMETRY_V2` 0x12 | Node → GW | `{"sn_timestamp":T,"sn_ctr":C,"sn_hmac":"<64 hex>","data":{…}}` |
+| `CMD` 0x20 | GW → Node/Camera | `{command_id, action, ts?, params?}` |
+| `CMD_ACK` 0x21 | Node/Camera → GW | `{command_id, status, power?}` |
+| `PAIR_*` 0x30–0x33 | — | Ghép nối tự động — **chưa làm** |
 
-```json
-{"sensor_id":"<device_id>","sn_timestamp":1761480000,"sn_hmac":"<64 hex>","data":{"temperature":28.4,"humidity":61}}
-```
+Trong `TELEMETRY_V2`, `"data"` **phải là khoá cuối và không có khoảng trắng**: Gateway cắt nguyên văn đoạn đó làm `data_raw`
+gửi server (không parse rồi dựng lại — dựng lại có thể đổi byte làm hỏng chữ ký Node). Không có `sensor_id` trong khung: Gateway
+biết node qua MAC đã ghép. Gói đầy đủ của Node phòng khách (7 khoá trạng thái + 2 số đo) ≈ 230 byte với `device_id` 14 ký tự.
 
-Khoảng 200 byte với 2–3 trường đo. Node phòng khách gửi cả trạng thái tải trong cùng gói (`temperature`, `humidity`, `ac`, `ac_temp`, `lamp`, `fan`, `curtain` ≈ 230 byte với `device_id` 14 ký tự); `ac_codes` (ít đổi) đi gói riêng để không vượt 246 byte.
+Gateway kiểm `TELEMETRY_V2` (`gw_espnow.c` `handle_telemetry_v2`): đúng là node · `sn_timestamp`/`sn_ctr` số nguyên hợp lệ,
+`sn_hmac` 64 hex · `"data"` là khoá cuối và là object dùng hết đoạn tới `}` cuối · Gateway đã có giờ · `|now − ts| ≤ 300 s` ·
+`sn_ctr` > `last_ctr` của node (RAM). Gateway **không kiểm chữ ký Node** (không có secret).
 
-### 5.2. Camera → Gateway: HTTP trên Local AP (đề xuất)
+### 5.2. Camera → Gateway: HTTP trên Local AP
 
 ```
 POST http://<ip-gateway-trên-Local-AP>/local/camera/snapshot
@@ -247,28 +267,37 @@ X-Trigger: motion | request
 X-Command-Id: <command_id nếu chụp theo lệnh>
 Content-Type: image/jpeg
 
-<JPEG>
+<JPEG ≤ 200 KB>
 ```
 
-- Gateway kiểm theo thứ tự: camera đã ghép → đồng hồ đã đồng bộ → cửa sổ thời gian ±300 giây (như backend, `modules/devices/domain/hmac.service.ts`) → chữ ký (so thời gian hằng) → `ctr` > `last_ctr` của camera đó (RAM; sau khởi động lấy sàn `(now − 300) × 1000`), mọi lỗi xác thực trả `401 AUTH_FAIL` không nói lý do; từ chối ảnh > 200 KB. `last_ctr` chỉ cập nhật sau khi nhận đủ thân ảnh hợp lệ. Bộ đếm `ctr` lấy từ `sm_counter_next` (dùng chung với Node và Gateway, sàn NVS `sec/ctr_floor`).
-- Kênh này không có TLS. Nội dung ảnh được bảo vệ bằng WPA2 của Local AP; chữ ký chặng Camera → Gateway (từ 2026-11-16, build kiểm, chưa nạp board) phủ camera, trigger, `command_id` và `ctr` nên gói bắt được không phát lại được và không chuyển được thành lệnh chụp khác, nhưng **không băm nội dung ảnh** (telemetry Node ký nội dung từ 2026-11-16; ảnh Gateway → Server có ký sha256 của body — xem [Bảo mật](../SECURITY_ARCHITECTURE.md)). Không còn chế độ chữ ký cũ `<device_id>:<unix_ts>`, nên Camera và Gateway phải nạp cùng lúc.
+- Gateway (`gw_local_http.c`) chỉ nhận trên **IP Local AP**, kiểm theo thứ tự: camera đã ghép → Gateway có giờ → `ts` ±300 s →
+  chữ ký (thời gian hằng) → `ctr` > `last_ctr` của camera (RAM; sau khởi động sàn `(now − 300) × 1000`) → kích thước ≤ 200 KB →
+  thân bắt đầu `FF D8`. **Kiểm xong header mới đọc thân**; `last_ctr` chỉ cập nhật sau khi nhận đủ thân hợp lệ. Mọi lỗi xác thực
+  trả cùng `401 AUTH_FAIL` (không nói lý do).
+- Chặng này không TLS: nội dung ảnh dựa vào WPA2 của Local AP; chữ ký phủ camera, trigger, `command_id`, `ctr` (gói bắt được không
+  phát lại, không đổi thành lệnh khác) nhưng **chưa băm nội dung ảnh** (V-10). Ảnh Gateway → Server thì có sha256 trong chữ ký.
+- Không còn chữ ký cũ `<device_id>:<unix_ts>` → Camera và Gateway phải nạp cùng lúc.
 
 ### 5.3. Gateway → Server
 
-| Dữ liệu | Kênh | Topic / endpoint | Trạng thái |
-|---|---|---|---|
-| Telemetry | MQTT TLS Broker MQTT | `gateway/<GW_ID>/data`, payload `{gateway_id, gw_timestamp, gw_hmac, gateway_ip, sensor_payload}` | **Đã có** — `backend/src/modules/telemetry/features/ingest-mqtt/` |
-| Lệnh xuống thiết bị | MQTT, Server → Gateway | `home/{home}/gateway/{gw}/device/{dev}/command`, HMAC `command_id:device_id:action:ts` bằng secret gateway | **Đã có** ở backend (`backend/src/modules/control/`); firmware chưa xử lý |
-| Ack lệnh | MQTT, Gateway → Server | `.../device/{dev}/command/ack`, `{"v":2, …}` HMAC `v2|ack|<gw>|<dev>|<command_id>|<status>|<power>|<ts>` | **Đã có** ở backend và firmware Gateway (build kiểm, chưa nạp board) |
-| Heartbeat gateway | MQTT | `home/{home}/gateway/{gw}/heartbeat` `{"v":2, ts, ctr, hmac, body_raw}`, HMAC `v2|hb|<gw>|<ts>|<ctr>|<sha256_hex(body_raw)>` | **Đã có** — `backend/src/modules/devices/features/gateway-heartbeat/` |
-| Sự kiện camera | MQTT | `home/{home}/gateway/{gw}/device/{dev}/camera/event` `{"v":2, type:"motion", ts, snapshot_id?, hmac}`, HMAC `v2|evt|<gw>|<dev>|<type>|<ts>|<snapshot_id hoặc rỗng>` | **Đã có** — `backend/src/modules/camera/features/camera-event/` |
-| Ảnh camera | HTTPS | `POST /api/device/camera/snapshot` — header HMAC gateway như `/api/device/data`, body JPEG, trả `snapshot_id` | **(đề xuất)** — cần backend thêm endpoint + lưu file (cột `last_snapshot_url`, [Kiến trúc sản phẩm](../SMART_HOME_PRODUCT_ARCHITECTURE.md)) |
+| Dữ liệu | Kênh | Topic / endpoint | Chữ ký | Backend |
+|---|---|---|---|---|
+| Số đo | MQTT QoS 1 | `gateway/<gw>/data` — envelope `{"v":2, gateway_id, gw_timestamp, gateway_ip, gw_hmac, sensor_payload:{sensor_id, sn_timestamp, sn_ctr, sn_hmac, data_raw}}` | `v2|gw|<gw>|<ts>|<ip>|<sensor_id>|<ctr>|<sn_hmac>` (phủ chữ ký Node) | `telemetry/features/ingest-mqtt` |
+| Số đo dự phòng | HTTPS | `POST /api/device/data` (cùng envelope) khi MQTT rớt | như trên | `telemetry/features/ingest-http` |
+| Heartbeat | MQTT QoS 0, 30 s | `home/<h>/gateway/<gw>/heartbeat` `{"v":2, ts, ctr, hmac, body_raw}`; `body_raw` = `{uptime, ip, fw_version, nodes:[{device_id, online, fw_version?}]}` | `v2|hb|<gw>|<ts>|<ctr>|<sha256_hex(body_raw)>` | `devices/features/gateway-heartbeat` |
+| Ack lệnh | MQTT QoS 1 | `home/<h>/gateway/<gw>/device/<dev>/command/ack` `{"v":2, command_id, status, power?, ts, hmac}` | `v2|ack|<gw>|<dev>|<command_id>|<status>|<power>|<ts>` | `control/features/command-ack` |
+| Sự kiện camera | MQTT QoS 1 | `home/<h>/gateway/<gw>/device/<cam>/camera/event` `{"v":2, type:"motion", ts, snapshot_id?, hmac}` | `v2|evt|<gw>|<cam>|<type>|<ts>|<snapshot_id>` | `camera/features/camera-event` |
+| Ảnh camera | HTTPS | `POST /api/device/camera/snapshot`, header `X-Gateway-Id/X-Device-Id/X-Timestamp/X-Trigger/X-Command-Id/X-Signature`, thân JPEG; trả `snapshot_id` | `<gw>:<ts>:<cam>:<trigger>:<command_id>:<sha256 ảnh>` | `camera/features/ingest-snapshot` |
+| Khung trực tiếp | WSS | `/api/device/camera/live`, header HMAC `<gw>:<ts>:<cam>:<session_id>`, mỗi tin nhị phân = 1 khung JPEG | | `camera/features/live-relay` |
 
-Ảnh đi HTTPS thay vì MQTT vì: payload nhị phân 20–60 KB, base64 qua MQTT làm tăng ~33% và chiếm bộ nhớ broker; HTTP có sẵn kiểm tra kích thước, mã lỗi và retry rõ ràng. Gateway kiểm chứng chứng chỉ Server bằng CA (không `setInsecure()`, bất biến 3).
+Ảnh đi HTTPS (không MQTT) vì payload nhị phân 20–200 KB: base64 qua MQTT tăng ~33 % và chiếm bộ nhớ broker; HTTP có sẵn giới
+hạn kích thước, mã lỗi, retry. Gateway kiểm chứng chỉ server bằng CA nhúng (không có tuỳ chọn bỏ kiểm, bất biến 3).
+`home_id` trên topic lấy từ NVS `cloud/home_id` (hoặc học từ lệnh hợp lệ đầu tiên).
 
 ### 5.4. Luồng trực tiếp Camera → Gateway (xem trên màn hình)
 
-**Cách truyền:** camera chạy HTTP server, phát **MJPEG** (`multipart/x-mixed-replace`, mỗi phần là 1 khung JPEG do OV2640 nén sẵn) — cách làm chuẩn của ví dụ `esp32-camera`. **Gateway là bên kéo luồng**: chỉ khi có người mở màn hình Camera (hoặc có người xem từ xa, mục 5.5) thì Gateway mới mở kết nối; không ai xem thì camera không phát, đỡ nóng và đỡ chiếm sóng.
+Camera chạy HTTP server phát **MJPEG** (`multipart/x-mixed-replace`); **Gateway là bên kéo**: chỉ khi (LCD đang ở trang Camera)
+**hoặc** (có phiên xem từ xa) mới mở kết nối — không ai xem thì camera không phát.
 
 ```
 GET http://<ip-camera-trên-Local-AP>/stream?fs=vga&q=12
@@ -278,151 +307,162 @@ X-Counter: <ctr>
 X-Signature: HMAC-SHA256(secret_camera, "v2|cam-stream|<device_id>|<unix_ts>|<ctr>|<fs>|<q>")
 ```
 
-- Gateway đã giữ secret của camera (để kiểm chữ ký ảnh `v2|cam-up`), nên ký yêu cầu mở luồng bằng chính secret đó — cùng định dạng bất biến 5. `<fs>`/`<q>` là giá trị **đã chuẩn hoá** camera sẽ dùng (vắng `fs` → `vga`, vắng `q` → `12`). Camera kiểm theo thứ tự: `X-Device-Id` = id của chính nó → cửa sổ ±300 giây → chữ ký → `ctr` > `last_ctr` của luồng (RAM, sàn như trên); sai → `401`. `ctr` do Gateway lấy từ `sm_counter_next`.
-- Camera chỉ cho **1 kết nối luồng** cùng lúc. Mọi người xem khác (màn hình Gateway, Mobile) dùng chung luồng mà Gateway đã kéo về.
-- Khi đang phát luồng mà PIR kích hoạt, camera lấy luôn khung hiện tại làm snapshot (không đổi độ phân giải giữa chừng).
-- Mất kết nối → Gateway thử lại sau 1, 2, 4 giây; quá 3 lần thì hiện "Không kết nối được camera" trên màn hình.
+- Gateway giữ secret camera (để kiểm `cam-up`) nên ký yêu cầu luồng bằng chính secret đó. `fs`/`q` là giá trị đã chuẩn hoá
+  (`CONFIG_GW_CAMERA_LIVE_FRAMESIZE` VGA mặc định / QVGA; `CONFIG_GW_CAMERA_LIVE_QUALITY` 12). Camera kiểm: id của chính nó →
+  ±300 s → chữ ký → `ctr` tăng ngặt; sai → 401.
+- Camera chỉ cho **1 luồng** cùng lúc (luồng thứ hai → 409), ≤ 20 khung/s (`CAM_STREAM_MAX_FPS`). LCD và relay từ xa dùng chung
+  luồng Gateway đã kéo.
 
-**Thông số đề xuất (ước lượng, cần đo trên board thật):**
+Đường ống trên Gateway:
 
-| Thông số | Giá trị | Lý do |
-|---|---|---|
-| Độ phân giải | VGA 640×480 | Vừa màn hình 800×480 của Gateway, còn 160 px bên cạnh cho nút điều khiển; không phải co giãn ảnh |
-| Chất lượng JPEG | 12–15 | Khung khoảng 15–30 KB |
-| Số khung/giây | **Đo gốc** (2026-11-08, VGA q=12, trước khi tối ưu, giải nén bằng TJpgDec): ≈ **3,3 fps**. **Mục tiêu** sau khi tách 2 task + `esp_new_jpeg`: 12–15 fps — **chưa đo lại trên board** | Giới hạn thực tế nằm ở khâu giải nén JPEG trên Gateway, không phải WiFi |
-| Băng thông | ~1,2–2,4 Mbps (15–30 KB × 10 fps) | Thấp so với WiFi 2.4 GHz; chỉ chạy trong Local AP, không tốn Internet của khách |
-| Bộ đệm camera | `fb_count = 2`, `grab_mode = CAMERA_GRAB_LATEST` | Luôn gửi khung mới nhất, bỏ khung cũ khi mạng chậm thay vì dồn trễ |
+```
+camera ─MJPEG→ gw_live (nhân 0): ghi vào 1 trong 4 bộ đệm JPEG PSRAM (4 × 200 KB), trao con trỏ có đếm tham chiếu
+                 ├─ LCD ở trang Camera → gw_decode (nhân 1): khung mới nhất → esp_new_jpeg → RGB565 448×336 → LVGL
+                 └─ có người xem từ xa → gw_relay (nhân 0): ≤ 15 khung/s → WSS /api/device/camera/live
+```
 
-**Phía Gateway hiển thị:**
-- ESP32-S3 **không có bộ giải mã JPEG phần cứng**, nên giải nén bằng phần mềm, xuất RGB565 rồi đưa vào `lv_image`/canvas của LVGL. Bản đầu dùng TJpgDec trong ROM S3 và chỉ đạt ≈ 3,3 fps (đo gốc, mục trên), nên **đã chuyển sang `esp_new_jpeg`** (`espressif/esp_new_jpeg`, tối ưu cho S3; `components/ui/src/gw_jpeg_esp.c`). Khung VGA được bộ giải nén tự thu nhỏ thẳng vào ô hiển thị 448×336 (không bước co giãn riêng); chỉ khi không thu nhỏ được mới giải nén đủ kích thước rồi co giãn.
-- **Pipeline 2 task**: `gw_live` (`gw_camera_live.c`, nhân 0) **chỉ đọc** luồng MJPEG và giữ khung mới nhất; `gw_decode` (`gw_live_view.c`, nhân 1, ưu tiên dưới LVGL) giải nén khung mới nhất rồi đưa vào LVGL. Đọc mạng và giải nén chạy song song nên giải nén không còn chặn việc nhận khung. Ước tính bộ đệm RGB565 trong PSRAM theo thiết kế ban đầu (2 bộ 640×480, ~600 KB mỗi bộ) có thể đã đổi theo cách thu nhỏ ở trên — xem code khi cần số chính xác.
-- Nếu giải nén không kịp, bỏ khung — không xếp hàng (khung mới ghi đè khung chưa kịp giải nén; log `dropped … (replaced)`).
-- Số đo thực tế: log mỗi ~5 giây ở Camera và Gateway (xem [Lên Server](../guides/LEN_SERVER.md) §6, "Xem trực tiếp camera trên web"). Chưa ghi số đo sau tối ưu vào tài liệu này — chỉ ghi khi đã đo trên board.
+- Mỗi nơi tiêu thụ chỉ giữ **khung mới nhất**, khung cũ chưa kịp xử lý bị thay (log `dropped … (replaced)`) → không trễ dần.
+- ESP32-S3 không có giải mã JPEG phần cứng → `espressif/esp_new_jpeg` giải nén **và** thu nhỏ 640×480 → 448×336 (tỉ lệ 0,7)
+  trong một lần; `TJpgDec` (ROM) giữ làm dự phòng (`GW_UI_JPEG_TJPGD`).
+- Relay chép khung sang bộ đệm riêng (WebSocket của ESP-IDF mask dữ liệu tại chỗ khi gửi).
 
-### 5.5. Xem từ xa trên Web user (đã hiện thực, 2026-11-13) và Mobile (dự kiến)
+| Thông số | Giá trị |
+|---|---|
+| Độ phân giải | VGA 640×480 (QVGA tuỳ chọn) |
+| JPEG | q = 12 (khung ~15–40 KB) |
+| Khung/giây | Đo gốc 2026-11-08 (TJpgDec, 1 task): ≈ 3,3 fps. Sau khi tách 3 task + `esp_new_jpeg` (2026-11-13): luồng mượt hơn trên board — **chưa ghi số đo chính thức** |
+| Băng thông Local AP | ~1,2–2,4 Mbps ở 10 fps (không tốn Internet) |
 
-Gateway **chuyển tiếp nguyên khung JPEG** lên Backend (không giải nén, không nén lại), Backend phát lại cho người xem. WebRTC hay RTSP không phù hợp vì ESP32 không đủ tài nguyên mã hoá H.264, và Backend không thể kết nối ngược vào mạng nhà. **Đã có** cho **web user** (`/api/portal/cameras/:deviceId/live`); **Mobile vẫn dự kiến** (`/api/mobile/cameras/:deviceId/live` chưa có). Hợp đồng chi tiết: [API](../API_DESIGN.md) §5.1, §8, §9.1; kiểm soát bảo mật: [Bảo mật](../SECURITY_ARCHITECTURE.md) §9.1. Trạng thái: Backend + web + firmware đã viết, **chưa thử đầu-cuối** với phần cứng.
+### 5.5. Xem từ xa trên Web user và Mobile
+
+Gateway **chuyển tiếp nguyên khung JPEG** (không giải nén, không nén lại); Backend phát lại cho người xem, chỉ trong RAM.
+WebRTC/RTSP không phù hợp (ESP32 không đủ tài nguyên mã hoá H.264; Backend không nối ngược vào mạng nhà được).
 
 ```mermaid
 sequenceDiagram
-    participant W as Web user (Mobile: dự kiến)
-    participant S as Backend
-    participant G as Gateway S3
-    participant C as ESP32-CAM
-
-    W->>S: Mở WebSocket xem trực tiếp (cookie sh_user + Origin, kiểm role trong nhà)
-    S->>G: MQTT .../device/{cam}/command {command_id = session_id, action: "live_start"}
-    G->>C: GET /stream (HMAC) nếu chưa kéo luồng
-    G->>S: Mở WebSocket TLS /api/device/camera/live (HMAC gateway + session_id)
-    loop Mỗi khung (tối đa 15 fps, Kconfig)
-        C-->>G: Khung JPEG
-        G-->>S: Khung JPEG (nhị phân)
-        S-->>W: Khung JPEG
-    end
-    W->>S: Đóng màn hình (người xem cuối rời, chờ 10 s)
-    S->>G: MQTT {action: "live_stop"}
-    G->>G: Đóng WebSocket; ngừng kéo luồng nếu màn hình Gateway cũng không xem
+  participant V as Web / Mobile
+  participant S as Backend
+  participant G as Gateway S3
+  participant C as ESP32-CAM
+  V->>S: WS /api/portal|mobile/cameras/:id/live (cookie + Origin / khung auth Bearer)
+  S->>S: kiểm role trong nhà (OWNER/CONTROLLER/VIEWER), tạo session_id
+  S->>G: MQTT …/device/<cam>/command {command_id = session_id, action: "live_start"}
+  G->>C: GET /stream (v2|cam-stream) nếu chưa kéo
+  G->>S: WSS /api/device/camera/live (HMAC gateway + session_id)
+  loop mỗi khung (≤ 15 fps)
+    C-->>G: JPEG
+    G-->>S: JPEG
+    S-->>V: JPEG
+  end
+  V->>S: người xem cuối rời → chờ 10 s
+  S->>G: live_stop → Gateway đóng WSS; ngừng kéo nếu LCD cũng không xem
 ```
 
-| Hạng mục | Thiết kế / hiện trạng |
+| Hạng mục | Hiện trạng |
 |---|---|
-| Khung hình | Gateway gửi lên tối đa **15 fps** (`CONFIG_GW_CAMERA_RELAY_MAX_FPS`, Kconfig 1–25, mặc định 15; Backend nhận tối đa 25 khung/giây, bỏ khung thừa); trước đây đề xuất 3–5 fps. VGA q=12 mỗi khung ~15–40 KB → 15 fps ≈ 0,2–0,6 MB/s tải lên (số ước tính trong Kconfig, chưa đo). Có thể hạ QVGA (`GW_CAMERA_LIVE_FRAMESIZE`) nếu mạng nhà chậm |
-| Endpoint Gateway → Backend | WebSocket TLS `/api/device/camera/live`, header HMAC gateway `<gateway_id>:<ts>:<device_id>:<session_id>`, tin nhị phân = 1 khung JPEG — **đã có** |
-| Endpoint Web user | WebSocket `/api/portal/cameras/:deviceId/live`, cookie `sh_user` + kiểm `Origin`; không thuộc nhà → close `4404`, role không được xem → `4403` (bất biến 6) — **đã có**. Tách khỏi `/api/mobile/ws` vì dữ liệu nhị phân dung lượng lớn |
-| Endpoint Mobile **(dự kiến)** | `/api/mobile/cameras/:deviceId/live`, JWT — chưa làm |
-| Phiên xem | **Backend làm chủ phiên** (chỉ trong RAM): người xem đầu tiên mở → tạo `session_id`, gửi `live_start` (`command_id` = `session_id`, Gateway không ack); người xem cuối rời → chờ 10 giây rồi `live_stop` + đóng uplink. Tối đa 4 người xem/camera, 2 luồng/user. Thay cho cơ chế gia hạn 30/60 giây ban đầu (không còn cần) |
-| Trên LCD Gateway | Trang Camera hiện nhãn **"Đang được xem từ xa"** khi có phiên relay. Một luồng camera duy nhất cho cả LCD và relay: kéo khi (LCD đang ở trang Camera) **hoặc** (có phiên relay); chỉ giải nén khi LCD đang xem |
-| Ai được xem (**Q7, đã chốt**) | OWNER, CONTROLLER, VIEWER. GUEST và Web Dashboard (Admin/Operator) **không** xem live camera của khách — quyền riêng tư; Backend không có endpoint live cho Dashboard. Camera mô phỏng (`is_simulated`) → close `4501` |
-| Không lưu | Backend chỉ chuyển tiếp trong RAM, không ghi luồng xuống đĩa. Ghi hình là tính năng khác, ngoài phạm vi V2 |
+| Endpoint Gateway → Backend | WSS `/api/device/camera/live`, header HMAC `<gateway_id>:<ts>:<device_id>:<session_id>` — **có** |
+| Endpoint Web user | WS `/api/portal/cameras/:deviceId/live`, cookie `sh_user` + kiểm `Origin` (chống CSWSH) — **có** |
+| Endpoint Mobile | WS `/api/mobile/cameras/:deviceId/live`, khung `auth` đầu tiên mang access token — **có** (2026-11-16) |
+| Phiên | Backend làm chủ (RAM): người xem đầu → `live_start` (Gateway không ack); người xem cuối rời → 10 s → `live_stop`. Chưa có uplink sau 10 s → gửi lại `live_start`; 20 s → `camera_unavailable` (đóng 4408). Người xem chậm (> 256 KB đệm) → bỏ khung |
+| Ai được xem | OWNER, CONTROLLER, VIEWER. Không GUEST, không Admin/Operator (quyền riêng tư; không có endpoint live cho console). Camera mô phỏng → 4501 |
+| Trên LCD | Nhãn "Đang được xem từ xa"; một luồng camera cho cả LCD và relay; chỉ giải nén khi LCD đang xem |
+| Không lưu | Không ghi luồng xuống đĩa (ghi hình ngoài phạm vi V2) |
 
 ### 5.6. Server → Client
 
-Không đổi so với hiện tại: Backend ghi `sensor_data`, phát sự kiện nội bộ; Web Dashboard đọc qua `/api/dashboard/**`, Mobile qua `/api/mobile/**` và nhận realtime qua WebSocket `/api/mobile/ws`. Ảnh camera trả về client qua URL có kiểm quyền theo nhà (nhà không thuộc quyền → 404, bất biến 6).
+Backend ghi `sensor_data`, phát sự kiện nội bộ; console đọc qua `/api/dashboard/**`, web khách `/api/portal/**` (poll 2 s), app
+`/api/mobile/**` + WebSocket `/api/mobile/ws`. Ảnh camera trả qua `GET /snapshots/:id/image` có kiểm quyền theo nhà (không thuộc
+nhà → 404, bất biến 6).
 
 ---
 
 ## 6. LUỒNG DỮ LIỆU CHÍNH
 
-### 6.1. Telemetry phòng khách
+### 6.1. Số đo phòng khách (mỗi 10 s)
 
 ```mermaid
 sequenceDiagram
-    participant N as Node phòng khách
-    participant G as Gateway S3
-    participant B as Broker MQTT (TLS)
-    participant S as Backend
-    participant M as Mobile
-
-    N->>N: Đọc cảm biến, ký HMAC node (ts lấy từ Gateway)
-    N->>G: ESP-NOW TELEMETRY {sensor_payload}
-    G->>G: Lớp 1: tìm secret node, kiểm HMAC + cửa sổ ±300 s
-    G->>G: Lớp 2: ký HMAC gateway, cập nhật màn hình
-    G->>B: gateway/<GW_ID>/data
-    B->>S: ingest-mqtt kiểm 2 lớp
-    S->>S: Ghi sensor_data, phát sự kiện
-    S-->>M: WebSocket: giá trị mới
+  participant N as Node phòng khách
+  participant G as Gateway S3
+  participant B as Broker (mTLS)
+  participant S as Backend
+  participant M as App / Web
+  N->>N: đọc SHT31 + trạng thái tải → data (không khoảng trắng)
+  N->>N: ctr = sm_counter_next; ký v2|sn (secret Node)
+  N->>G: ESP-NOW TELEMETRY_V2 (CCMP/LMK)
+  G->>G: MAC đã ghép, seq mới, "data" khoá cuối, ts ±300 s, ctr tăng
+  G->>G: ký v2|gw phủ sn_hmac; cập nhật trang Phòng khách
+  G->>B: gateway/<gw>/data (QoS 1)
+  B->>S: ingest-mqtt: kiểm topic = gateway_id, 2 chữ ký, quan hệ GW–node, last_ctr
+  S->>S: sensor_data; tải đổi → user_behavior_logs (local)
+  S-->>M: WS telemetry / device_state (app); poll (web)
 ```
+
+MQTT rớt → hàng đợi `gw_uplink` → `POST /api/device/data` (cùng envelope, cùng hàm kiểm ở backend).
 
 ### 6.2. Chuyển động → chụp ảnh
 
 ```mermaid
 sequenceDiagram
-    participant C as ESP32-CAM
-    participant G as Gateway S3
-    participant S as Backend
-    participant M as Mobile
-
-    C->>C: PIR kích hoạt
-    C->>G: ESP-NOW EVENT {type: motion}
-    C->>C: Chụp JPEG
-    C->>G: HTTP POST ảnh qua Local AP
-    G->>G: Kiểm HMAC camera, hiện ảnh lên màn hình
-    G->>S: HTTPS POST /api/device/camera/snapshot (đề xuất)
-    S-->>G: snapshot_id
-    G->>S: MQTT camera/event {motion, snapshot_id}
-    S-->>M: WebSocket / thông báo: có chuyển động + ảnh
+  participant C as ESP32-CAM
+  participant G as Gateway S3
+  participant S as Backend
+  participant M as App / Web
+  C->>C: PIR kích hoạt
+  C->>G: ESP-NOW EVENT {motion}
+  C->>C: chụp JPEG SVGA
+  C->>G: POST /local/camera/snapshot (v2|cam-up, X-Counter)
+  G->>G: ghép ảnh với sự kiện (chờ ≤ 5 s); LCD chuyển trang Camera
+  G->>S: HTTPS POST /api/device/camera/snapshot (chữ ký phủ sha256 ảnh)
+  S-->>G: snapshot_id
+  G->>S: MQTT …/camera/event {motion, snapshot_id} (v2|evt)
+  S-->>M: thông báo CAMERA_MOTION (chống lặp 60 s/camera) + sự kiện camera_snapshot
 ```
 
-Nếu mất Internet: Gateway lưu ảnh và sự kiện vào thẻ TF, gửi lại theo thứ tự khi có mạng (mục 7).
+Mất Internet: ảnh/sự kiện **không** được đệm (bỏ, có log) — đệm vào thẻ TF là việc chưa làm (§7).
 
-### 6.3. Lệnh điều khiển từ Mobile
+### 6.3. Lệnh điều khiển từ app/web
 
 ```mermaid
 sequenceDiagram
-    participant M as Mobile
-    participant S as Backend
-    participant G as Gateway S3
-    participant N as Node phòng khách
-
-    M->>S: POST lệnh (RBAC: role trong nhà)
-    S->>G: MQTT .../device/{dev}/command {command_id, action, ts, hmac}
-    G->>G: Kiểm HMAC gateway + cửa sổ thời gian
-    G->>N: ESP-NOW CMD {command_id, action}
-    N->>N: Bật/tắt relay
-    N->>G: ESP-NOW CMD_ACK {command_id, status, power}
-    G->>S: MQTT .../command/ack {command_id, status, power, ts, hmac}
-    S-->>M: Kết quả + trạng thái mới
+  participant M as App / Web
+  participant S as Backend
+  participant G as Gateway S3
+  participant N as Node phòng khách
+  M->>S: POST /devices/:id/commands (requireDeviceAccess control_device)
+  S->>G: MQTT …/device/<dev>/command {command_id, action, ts, hmac}
+  G->>G: token hợp lệ, ts ±300 s, HMAC (thời gian hằng), command_id chưa có trong 16 lệnh gần nhất
+  G->>N: ESP-NOW CMD {command_id, action, ts}
+  N->>N: ts ±30 s, command_id mới → relay / rèm / IR
+  N->>G: CMD_ACK {command_id, status, power}
+  G->>S: MQTT …/command/ack (v2|ack)
+  S-->>M: 200 + trạng thái mới
 ```
 
-Backend chờ ack 5 giây (`ACK_TIMEOUT_MS`). Gateway phải chuyển lệnh xuống node và trả ack trong khoảng này; nếu node không phản hồi trong 3 giây, Gateway gửi ack `status: "error"`.
-
-Lệnh "chụp ảnh" cho camera đi cùng đường, `action = "snapshot"`; camera gửi ảnh như mục 6.2 kèm `X-Command-Id`.
+- Backend chờ ack 5 s (học mã IR 15 s); Gateway chờ Node 3 s (`GW_NODE_ACK_TIMEOUT_MS`; học IR 14 s), quá thì ack `error`.
+- Gateway gửi lại cùng `command_id` → Node trả **đúng ack cũ** từ bộ đệm 8 ack (idempotent, không đổi trạng thái hai lần).
+- `action` thiết bị con: `<node>-lamp|fan` `turn_on/off`; `<node>-curtain` thêm `set_pos_<0..100>`; `<node>-ac` thêm
+  `set_temp_16..30`, `learn_off`, `learn_t<NN>`. Camera: `snapshot` (ảnh đi như §6.2 kèm `X-Command-Id`, ack sau khi ảnh tới Gateway).
 
 ---
 
 ## 7. ĐỒNG BỘ THỜI GIAN VÀ CHẠY KHI MẤT INTERNET
 
-HMAC dùng `unix_ts` với cửa sổ ±300 giây, nên mọi thiết bị phải có giờ đúng.
+Mọi chữ ký có `ts` ±300 s (Node ↔ Gateway lệnh ±30 s) nên mọi thiết bị phải có giờ đúng.
 
 | Thiết bị | Nguồn thời gian |
 |---|---|
-| Gateway | NTP khi có Internet → ghi vào RTC PCF85063. Khởi động khi chưa có Internet → đọc RTC |
-| Node, Camera | Không có NTP. Gateway gửi `TIME_SYNC {ts}` sau mỗi lần ghép nối, khi node gửi `PING`, và trong mọi `CMD_ACK`/ack heartbeat; node giữ độ lệch so với đồng hồ nội bộ |
+| Gateway | RTC PCF85063 lúc khởi động → SNTP (`GW_SNTP_SERVER`, mặc định `pool.ntp.org`) khi có Internet → ghi lại RTC |
+| Node, Camera | Không NTP. Gateway gửi `TIME_SYNC {ts}` khi nhận `PING`, sau mỗi `CMD_ACK` và sau heartbeat; chưa có giờ → Node `PING` mỗi 5 s, không gửi số đo |
 
-Khi mất Internet:
-- Gateway vẫn nhận dữ liệu node, vẫn hiển thị và cho điều khiển tại chỗ trên màn hình.
-- Telemetry và ảnh được ghi vào thẻ TF theo hàng đợi vòng (giới hạn dung lượng), gửi lại khi có mạng. Backend nhận dữ liệu cũ hơn 300 giây sẽ từ chối do cửa sổ chống replay — cần quyết định ở mục 10 (Q3).
-- Pin Li-ion của BOX giữ Gateway chạy khi cúp điện ngắn; node dùng điện lưới sẽ tắt theo.
+Khi mất Internet (đang có):
+
+- Gateway vẫn nhận số đo node, cập nhật LCD, cho điều khiển tại chỗ trên LCD và trên màn hình Node.
+- Số đo/ảnh không gửi được thì **bỏ** (có log). Heartbeat dừng → backend đánh dấu offline sau 90 s.
+- Node dùng điện lưới; pin Li-ion của BOX (nếu lắp) giữ Gateway khi cúp điện ngắn.
+
+**Chưa làm:** đệm số đo/ảnh vào thẻ TF rồi gửi bù (vướng cửa sổ 300 s ở backend — Q3); kiểm chéo giờ SNTP với header `Date` của
+server qua TLS (V-14).
 
 ---
 
@@ -430,58 +470,60 @@ Khi mất Internet:
 
 | Project | Thư mục | Target | Thành phần chính |
 |---|---|---|---|
-| Gateway | `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting` (dựng trên ví dụ LVGL của Waveshare; bản sơ bộ, xem README trong thư mục) | `esp32s3` | WiFi STA + SoftAP, ESP-NOW, esp-mqtt TLS, HTTP server cục bộ (nhận ảnh), HTTP client kéo luồng MJPEG, giải nén JPEG (TJpgDec trong ROM; `esp_new_jpeg` nếu cần nhanh hơn), HTTPS/WebSocket client, LVGL + driver LCD RGB/cảm ứng/CH422G/RTC/TF |
-| Camera | `firmware/esp32_cam` | `esp32` | `esp32-camera`, ESP-NOW, WiFi STA, HTTP client (gửi ảnh), HTTP server `/stream` (MJPEG, 1 kết nối), driver PIR |
-| Node phòng khách | `firmware/esp32_s3_firmware_node` | `esp32s3` | ESP-NOW, SHT31, TFT 3.5" ILI9488 SPI + cảm ứng điện trở XPT2046 + LVGL 8.4 (cùng bản Gateway), IR (RMT), relay, động cơ bước (esp_timer), WS2812 (RMT), I2S mic/loa (tắt mặc định) — mục 4.3 |
+| Gateway | `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting` (dựng trên ví dụ LVGL của Waveshare) | `esp32s3` | Wi-Fi AP+STA, ESP-NOW, esp-mqtt mTLS, HTTP server Local AP (nhận ảnh), HTTP client kéo MJPEG, `esp_new_jpeg`, HTTPS + WSS client, LVGL 8.4 + LCD RGB/GT911/RTC |
+| Camera | `firmware/esp32_cam` | `esp32` | `esp32-camera`, ESP-NOW, Wi-Fi STA (Local AP), HTTP client (gửi ảnh), HTTP server `/stream`, PIR, LED |
+| Node phòng khách | `firmware/esp32_s3_firmware_node` | `esp32s3` | ESP-NOW, SHT31, ILI9488 + XPT2046 + LVGL 8.4, IR (RMT), relay, động cơ bước (`esp_timer`), WS2812 (RMT), I2S (tắt) |
+| Dùng chung | `firmware/common/{security_manager, espnow_proto}` | — | Chữ ký v2, `sm_counter`, khung ESP-NOW — kéo vào bằng `EXTRA_COMPONENT_DIRS` |
 
-- **Framework:** ESP-IDF cho cả ba (đúng hướng [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) §3). Có thể build qua PlatformIO với `framework = espidf` để CI hiện tại (`pio run`) vẫn chạy. Waveshare cung cấp ví dụ ESP-IDF và Arduino cho board Gateway.
-- **Mã dùng chung:** HMAC, khung tin ESP-NOW, định dạng `sensor_payload` đặt trong một thư mục chung (VD `firmware/common/`) để cả ba project cùng dùng. Đây là bài học từ 2 bản `hmac_util` khác nhau ở [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) §1.2.
-- **Credential:** mỗi project có `include/config_*.example.h`; bản thật bị gitignore (bất biến 3). Thêm macro mới thì thêm vào file mẫu, nếu không CI sẽ đỏ.
-- **Phân task trên Gateway** theo [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) §8.1, thêm `ui_task` (LVGL, nhân 1), `camera_rx_task` (HTTP server nhận ảnh), `stream_pull_task` (kéo MJPEG, tách khung, nhân 0), `jpeg_decode_task` (giải nén cho màn hình, nhân 1) và `live_relay_task` (gửi khung lên Backend khi có người xem từ xa).
+- **Framework:** ESP-IDF 5.4 cho cả ba, build bằng `idf.py` ([ESP_IDF_BUILD](../guides/ESP_IDF_BUILD.md)); không còn PlatformIO.
+  Chưa có job CI cho firmware.
+- **Bí mật/cấu hình:** ở **NVS**, nạp từ `nvs_dev.csv` (gitignored, mẫu `nvs_dev.csv.example`) bằng `nvs_partition_gen` +
+  `parttool.py`; không còn `include/config_*.h` (bất biến 3 vẫn cấm đọc/commit các file đó nếu còn sót ở máy dev).
+  CA MQTT nhúng lúc build (`certs/mqtt_ca.crt`).
+- **Phân tầng + task:** [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) §7–§8.
 
 ---
 
-## 9. HIỆN TRẠNG VÀ LỘ TRÌNH CHUYỂN ĐỔI
+## 9. HIỆN TRẠNG VÀ LỘ TRÌNH
 
-**Hiện trạng code (2026-10-26):**
-- `firmware/gateway-node`: ESP32 DOIT DevKit V1, Arduino. Subscribe Broker 1 (`local/sensors/+/data`), kiểm HMAC sensor, ký HMAC gateway, publish Broker MQTT TLS. Chưa có ESP-NOW, chưa xử lý lệnh, chưa có màn hình.
-- `firmware/sensor-node`: ESP32 DOIT + DHT22, giữ WiFi thật, publish MQTT lên Broker 1.
-- `firmware/camera`, `firmware/LivingRoom`: thư mục rỗng.
-- Backend: đã có ingest `gateway/+/data`, lệnh và ack qua MQTT. Chưa có endpoint ảnh camera.
-
-| Bước | Việc | Kết quả kiểm được |
+| Bước | Việc | Trạng thái |
 |---|---|---|
-| 1 | Port gateway sang board S3: WiFi, Broker MQTT TLS, giữ nguyên payload `gateway/+/data` | Backend nhận telemetry từ Gateway mới, không sửa backend |
-| 2 | ESP-NOW + khung tin mục 5.1; `sensor-node` chuyển sang ESP-NOW làm node thử | Bỏ được Broker 1 khỏi đường dữ liệu |
-| 3 | Xử lý lệnh + ack trên Gateway và node | Bật/tắt relay từ Mobile, ack trong 5 giây |
-| 4 | Giao diện LVGL trên màn hình Gateway | Xem số liệu, điều khiển tại chỗ |
-| 5 | Camera: ESP-NOW + Local AP + HTTP gửi ảnh tới Gateway; backend thêm endpoint ảnh | FR-5.8 (snapshot), FR-4.6 (camera không giữ WiFi thật) |
-| 5b | Luồng MJPEG Camera → Gateway, hiển thị trên màn hình Gateway (mục 5.4) | Xem trực tiếp tại chỗ, đo fps thật |
-| 5c | *(Tuỳ chọn)* Chuyển tiếp luồng lên Backend và web/Mobile (mục 5.5) | FR-5.8 phần live view (COULD). **Web user: đã hiện thực (2026-11-13), chưa thử đầu-cuối**; Mobile: chưa làm |
-| 6 | Node phòng khách trên mạch thật (mục 4.3) | Thay node thử ở bước 2. Màn hình, SHT31, ESP-NOW, điều hòa IR đã chạy trên PCB; relay, rèm, LED WS2812 đã có code (2026-11-13), **chưa nạp thử** |
-| 7 | Ghép nối ECDH, provisioning BLE/SoftAP, OTA | Theo [WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md), [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) §12–14 |
+| 1 | Gateway S3: Wi-Fi, MQTT TLS, giữ payload `gateway/+/data` | **Xong**, đã chạy trên board |
+| 2 | ESP-NOW + khung `espnow_proto`; bỏ Broker 1 | **Xong** (2026-11-13 gỡ Broker 1) |
+| 3 | Lệnh + ack trên Gateway và Node | **Xong**, đã chạy (IR điều hoà); relay/rèm build đạt |
+| 4 | Giao diện LVGL Gateway (3 trang) | **Xong** |
+| 5 | Camera: ESP-NOW + Local AP + ảnh tới Gateway; backend endpoint ảnh | **Xong**, đã chạy trên board (2026-11-08) |
+| 5b | Luồng MJPEG Camera → LCD Gateway | **Xong**, đã chạy; tối ưu 3 task + `esp_new_jpeg` (2026-11-13) |
+| 5c | Xem từ xa web + mobile | **Đã viết** (web 2026-11-13, mobile 2026-11-16), chưa thử đầu-cuối |
+| 6 | Node phòng khách trên PCB thật (tải thật) | **Xong phần code**; màn hình, SHT31, ESP-NOW, IR đã chạy; relay, rèm, WS2812 build đạt (2026-11-14) |
+| 6b | Bảo mật thiết bị: mTLS + ACL, chữ ký v2 + bộ đếm (2026-11-16) | **Build đạt**, chưa nạp lại board |
+| 7 | Ghép nối ECDH, provisioning BLE/SoftAP, OTA thật, đệm TF | **Chưa làm** — [WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md), [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) §12–14 |
+| 8 | Hardening production (Secure Boot, Flash Encryption, NVS Encryption) | **Chưa làm** — [Production Hardening](PRODUCTION_HARDENING.md) |
 
-Bước 1–3 không đổi hợp đồng backend. Bước 5 cần backend thêm endpoint; bước 7 đổi topic sang `home/{home_id}/...` theo [Backend](../architecture/BACKEND_REFACTOR_SMARTHOME.md) §10.4.
+Topic số đo vẫn là `gateway/<gw>/data`; đổi sang `home/<h>/gateway/<gw>/device/<dev>/telemetry` theo
+[Backend](../architecture/BACKEND_REFACTOR_SMARTHOME.md) §10.4 khi làm bước 7 (backend subscribe cả hai trong giai đoạn chuyển).
 
 ---
 
 ## 10. CÂU HỎI CÒN MỞ
 
-| # | Câu hỏi | Đề xuất mặc định |
+| # | Câu hỏi | Trạng thái / đề xuất |
 |---|---|---|
-| Q1 | Chi tiết phần cứng Node phòng khách (mục 4.3) | **Đã chốt** (2026-11-13) |
-| Q2 | Module camera chính xác (AI-Thinker hay loại khác, có PIR không) | AI-Thinker + PIR HC-SR501 trên GPIO13 |
-| Q3 | Dữ liệu đệm khi mất Internet bị backend từ chối vì quá cửa sổ 300 giây | Thêm trường `buffered: true` và cho backend nhận với cửa sổ riêng, kèm chống trùng theo `seq` — cần thống nhất với [Bảo mật](../SECURITY_ARCHITECTURE.md) trước khi làm |
-| Q4 | Có dùng DI/DO của Gateway (còi, tiếp điểm cửa có dây) không | Chưa dùng ở V2 |
-| Q5 | Thao tác trên màn hình Gateway có cần mã PIN | Không ở V2, có ghi audit log |
-| Q6 | Xem trực tiếp từ xa có làm ở V2 không | Làm xem trực tiếp trên màn hình Gateway trước (bước 5b); xem từ xa (bước 5c): **web user đã làm (2026-11-13)**, Mobile chỉ làm nếu còn thời gian |
-| Q7 | Ai được xem live camera | **Đã chốt**: OWNER, CONTROLLER, VIEWER; không cho GUEST và Admin/Operator trên Web Dashboard |
-| Q8 | fps thực tế khi giải nén VGA trên ESP32-S3 | Đo gốc 3,3 fps (TJpgDec); đã chuyển `esp_new_jpeg` + 2 task, mục tiêu 12–15 fps — **cần đo lại trên board** (bước 5b); không đạt thì hạ xuống QVGA hoặc giảm chất lượng JPEG |
+| Q1 | Phần cứng Node phòng khách | **Đã chốt** (2026-11-13, §4.3) |
+| Q2 | Module camera, PIR | **Đã chốt**: AI-Thinker + HC-SR501 trên GPIO13 |
+| Q3 | Dữ liệu đệm khi mất Internet bị backend từ chối vì quá 300 s | **Mở**. Đề xuất: trường `buffered: true` + cửa sổ riêng ở backend, chống trùng bằng `ctr` (đã có bộ đếm tăng ngặt nên phát lại vẫn bị chặn) — thống nhất với [Bảo mật](../SECURITY_ARCHITECTURE.md) trước khi làm |
+| Q4 | Dùng DI/DO của Gateway (còi, tiếp điểm cửa có dây)? | Chưa dùng ở V2 |
+| Q5 | Thao tác trên màn hình Gateway cần mã PIN? | Không ở V2; thao tác tại chỗ được ghi gián tiếp qua số đo (`source = local`) |
+| Q6 | Xem từ xa ở V2? | **Đã làm** web + mobile; còn thử đầu-cuối |
+| Q7 | Ai được xem live camera | **Đã chốt**: OWNER, CONTROLLER, VIEWER |
+| Q8 | fps thực tế VGA trên S3 | Đo gốc 3,3 fps; sau tối ưu chưa ghi số đo → đo lại khi nạp bản v2 |
+| Q9 | Chặn phát lại lệnh GW → Node khi Node khởi động lại (cửa sổ 8 `seq`) | **Mở** (V-09): thêm bộ đếm đơn điệu NVS vào khung `CMD` hoặc ký lệnh bằng khoá Node |
+| Q10 | Hash nội dung ảnh trong `v2|cam-up` | **Mở** (V-10): camera tính sha256 lúc chụp, thêm vào chuỗi ký |
 
 ---
 
 ## 11. NGUỒN THAM KHẢO
 
 - Waveshare — ESP32-S3-Touch-LCD-4.3B (thông số, sơ đồ chân, ví dụ ESP-IDF/Arduino): <https://docs.waveshare.com/ESP32-S3-Touch-LCD-4.3B>
-- PROE — ESP32-S3-Touch-LCD-4.3B-BOX (phiên bản có vỏ, phụ kiện, nguồn): <https://www.proe.vn/esp32-s3-touch-lcd-4-3b-box>
-- Espressif — ESP-NOW, RGB LCD (`esp_lcd`), `esp32-camera`: tài liệu ESP-IDF chính thức.
+- PROE — ESP32-S3-Touch-LCD-4.3B-BOX (bản có vỏ, phụ kiện, nguồn): <https://www.proe.vn/esp32-s3-touch-lcd-4-3b-box>
+- Espressif — ESP-NOW, RGB LCD (`esp_lcd`), `esp32-camera`, `esp_new_jpeg`, esp-mqtt: tài liệu ESP-IDF chính thức.

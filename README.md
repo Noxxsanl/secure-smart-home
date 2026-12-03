@@ -618,18 +618,19 @@ Detailed technical documentation is in [`docs/`](docs/) (Vietnamese). `docs/` de
 
 | File | Description |
 |------|-------------|
-| [`BACKEND_REFACTOR_SMARTHOME.md`](docs/architecture/BACKEND_REFACTOR_SMARTHOME.md) | Backend modules, API (§9), MQTT topics (§10), AI-ready design (§18) |
-| [`DATABASE_REFACTOR_SMARTHOME.md`](docs/architecture/DATABASE_REFACTOR_SMARTHOME.md) | Database schema, naming, partition/retention |
-| [`FRONTEND_REFACTOR_SMARTHOME.md`](docs/architecture/FRONTEND_REFACTOR_SMARTHOME.md) | Admin/Operator dashboard design |
-| [`MOBILE_APP_ARCHITECTURE.md`](docs/architecture/MOBILE_APP_ARCHITECTURE.md) | Flutter app architecture |
+| [`BACKEND_REFACTOR_SMARTHOME.md`](docs/architecture/BACKEND_REFACTOR_SMARTHOME.md) | Backend as built (18 modules, API per channel §9, MQTT §10, security §17, AI §18) + remaining work §19 |
+| [`DATABASE_REFACTOR_SMARTHOME.md`](docs/architecture/DATABASE_REFACTOR_SMARTHOME.md) | PostgreSQL schema as built (31 tables + view, per-table detail §7), naming §6, tenant/index/retention, target tables |
+| [`FRONTEND_REFACTOR_SMARTHOME.md`](docs/architecture/FRONTEND_REFACTOR_SMARTHOME.md) | Web: 3 apps (Admin, Operator, customer portal), `@shh/*` modules, pages, design system |
+| [`MOBILE_APP_ARCHITECTURE.md`](docs/architecture/MOBILE_APP_ARCHITECTURE.md) | Flutter customer app: modules, navigation, API/realtime, security, roadmap |
 
 **Firmware (`docs/firmware/`)**:
 
 | File | Description |
 |------|-------------|
-| [`SMART_HOME_WIFI_PROVISIONING.md`](docs/firmware/SMART_HOME_WIFI_PROVISIONING.md) | WiFi provisioning, Gateway ↔ Node pairing, key hierarchy |
-| [`EMBEDDED_ARCHITECTURE_ESP_IDF.md`](docs/firmware/EMBEDDED_ARCHITECTURE_ESP_IDF.md) | Firmware architecture (ESP-IDF target) |
+| [`SMART_HOME_WIFI_PROVISIONING.md`](docs/firmware/SMART_HOME_WIFI_PROVISIONING.md) | Current manual provisioning (§0) + target WiFi provisioning, Gateway ↔ Node pairing, key hierarchy |
+| [`EMBEDDED_ARCHITECTURE_ESP_IDF.md`](docs/firmware/EMBEDDED_ARCHITECTURE_ESP_IDF.md) | Firmware as built (ESP-IDF 5.4): layers, tasks, NVS, partitions, Kconfig, security, roadmap |
 | [`IOT_NODE_NETWORK.md`](docs/firmware/IOT_NODE_NETWORK.md) | Demo IoT network: Waveshare ESP32-S3-Touch-LCD-4.3B-BOX gateway, ESP32-CAM, living-room node; protocol per hop |
+| [`PRODUCTION_HARDENING.md`](docs/firmware/PRODUCTION_HARDENING.md) | Device hardening plan (Secure Boot v2, Flash/NVS encryption, DS, factory provisioning) — not implemented |
 
 **Guides & current state (`docs/guides/`)**:
 

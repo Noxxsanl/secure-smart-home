@@ -3,6 +3,7 @@
 #include <inttypes.h>
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "driver/gpio.h"
 #include "esp_check.h"
@@ -189,6 +190,25 @@ esp_err_t drv_speaker_tone(drv_speaker_handle_t h, uint32_t freq_hz, uint32_t du
             if (phase > 2.0f * (float)M_PI) {
                 phase -= 2.0f * (float)M_PI;
             }
+        }
+        err = write_chunk(h, n, SPK_WRITE_TIMEOUT_MS);
+    }
+    xSemaphoreGive(h->lock);
+    return err;
+}
+
+esp_err_t drv_speaker_silence(drv_speaker_handle_t h, uint32_t duration_ms)
+{
+    ESP_RETURN_ON_FALSE(h, ESP_ERR_INVALID_ARG, TAG, "null arg");
+    size_t total = (size_t)((uint64_t)h->rate * duration_ms / 1000);
+
+    xSemaphoreTake(h->lock, portMAX_DELAY);
+    memset(h->buf, 0, SPK_CHUNK * sizeof(int16_t));
+    esp_err_t err = ESP_OK;
+    for (size_t off = 0; off < total && err == ESP_OK; off += SPK_CHUNK) {
+        size_t n = total - off;
+        if (n > SPK_CHUNK) {
+            n = SPK_CHUNK;
         }
         err = write_chunk(h, n, SPK_WRITE_TIMEOUT_MS);
     }

@@ -1,850 +1,723 @@
 
-# FRONTEND_REFACTOR_SMARTHOME.md
+# FRONTEND_REFACTOR_SMARTHOME.md — Kiến trúc Web (Admin, Operator, Cổng khách hàng)
 
-> Thiết kế lại toàn diện Frontend — từ **IoT Device Management Console** sang **Commercial Smart Home Platform (Admin/Operator Web Console)**.
-> Vai trò biên soạn: Principal Product Designer / Senior UX / Senior Frontend Architect / Smart Home PM / Solution Architect.
-> Tài liệu này **chỉ thiết kế — không viết code, không sửa code**. Nó ràng buộc chặt với 3 tài liệu kiến trúc đã có trong repo:
-> - [`DATABASE_REFACTOR_SMARTHOME.md`](DATABASE_REFACTOR_SMARTHOME.md) — mô hình dữ liệu `Customer → Smart Home → Room → Device → Sensor → Telemetry`.
-> - [`SMART_HOME_PRODUCT_ARCHITECTURE.md`](../SMART_HOME_PRODUCT_ARCHITECTURE.md) — nguyên tắc **User = Mobile only, Dashboard = Admin/Operator only**, Claim/Activation flow.
-> - [`SMART_HOME_WIFI_PROVISIONING.md`](../firmware/SMART_HOME_WIFI_PROVISIONING.md) — Gateway/Node/Camera provisioning, không thuộc phạm vi UI Dashboard nhưng Dashboard cần màn hình theo dõi (Provision Status, OTA).
+> **Phạm vi.** Giao diện web **đang chạy** trong `frontend/` (đọc lại 3 app, 4 package nền và 11 module `@shh/*` ngày
+> 2026-11-24) và phần thiết kế đích **chưa làm** (ghi "**Chưa làm**", gom ở §17). Code là nguồn sự thật cho hiện trạng.
 >
-> Toàn bộ source code frontend thực tế đã được đọc: `frontend/src/app/**`, `frontend/src/features/{auth,dashboard,devices,users,audit,logs,notifications}/**`, `frontend/src/widgets/app-shell/**`, `frontend/src/shared/**`, `frontend/src/app/globals.css`.
+> **Đọc kèm.** Lệnh, cổng, tài khoản demo, từng tính năng: [`frontend/README.md`](../../frontend/README.md) · giải thích
+> code từng đoạn: [docs/code/WEB.md](../code/WEB.md) · API mà web gọi: [Backend](BACKEND_REFACTOR_SMARTHOME.md) §9 và
+> [API_DESIGN](../API_DESIGN.md) · app Mobile: [Mobile](MOBILE_APP_ARCHITECTURE.md).
 >
-> **Ghi chú:** Phần review hiện trạng (Phần 1–2) phản ánh code frontend Prototype tại commit `407eb1d` (2026-07-11), **trước** hai đợt refactor: `ccdfb89` (IA mới trên mock data) và `4173c3e` (2026-09-27, tách 3 app `admin/`, `operator/`, `user/`). Thư mục `frontend/src/` không còn — các file trích dẫn ở Phần 1 chỉ còn trong lịch sử git. Vị trí tương ứng hiện nay: `src/shared/*` → `packages/shared/*`; `src/features/auth` → `packages/shared/auth`; `src/widgets/app-shell/*` → `packages/shared/app-shell/*` (menu tách thành `src/config/nav.ts` của từng app); các tính năng console (`smart-homes`, `devices`, `gateways`, `logs`, …) → `packages/console/*`; `StatsCard`, `SensorChart` → `packages/shared/ui`. Hiện trạng frontend xem [`frontend/README.md`](../../frontend/README.md).
+> **Lịch sử.** Bản 2026-10 review một app Next.js duy nhất (`frontend/src/features/*`, sidebar 4 mục, bảng thiết bị phẳng,
+> hiện secret dạng rõ) và thiết kế IA mới cho Admin/Operator. Từ 2026-11-01 frontend thành **monorepo micro-frontend 3 app**,
+> nối API thật, rồi thêm cổng khách hàng `apps/user` (ngoài phạm vi PRD V2 — §3). Nội dung review cũ xem lịch sử git.
 
 ---
 
 ## MỤC LỤC
 
-0. [Tóm tắt điều hành](#0-tóm-tắt-điều-hành)
-1. [Review toàn bộ giao diện hiện tại](#1-review-toàn-bộ-giao-diện-hiện-tại)
-2. [Bảng tổng hợp vấn đề](#2-bảng-tổng-hợp-vấn-đề)
-3. [Nguyên tắc thiết kế mới](#3-nguyên-tắc-thiết-kế-mới)
-4. [Information Architecture & Sitemap mới](#4-information-architecture--sitemap-mới)
-5. [Sidebar mới](#5-sidebar-mới)
-6. [Admin Flow / Operator Flow / User Flow (tham chiếu Mobile)](#6-admin-flow--operator-flow--user-flow-tham-chiếu-mobile)
-7. [Wireframe dạng text — từng trang](#7-wireframe-dạng-text--từng-trang)
-8. [Component Tree](#8-component-tree)
-9. [Thiết kế chi tiết từng trang](#9-thiết-kế-chi-tiết-từng-trang)
-10. [Đề xuất UI Component / Design System components](#10-đề-xuất-ui-component--design-system-components)
+0. [Tóm tắt](#0-tóm-tắt)
+1. [Hiện trạng giao diện](#1-hiện-trạng-giao-diện)
+2. [Đối chiếu 19 vấn đề của giao diện cũ](#2-đối-chiếu-19-vấn-đề-của-giao-diện-cũ)
+3. [Nguyên tắc thiết kế](#3-nguyên-tắc-thiết-kế)
+4. [Kiến trúc thông tin & sitemap](#4-kiến-trúc-thông-tin--sitemap)
+5. [Sidebar](#5-sidebar)
+6. [Luồng Admin / Operator / Khách hàng](#6-luồng-admin--operator--khách-hàng)
+7. [Wireframe dạng chữ](#7-wireframe-dạng-chữ)
+8. [Kiến trúc mã nguồn & cây component](#8-kiến-trúc-mã-nguồn--cây-component)
+9. [Chi tiết từng trang](#9-chi-tiết-từng-trang)
+10. [Component dùng chung](#10-component-dùng-chung)
 11. [Màu sắc](#11-màu-sắc)
-12. [Typography](#12-typography)
-13. [Spacing & Layout Grid](#13-spacing--layout-grid)
-14. [Icon Mapping](#14-icon-mapping)
-15. [Design System tổng hợp](#15-design-system-tổng-hợp)
-16. [Responsive — đánh giá & đề xuất](#16-responsive--đánh-giá--đề-xuất)
-17. [Roadmap Refactor UI](#17-roadmap-refactor-ui)
+12. [Chữ](#12-chữ)
+13. [Khoảng cách & bố cục](#13-khoảng-cách--bố-cục)
+14. [Icon](#14-icon)
+15. [Design system tổng hợp](#15-design-system-tổng-hợp)
+16. [Responsive](#16-responsive)
+17. [Việc còn lại](#17-việc-còn-lại)
 
 ---
 
-## 0. TÓM TẮT ĐIỀU HÀNH
+## 0. TÓM TẮT
 
-Giao diện hiện tại (`frontend/src/features/{dashboard,devices,users,audit,logs}`) là một **admin console quản lý thiết bị phẳng** — đúng bản chất đồ án IoT: 1 sidebar 4-5 mục, 1 bảng `devices` chia tab Gateway/Sensor, không có khái niệm khách hàng, nhà, phòng. Về mặt UI framework (Next.js App Router, feature-sliced, TailwindCSS v4, next-themes dark mode, SWR) codebase **đã đủ tốt về kỹ thuật** — vấn đề không nằm ở công nghệ mà ở **mô hình thông tin (Information Architecture)** phía sau nó.
-
-Ba thay đổi tư duy cốt lõi của tài liệu này:
-
-| # | Từ (hiện tại) | Sang (đề xuất) |
-|---|---|---|
-| 1 | Sidebar tổ chức theo **thiết bị mạng** (Dashboard/Devices/Audit/Users) | Sidebar tổ chức theo **thực thể kinh doanh** (Smart Homes/Customers/Gateways/Rooms/Devices/Automation/OTA/Logs) |
-| 2 | 1 Dashboard chung cho mọi role đăng nhập được | **2 Dashboard tách biệt hoàn toàn**: Admin Dashboard (business + system health) và Operator Dashboard (operations + support) |
-| 3 | 1 bảng Device phẳng, phân loại Gateway/Sensor | Phân cấp **Customer → Smart Home → Room → Device → Sensor → Telemetry**, Device luôn thuộc 1 Room |
-
-Dashboard này **không phục vụ khách hàng cuối** — người dùng cuối dùng Mobile App (đã thiết kế ở `SMART_HOME_PRODUCT_ARCHITECTURE.md` Phần 12). Mọi màn hình trong tài liệu này được thiết kế thuần cho **ADMIN** (vận hành nền tảng) và **OPERATOR** (hỗ trợ kỹ thuật/kho vận).
+| Khía cạnh | Hiện trạng |
+|---|---|
+| Công nghệ | Next.js **16.2.5** (App Router, `proxy.ts`), React 19.2, Tailwind CSS v4, SWR, TypeScript, `lucide-react`, `recharts`, `next-themes`, npm workspaces |
+| Ứng dụng | **3 app**, mỗi role hệ thống một app: Admin (`:3001`, `admin.localhost`), Operator (`:3002`, `operator.localhost`), Cổng khách hàng (`:3003`, `user.localhost`) |
+| Tổ chức mã | Micro-frontend: app chỉ có route + layout + config; nghiệp vụ nằm ở **11 module** `@shh/{auth,homes,devices,telemetry,automation,notifications,audit,ota,users,ai,stats}` trên 4 package nền `@shh/{ui,api-client,utils,config}`; luật R1–R6 kiểm bằng `npm run check:arch` |
+| Dữ liệu | API thật: Admin/Operator → `/api/dashboard/**`, khách → `/api/portal/**` + `/api/agent/**` (Trợ lý). Một origin (nginx hoặc Next rewrites), cookie HttpOnly theo cổng (`sh_admin`, `sh_operator`, `sh_user`), header `X-Portal` |
+| Realtime | Polling SWR (tổng quan nhà 2 s, thông báo 15 s, log 30 s, console 10 s); WebSocket **chỉ** cho camera xem trực tiếp |
+| Tính năng nổi bật | Console: Đăng ký Gateway thật cho khách, Smart Home 8 tab, Log Center 10 loại, Operator Access, AI Usage. Khách: điều khiển lạc quan, điều hoà IR + học mã, rèm theo %, camera trực tiếp, hẹn giờ, tự động hoá + gợi ý, Trợ lý AI giọng nói/chữ |
+| Không còn mock | Đã gỡ AI Dashboard mock, Settings, Provisioning KIT mô phỏng, Automation console (2026-11-13). Tab OTA giữ (API thật) |
+| Chưa làm | Responsive màn hẹp (sidebar hamburger, bảng → thẻ), biểu đồ theo loại cảm biến, Web Push, scene, kéo-thả automation, test tự động, global search |
 
 ---
 
-## 1. REVIEW TOÀN BỘ GIAO DIỆN HIỆN TẠI
+## 1. HIỆN TRẠNG GIAO DIỆN
 
-### 1.1. Sidebar & Navigation — `Sidebar.tsx`
+### 1.1. Sidebar & điều hướng — `@shh/ui` `ShellFrame` + `Sidebar`, `apps/*/src/config/nav.ts`
 
-| Tiêu chí | Đánh giá |
+| Tiêu chí | Hiện trạng |
 |---|---|
-| UX | 4 mục phẳng (Dashboard/Thiết bị/Audit Log/Người dùng), không có nhóm, không có phân cấp — phù hợp app nhỏ, **không phù hợp platform có 15+ module** như yêu cầu mới. |
-| UI | Sạch, tối giản, dark mode đầy đủ — **điểm cộng đáng giữ lại** (component pattern tốt). |
-| Navigation | Không hỗ trợ collapse, không hỗ trợ nhóm con (section header), không hỗ trợ badge số lượng (ví dụ "Alerts (3)"). |
-| Information Architecture | Sai gốc rễ: điều hướng theo **loại thiết bị kỹ thuật** (`Cpu` icon dùng chung cho mọi "Thiết bị") thay vì theo **đơn vị kinh doanh** (Nhà/Khách hàng/Phòng). |
-| Khả năng mở rộng | Thêm mục mới phải sửa cứng mảng `NAV_LINKS` (không đọc từ RBAC), không phân biệt nav theo role — Operator thấy y hệt Admin. |
-| Vấn đề | `NAV_LINKS` trong `Sidebar.tsx:10-15` và `NAV_ITEMS` trong `constants.ts` là **hai danh sách điều hướng trùng lặp, không đồng bộ** (constants.ts có thêm "Logs" nhưng Sidebar.tsx thì không dùng nó) — dấu hiệu rõ của kiến trúc đang được sửa dở dang. |
+| Nguồn menu | **Một nguồn duy nhất** mỗi app: `src/config/nav.ts` (mục, icon, `badgeKey`, nhãn breadcrumb). Không còn danh sách trùng |
+| Cấu trúc | Nhóm có tiêu đề (section) theo **thực thể nghiệp vụ**: Khách hàng → Smart Home → Thiết bị → AI → Giám sát → Quản trị (§5) |
+| Huy hiệu | `badgeKey` lấy từ `GET /api/dashboard/stats/badges` (gateway offline, OTA đang chạy, thông báo chưa đọc) hoặc từ dữ liệu nhà (gợi ý chờ, thông báo chưa đọc ở cổng khách) |
+| Thu gọn | Có (rộng `w-60` ↔ chỉ icon `w-16`) |
+| Theo role | Mỗi app có sidebar riêng; Log Center của Operator chỉ 5 loại |
+| Còn thiếu | Chế độ hamburger + overlay trên màn hẹp (§16) |
 
-### 1.2. Header — `Header.tsx`
+### 1.2. Header — `@shh/ui` `Header`, `NotificationBell`, `Breadcrumb`, `ThemeToggle`
 
-| Tiêu chí | Đánh giá |
+| Tiêu chí | Hiện trạng |
 |---|---|
-| UX | Đồng hồ realtime to bản chiếm chỗ (`ClockDisplay`) — trang trí hơn là hữu ích cho vận hành; giống dashboard "trình chiếu" hơn dashboard làm việc. |
-| Notification | Chỉ hiện với `isAdmin` (`Header.tsx:116`) — Operator **không thấy được thông báo nào**, dù Operator là người trực tiếp xử lý cảnh báo/ticket hỗ trợ theo yêu cầu mới. Đây là lỗi thiết kế cần sửa ngay. |
-| Breadcrumb | `Breadcrumb.tsx` dùng bảng tra cứu cứng `ROUTE_LABELS` — không tự sinh được breadcrumb cho cấu trúc lồng sâu mới (`Smart Homes / Nhà Quận 7 / Rooms / Phòng khách / Đèn trần`). |
-| Thiếu | Không có ô tìm kiếm toàn cục (global search) — với hàng nghìn Smart Home/Device, Admin/Operator cần tìm nhanh theo `home_id`, `gateway_uid`, tên khách hàng, số điện thoại. |
-| Thiếu | Không có bộ chọn ngữ cảnh (ví dụ "đang xem theo quyền hỗ trợ nhà nào" cho Operator có `operator_home_access`). |
+| Thành phần | Breadcrumb sinh từ `nav.ts` + tham số route, chuông thông báo (cả Admin **và** Operator), đổi giao diện sáng/tối, menu tài khoản |
+| Cổng khách | Thêm `HomeSwitcher` (đổi nhà đang chọn) và nút micro **Trợ lý AI** (`AssistantLauncher`, ẩn khi chưa có nhà) |
+| Đã bỏ | Đồng hồ realtime cỡ lớn của bản cũ |
+| Còn thiếu | Ô tìm kiếm toàn cục (theo `home_id`, `gateway_id`, tên/mã khách) — hiện tìm trong từng trang danh sách |
 
-### 1.3. Login — `LoginPage.tsx`
+### 1.3. Đăng nhập — `@shh/auth` `LoginPage`, `RegisterPage`, `ForgotPasswordPage`
 
-| Tiêu chí | Đánh giá |
+| Tiêu chí | Hiện trạng |
 |---|---|
-| UI | Nền gradient tím-hồng (`from-[#c850c0] to-[#4158d0]`), bo tròn 999px cho input, font "Poppins-Bold" — phong cách **template UI Bootstrap/Dribbble năm 2018**, hoàn toàn lệch khỏi định hướng "Enterprise/IoT Dashboard hiện đại, sạch" mà dự án hướng tới (Grafana/ThingsBoard/Azure IoT Central không dùng gradient sặc sỡ này). |
-| Business | Form chỉ có `username`/`password` — đúng cho Admin/Operator nội bộ (không cần OTP/social login vì đây không phải Mobile App khách hàng) — **giữ nguyên tinh thần đơn giản là đúng**, chỉ cần đổi lại thẩm mỹ. |
-| Thiếu | Không phân biệt "Đây là Dashboard nội bộ — khách hàng vui lòng dùng Mobile App" — nếu 1 khách hàng lỡ vào nhầm URL dashboard, không có thông điệp định hướng. |
+| Thẩm mỹ | Form trung tính theo token (bỏ nền gradient tím-hồng, input bo 999px, font Poppins của bản cũ) |
+| Console | `username` + mật khẩu; đăng nhập nhầm cổng → câu hướng dẫn sang đúng cổng (`WRONG_PORTAL`, `USE_MOBILE_APP` → `packages/modules/auth/src/model/errors.ts`) |
+| Cổng khách | Email **hoặc** mã người dùng (`dat#4821`) + mật khẩu; có trang Đăng ký; "Quên mật khẩu" là trang hướng dẫn liên hệ (chưa có luồng email) |
+| Hết phiên | 401 → `AuthProvider` đưa về `/login?reauth=expired` một lần (chặn vòng lặp) |
+| Còn thiếu | Dòng "Cổng quản trị nội bộ — khách hàng dùng cổng khách/Mobile" ngay trên form console |
 
-### 1.4. Dashboard — `DashboardPage.tsx`
+### 1.4. Dashboard — `@shh/stats` `AdminDashboardPage`, `OperatorDashboardPage`
 
-| Tiêu chí | Đánh giá |
+| Tiêu chí | Hiện trạng |
 |---|---|
-| UX | 1 Dashboard duy nhất cho mọi role — copy "Welcome back, {user}. **IoT device management**, alerts and security monitoring" (`DashboardPage.tsx:34-38`) tự bạch đúng bản chất hiện tại: **device management tool**, không phải business platform. |
-| KPI | 4 thẻ: Total Gateway / Total Sensor / Gateway Online / Sensor Online (`useDashboardStats.ts`) — thiếu hoàn toàn các chỉ số kinh doanh: **Tổng khách hàng, Tổng Smart Home, Doanh thu/Kích hoạt mới, Cảnh báo, Firmware/OTA, MQTT Status**. |
-| Business Flow | Không phản ánh mô hình bán hàng (Provisioning/Activation) — Admin xem dashboard này không biết được bao nhiêu Home đang `unclaimed` chờ bán, bao nhiêu vừa `activated`. |
-| Redundant | "Device resiliency" card (`DashboardPage.tsx:74-90`) lặp lại y hệt 4 số liệu KPI phía trên — không thêm giá trị thông tin. |
-| Thiếu | "Recent events" (`DashboardPage.tsx:113-121`) là card rỗng cứng — không nối dữ liệu thật (dead UI). |
-| Role-check | Dùng `canCreateDevice` để hiện nút "+ Add Device" ngay trên Dashboard (`DashboardPage.tsx:40-47`) — hành động tạo thiết bị bị trộn lẫn vào trang tổng quan, sai nguyên tắc "Dashboard = xem tổng quan, không phải nơi thao tác nghiệp vụ chi tiết". |
+| Tách role | **Hai dashboard riêng**: Admin (kinh doanh + sức khoẻ hệ thống), Operator (vận hành + hỗ trợ) — `GET /api/dashboard/stats/admin|operator` |
+| KPI Admin | Customers, Smart Homes (theo trạng thái: Chờ kích hoạt / Đang hoạt động / Tạm ngưng), Gateway Online/Offline, Device Online, Open Alerts (critical 24 h), Kích hoạt gần đây, Lỗi nghiêm trọng gần đây, Hoạt động gần đây |
+| KPI Operator | Nhà đang hỗ trợ (grant hiệu lực), Gateway offline, Ticket mở (thông báo hỗ trợ chưa đọc), Sự kiện vận hành gần đây |
+| Đã bỏ | Nút "+ Add Device" trên trang tổng quan; thẻ "Recent events" rỗng |
 
-### 1.5. Devices List — `DevicesPage.tsx`
+### 1.5. Thiết bị & đăng ký phần cứng — `@shh/devices` `DevicesPage`, `@shh/homes` `GatewayRegistrationPage`
 
-| Tiêu chí | Đánh giá |
+| Tiêu chí | Hiện trạng |
 |---|---|
-| UX | Tab Gateway/Sensor (`DevicesPage.tsx:42,188-213`) đúng bản chất "Device/Gateway/Node Manager" đã bị `SMART_HOME_PRODUCT_ARCHITECTURE.md` mục 0.1 chỉ ra là **sai đơn vị quản lý**. Khách hàng/Operator không nghĩ theo "danh sách Gateway toàn hệ thống" mà nghĩ theo "nhà nào có gateway gì". |
-| Data model | Bảng liệt kê thiết bị **không có cột Nhà/Khách hàng/Phòng sở hữu** — đúng như lỗ hổng tenant isolation đã nêu ở `SMART_HOME_PRODUCT_ARCHITECTURE.md` mục 0.1. Nếu giữ nguyên UI này khi có nhiều khách hàng, Admin sẽ thấy **một bảng khổng lồ trộn lẫn thiết bị của mọi nhà** không lọc được theo `home_id`. |
-| Thao tác | Khóa/Mở khóa/Xóa/Kích hoạt (`DevicesPage.tsx:299-323`) là hành động **cấp hệ thống** phù hợp Admin, nhưng Operator hiện có quyền y hệt (`canUpdateDeviceStatus`) trên **mọi thiết bị của mọi khách hàng** — vi phạm nguyên tắc least-privilege (`operator_home_access` có `expires_at`/`reason` chưa được phản ánh ở UI này chút nào). |
-| Đăng ký thiết bị | `AddDeviceModal.tsx` _(đã xoá ở commit `ccdfb89`)_ chỉ hỏi Tên/Loại(sensor|gateway)/Vị trí tự do (text) — không có bước chọn **Smart Home** hoặc **Room**, khớp với lỗi thiết kế `devices.location VARCHAR` tự do đã nêu ở tài liệu DB. |
-| Bảo mật UI | `RegisterModal.tsx` _(đã xoá ở commit `ccdfb89`)_ hiển thị **Secret Key dạng plaintext trên UI** để copy — đúng với thiết kế backend hiện tại nhưng **mâu thuẫn trực tiếp** với `SMART_HOME_PRODUCT_ARCHITECTURE.md` mục 5.3 ("API không có bất kỳ endpoint nào trả `gateway_secret` cho client") — UI này phải bị loại bỏ hoàn toàn trong mô hình mới (secret chỉ tồn tại lúc Operator flash tại kho, không qua Dashboard). |
+| Danh sách | Thiết bị **có cột Nhà / Phòng / Gateway**, lọc theo nhà, loại (`category`), trạng thái; thiết bị mô phỏng có nhãn "Mô phỏng" |
+| Phạm vi Operator | Dữ liệu nhà đã claim chỉ hiện khi có grant (backend `loadStaffScope`); UI có `AccessGrantNotice` báo "đang xem trong phạm vi quyền tạm thời, hết hạn lúc…" |
+| Đăng ký | Trang **Đăng ký Gateway** (`/gateways/register`) thay cho modal thêm thiết bị cũ: chọn khách → tên nhà → Device ID + Secret của gateway, từng node, camera (nút "Điền từ file NVS (.csv)" đọc file **ngay trên trình duyệt**, chỉ lấy namespace `identity`/`nodes`) |
+| **Secret** | **Không bao giờ hiển thị secret trên Dashboard** (bất biến 1): ô nhập kiểu password, không hiển thị lại, xoá khỏi state sau khi gửi; backend không trả secret. `RegisterModal`/`AddDeviceModal` hiện secret dạng rõ của bản cũ đã xoá |
+| Thao tác | Khoá/Mở khoá (`PATCH /devices/:id/status`), sửa, xoá (Admin), gán phòng (`AssignDeviceDialog`) |
 
-### 1.6. Device Detail — `DeviceDetailPage.tsx`
+### 1.6. Chi tiết thiết bị — `DeviceDetailPage` (console), `HomeDeviceDetailPage` (khách)
 
-| Tiêu chí | Đánh giá |
+| Tiêu chí | Hiện trạng |
 |---|---|
-| UX | Trang chi tiết 1 thiết bị đơn lẻ, không có breadcrumb ngữ cảnh "thuộc nhà nào/phòng nào" — khi có Room, trang này phải nằm *trong* ngữ cảnh Nhà → Phòng, không phải đứng độc lập theo `/devices/:id`. |
-| Data | Hard-code field `payload?.temperature`/`payload?.humidity` (`DeviceDetailPage.tsx:251,257`) — không mở rộng được cho camera, relay, cảm biến khói/gas. Component `SensorChart.tsx` cùng vấn đề (dòng 52-55 chỉ đọc 2 field cố định). |
-| Thiếu | Không có UI điều khiển thiết bị (bật/tắt relay) — đúng vì Admin/Operator hiếm khi cần điều khiển trực tiếp, nhưng cũng không có nút "Yêu cầu snapshot camera để debug" hay "Xem lịch sử OTA của thiết bị này" mà Operator cần khi hỗ trợ. |
-| CSS bug nhỏ | Toàn trang này **không có class `dark:` nào** (khác hẳn các trang còn lại đã có dark mode đầy đủ) — ví dụ `text-gray-900` ở dòng 141 không có `dark:text-slate-100` — bằng chứng code đã "chạy trước, dark mode thêm sau" nhưng bỏ sót trang này. |
+| Ngữ cảnh | Breadcrumb Nhà → Phòng → Thiết bị; dark mode đầy đủ |
+| Số đo | Slot `renderTelemetry` ← `@shh/telemetry` (`recharts`, biểu đồ + bảng 7 ngày) |
+| Khách — điều khiển | Công tắc lạc quan; điều hoà: `AcControlPanel` (BẬT/TẮT, nhiệt độ 16–30 °C, lưới 16 ô mã IR, chế độ "Học mã"); rèm: 3 nút mức "Đóng · 50% · 100%" (`OpenCloseButtons`, gửi `set_pos` 0/50/100) |
+| Khách — camera | Slot `renderCamera` ← `HomeCameraLive` (WebSocket) + `HomeCameraSnapshots` |
+| Khách — hẹn giờ | Slot `renderSchedule` ← `DeviceSchedule` của `@shh/automation` |
+| Còn thiếu | Biểu đồ theo loại cảm biến động (hiện cố định `temperature`/`humidity`); lịch sử OTA của thiết bị; nút "chụp ảnh ngay" cho camera |
 
-### 1.7. Users — `UsersPage.tsx` _(đã xoá ở commit `ccdfb89`)_
+### 1.7. Khách hàng & nhân viên — `@shh/users`
 
-| Tiêu chí | Đánh giá |
+| Tiêu chí | Hiện trạng |
 |---|---|
-| Khái niệm | "Users" ở đây thực chất là **quản lý tài khoản nhân viên nội bộ** (`admin`/`operator`), không phải khách hàng — tên trang gây hiểu lầm nghiêm trọng khi Sidebar mới có thêm mục "Customers" thật sự. Cần đổi tên rõ ràng thành "Nhân viên" / "Team Members" / "Staff Accounts" để tránh trộn với module Customer mới. |
-| RBAC | Chỉ `admin` mới thấy trang (check phía client dòng 229) — đúng hướng, nhưng thiếu vai trò "gán Operator vào Smart Home cụ thể" (`operator_home_access`) — đây mới là màn hình RBAC quan trọng nhất cần bổ sung trong mô hình mới, hiện chưa tồn tại ở đâu cả. |
-| UI | Modal đổi mật khẩu & tạo tài khoản làm tốt (validate rõ ràng, có empty state) — **giữ nguyên pattern component này**, chỉ cần thêm field "Role" (Admin/Operator) khi tạo thay vì ngầm định operator. |
+| Tách khái niệm | **Customers** (khách hàng, `/customers`) tách khỏi **Team & Roles** (nhân viên nội bộ, `/team`, chỉ Admin) |
+| Team | Tạo Operator (`CreateOperatorModal`), đặt lại mật khẩu (`ResetPasswordModal`), khoá/xoá |
+| Operator Access | `/team/access`: cấp/thu hồi grant theo nhà (lý do + hạn) — màn RBAC quan trọng nhất của bản thiết kế 2026-10, **đã có** |
 
-### 1.8. Audit Log — `AuditPage.tsx` _(đã xoá ở commit `ccdfb89`)_ & `LogsPage.tsx` _(đã xoá ở commit `ccdfb89`)_
+### 1.8. Log Center — `@shh/audit` `LogCategoryPage`, `HomeLogPanel`
 
-| Tiêu chí | Đánh giá |
+| Tiêu chí | Hiện trạng |
 |---|---|
-| Chức năng | `AuditPage.tsx` là trang **được làm kỹ nhất trong toàn bộ hệ thống hiện tại** (filter, phân trang, bulk delete, empty state, toast, event-type theo role) — đáng làm mẫu UI pattern cho các trang Log mới. |
-| Trùng lặp | `LogsPage.tsx` là **trang chết hoàn toàn** — comment tự nhận "placeholder – hiện chỉ hiển thị bảng rỗng" (`LogsPage.tsx:3`), route `/logs` tồn tại trong `constants.ts` nhưng không có trong `Sidebar.tsx` (mục 1.1) → **2 nguồn sự thật về nav không khớp nhau, và 1 route rỗng bị treo**. Đây là nợ kỹ thuật cần dọn trước khi thêm 9 loại log mới (Gateway/Device/Provision/MQTT/Security/Authentication/User Activity/Automation/OTA/Error) theo yêu cầu. |
-| Vấn đề bảo mật UI | `EVENT_TYPES_BY_ROLE` (`AuditPage.tsx:18-27`) là **bản sao chép tay từ backend**, tự nhận trong comment là "chỉ để UX, backend vẫn thực thi" — chấp nhận được nhưng rủi ro drift cao khi thêm nhiều loại log mới; cần cân nhắc lấy danh mục này qua API thay vì hard-code 2 nơi. |
-| Thiếu | Không có阈 phân loại theo cấp độ nghiêm trọng kiểu Notification Center (Critical/Warning/Info/Success) — `EVENT_STYLES` (`AuditLogTable.tsx:15-25`) chỉ tô màu theo loại sự kiện cụ thể, không theo severity chuẩn hoá. |
+| Phân loại | 10 loại theo `category` của backend (`gateway`, `device`, `provision`, `mqtt`, `security`, `auth`, `activity`, `automation`, `ota`, `error`), mỗi loại một trang `/logs/[category]`; Operator thấy 5 loại vận hành |
+| Hiển thị | Lọc, phân trang, `SeverityBadge` theo severity chuẩn hoá (critical/warning/info/success), xoá theo loại (Admin) |
+| Trong ngữ cảnh | Tab "Log" của Smart Home và bảng log của Gateway (slot `renderLogs`) |
+| Còn thiếu | Backend chưa lọc log theo grant của Operator (V-04); danh mục category vẫn chép ở frontend (`categories.ts`) |
 
-### 1.9. Notification — `useNotifications.ts` + dropdown trong Header
+### 1.9. Thông báo — `@shh/notifications`
 
-| Tiêu chí | Đánh giá |
+| Tiêu chí | Hiện trạng |
 |---|---|
-| Kiến trúc | Chỉ tồn tại dưới dạng **dropdown nhỏ trong Header** (`Header.tsx:132-168`), không có trang riêng `/notifications` — không đủ cho khối lượng thông báo ở quy mô platform (hàng nghìn nhà, hàng trăm cảnh báo/ngày). |
-| Data | `TYPE_META` (`Header.tsx:41-48`) chỉ có 6 loại gắn với thiết bị (LOGIN/DEVICE_REGISTER/DEVICE_BLOCKED/...) — không có notification cấp độ **kinh doanh** (khách hàng mới kích hoạt, warranty request, OTA fleet thất bại hàng loạt). |
-| RBAC | Giới hạn `isAdmin` mới thấy (đã nêu ở 1.2) — cần mở cho Operator với tập loại thông báo phù hợp vai trò (ticket hỗ trợ, cảnh báo thiết bị được cấp quyền). |
+| Console | Trang **Notification Center** (`/notifications`) + chuông cho cả Admin và Operator; đánh dấu đã đọc từng cái / tất cả |
+| Cổng khách | Trang Thông báo theo nhà + popup: tab đang xem → toast; tab ẩn → `Notification` của trình duyệt (xin quyền khi bấm "Bật thông báo trên trình duyệt") |
+| Loại | Theo `type` của backend (claim, thành viên, camera chuyển động, lịch hẹn, gợi ý, Trợ lý, OTA…) |
+| Còn thiếu | Web Push (Service Worker) — đóng tab thì không có popup |
 
-### 1.10. Design Tokens hiện tại — `globals.css`
+### 1.10. Design token — `packages/ui/styles/theme.css`
 
-| Tiêu chí | Đánh giá |
+| Tiêu chí | Hiện trạng |
 |---|---|
-| Màu | `--background: #F6F8FB` (sáng)/`#0f172a` (tối) — nền xám-xanh nhạt kiểu SaaS chung chung, **không có màu thương hiệu** (brand color) nào được định nghĩa ở tầng token — toàn bộ `blue-600`/`violet-600`/`emerald-600`/`amber-600`/`red-600` được rải trực tiếp khắp các file (`bg-blue-600`, `text-violet-600`...) chứ không qua biến CSS. Đây là **nợ kỹ thuật thiết kế lớn nhất**: đổi màu thương hiệu hiện tại phải sửa hàng trăm chỗ hard-code thay vì sửa 1 file token. |
-| Font | Chỉ khai báo `--font-sans`/`--font-mono` (Geist) — không có thang chữ (type scale) chuẩn hoá, kích thước chữ rải rác `text-lg`/`text-sm`/`text-2xl`/`text-[11px]`/`text-[10px]` tự do trong từng component. |
-| Spacing | Không có token spacing riêng — dùng trực tiếp Tailwind mặc định, khá nhất quán (`p-4`, `gap-3`, `rounded-md`) nhưng không hề được đặt tên/tài liệu hoá thành design system chính thức. |
+| Màu | **Có token thương hiệu và trạng thái** (`--brand`, `--success`, `--warning`, `--critical`, `--info`, `--surface`, `--canvas` + bản `-soft`), định nghĩa cho cả sáng và tối, ánh xạ sang lớp Tailwind (`bg-brand`, `text-critical`…) — §11 |
+| Dark mode | `next-themes` gắn lớp `.dark`, `@custom-variant dark` |
+| Còn thiếu | Một phần component vẫn dùng màu Tailwind thô (`text-gray-900`, `bg-[#F6F8FB]` ở `layout.tsx`); chưa có token cỡ chữ/khoảng cách (§12–13) |
 
 ---
 
-## 2. BẢNG TỔNG HỢP VẤN ĐỀ
+## 2. ĐỐI CHIẾU 19 VẤN ĐỀ CỦA GIAO DIỆN CŨ
 
-| # | Vấn đề | Mức độ | Trang/File | Hướng khắc phục (xem phần liên quan) |
-|---|---|---|---|---|
-| 1 | 1 Dashboard chung cho mọi role, không tách Admin/Operator | Nghiêm trọng | `DashboardPage.tsx` | Phần 9.1, 9.2 |
-| 2 | Sidebar tổ chức theo thiết bị mạng, không theo Home/Room/Customer | Nghiêm trọng | `Sidebar.tsx` | Phần 5 |
-| 3 | Devices không thuộc Room/Home nào — bảng phẳng toàn cục | Nghiêm trọng | `DevicesPage.tsx`, `AddDeviceModal.tsx` | Phần 9.6–9.7 |
-| 4 | Secret Key hiển thị plaintext trên Dashboard UI | Nghiêm trọng (bảo mật) | `RegisterModal.tsx` | Phần 9.6 — loại bỏ hoàn toàn |
-| 5 | 2 nguồn khai báo Nav không khớp nhau (`Sidebar.tsx` vs `constants.ts`) | Trung bình | Cả 2 file | Phần 5 — 1 nguồn duy nhất theo RBAC |
-| 6 | `/logs` là trang chết (placeholder rỗng) trong khi cần 10 loại log | Nghiêm trọng | `LogsPage.tsx` | Phần 9.11 |
-| 7 | Notification chỉ có dropdown, chỉ Admin thấy | Trung bình | `Header.tsx`, `useNotifications.ts` | Phần 9.12 |
-| 8 | Không có module Customer | Nghiêm trọng | — (chưa tồn tại) | Phần 9.5 |
-| 9 | Không có Provisioning/Activation UI | Nghiêm trọng | — (chưa tồn tại) | Phần 9.8 |
-| 10 | Không có Automation Rule Engine UI | Cao | — (chưa tồn tại) | Phần 9.13 |
-| 11 | Không có OTA UI | Cao | — (chưa tồn tại) | Phần 9.14 |
-| 12 | Trang "Users" thực chất là nhân viên nội bộ, tên gây nhầm với Customer | Trung bình | `UsersPage.tsx` | Đổi tên "Team Members", tách khỏi Customer |
-| 13 | Không có UI cho `operator_home_access` (cấp quyền hỗ trợ có thời hạn) | Cao | — (chưa tồn tại) | Phần 9.15 |
-| 14 | Login page thẩm mỹ lệch tông Enterprise (gradient tím, bo tròn 999px) | Thấp | `LoginPage.tsx` | Phần 9.16 |
-| 15 | Không có màu thương hiệu ở tầng token, màu rải rác hard-code | Trung bình | `globals.css` + toàn bộ component | Phần 11, 15 |
-| 16 | `DeviceDetailPage.tsx` thiếu toàn bộ class dark mode | Thấp | `DeviceDetailPage.tsx` | Dọn kỹ thuật khi refactor trang |
-| 17 | Hard-code field `temperature`/`humidity`, không mở rộng loại sensor khác | Cao | `DeviceDetailPage.tsx`, `SensorChart.tsx` | Phần 9.7 — sensor theo `sensor_type` động |
-| 18 | Không có Global Search | Trung bình | `Header.tsx` | Phần 9 (Header mới) |
-| 19 | Dashboard trộn hành động nghiệp vụ ("+ Add Device") vào trang tổng quan | Thấp | `DashboardPage.tsx` | Tách hành động ra trang quản lý tương ứng |
+| # | Vấn đề (bản 2026-10) | Trạng thái | Hiện trạng |
+|---|---|---|---|
+| 1 | Một dashboard chung | **Đã xử lý** | `AdminDashboardPage` / `OperatorDashboardPage` |
+| 2 | Sidebar theo thiết bị mạng | **Đã xử lý** | Nhóm theo Khách hàng / Smart Home / Thiết bị / Giám sát (§5) |
+| 3 | Thiết bị không thuộc Nhà/Phòng | **Đã xử lý** | Cột Nhà/Phòng; tạo thiết bị qua Đăng ký Gateway (có phòng) |
+| 4 | Secret hiện dạng rõ | **Đã xử lý** | Bỏ modal cũ; ô password, không hiển thị lại |
+| 5 | Hai nguồn khai báo menu | **Đã xử lý** | Một `nav.ts` mỗi app |
+| 6 | `/logs` là trang chết | **Đã xử lý** | Log Center 10 loại |
+| 7 | Thông báo chỉ dropdown, chỉ Admin | **Đã xử lý** | Notification Center + chuông cho Admin và Operator |
+| 8 | Không có module Customer | **Đã xử lý** | `/customers`, `/customers/[id]` |
+| 9 | Không có Provisioning/Activation UI | **Một phần** | Mã kích hoạt + in tem/QR (`HomeActivationPanel`, `ActivationPrintLabel`), Đăng ký Gateway; Wizard KIT 5 bước đã gỡ khỏi console bản cơ bản |
+| 10 | Không có Automation UI | **Một phần** | Cổng khách: luật IF/THEN + gợi ý + lịch sử; console: tab Automation (chỉ xem) trong Smart Home. Kéo-thả chưa làm |
+| 11 | Không có OTA UI | **Đã xử lý (UI)** | `/ota`: upload, triển khai, rollback (firmware chưa tải thật) |
+| 12 | "Users" nhầm với khách | **Đã xử lý** | Team & Roles tách khỏi Customers |
+| 13 | Không có UI `operator_home_access` | **Đã xử lý** | `/team/access`, `AccessRequestDialog`, `AccessGrantNotice` |
+| 14 | Login lệch tông | **Đã xử lý** | Form theo token trung tính |
+| 15 | Không có token màu thương hiệu | **Đã xử lý** | `theme.css` (§11) |
+| 16 | Chi tiết thiết bị thiếu dark mode | **Đã xử lý** | Viết lại bằng component dùng chung |
+| 17 | Hard-code `temperature`/`humidity` | **Chưa** | `TelemetryChart.tsx` vẫn 2 trường cố định |
+| 18 | Không có global search | **Chưa** | Chỉ tìm trong từng danh sách |
+| 19 | Dashboard trộn hành động nghiệp vụ | **Đã xử lý** | Dashboard chỉ xem |
 
----
-
-## 3. NGUYÊN TẮC THIẾT KẾ MỚI
-
-1. **Dashboard chỉ dành cho ADMIN và OPERATOR.** Không tồn tại bất kỳ màn hình nào trong Dashboard hướng tới khách hàng cuối. Nếu 1 tài khoản `role=USER` cố truy cập → màn hình chặn rõ ràng "Vui lòng sử dụng Mobile App" (không chỉ trả lỗi 403 câm lặng).
-2. **Đơn vị điều hướng là thực thể kinh doanh, không phải thiết bị mạng.** Cây thông tin luôn đi theo `Customer → Smart Home → Room → Device → Sensor`, Gateway là chi tiết kỹ thuật nằm *bên trong* 1 Smart Home, không phải mục ngang hàng với Home.
-3. **Admin nhìn Business + System Health. Operator nhìn Operations + Support.** Không dùng chung 1 Dashboard, không dùng chung 1 bộ KPI.
-4. **RBAC phải hiện diện trên UI, không chỉ ở backend.** Mọi hành động Operator thực hiện trên 1 Smart Home cụ thể phải thể hiện rõ "đang thao tác trong phạm vi quyền truy cập tạm thời, hết hạn lúc X, lý do Y" — phản ánh đúng bảng `operator_home_access`.
-5. **Không hiển thị secret/credential nhạy cảm qua Dashboard.** Gateway Secret/Device Secret không bao giờ xuất hiện trên bất kỳ màn hình nào (kế thừa nguyên tắc bảo mật ở `SMART_HOME_PRODUCT_ARCHITECTURE.md`).
-6. **Mọi danh mục (loại phòng, loại thiết bị, loại log, loại sự kiện) phải là dữ liệu có thể mở rộng qua UI quản trị, không hard-code trong component.**
-7. **Thẩm mỹ: Enterprise IoT Dashboard — sạch, ít màu, nhiều khoảng trắng/xám, màu nhấn (đỏ/cam/vàng) chỉ dùng cho trạng thái và hành động, không dùng để trang trí.**
+Tổng: 15 đã xử lý · 2 một phần · 2 chưa.
 
 ---
 
-## 4. INFORMATION ARCHITECTURE & SITEMAP MỚI
+## 3. NGUYÊN TẮC THIẾT KẾ
+
+**Đang áp dụng:**
+
+1. **Mỗi role hệ thống một app.** Bản build chỉ chứa trang của role đó; mỗi app một subdomain (khác origin → cookie,
+   localStorage không chạm nhau); khoá/deploy riêng được (vd chỉ cho IP nội bộ vào console).
+2. **Đơn vị điều hướng là thực thể nghiệp vụ**: `Customer → Smart Home → Room → Device`; Gateway là chi tiết kỹ thuật bên
+   trong Smart Home.
+3. **Admin nhìn kinh doanh + sức khoẻ hệ thống, Operator nhìn vận hành + hỗ trợ.**
+4. **RBAC hiện trên UI nhưng backend mới cưỡng chế.** Ẩn/khoá nút theo `permissionsFor(role)` (bản sao ma trận quyền
+   trong nhà) và theo role console; mọi quyết định thật ở backend (403/404).
+5. **Không hiển thị secret/credential** trên bất kỳ màn hình nào; mã kích hoạt bản rõ chỉ nằm trong state của hộp thoại tạo mã.
+6. **App mỏng, module dày**: app không gọi API, không chứa nghiệp vụ; trang ghép module qua slot `render*`.
+7. **Lỗi luôn là câu hướng dẫn tiếng Việt** (bất biến 10): `errorMessage` / `portalErrorMessage` đổi mã backend thành câu.
+8. **Thẩm mỹ "Enterprise IoT"**: nền xám nhạt, ít màu; màu đỏ/cam/vàng/xanh lá chỉ cho trạng thái; màu thương hiệu cam
+   cho hành động chính.
+9. **Lạc quan nhưng trung thực**: công tắc đổi ngay khi bấm, hoàn tác nếu thiết bị không ack; trạng thái cuối luôn lấy từ server.
+
+**Lệch PRD có chủ đích:** `apps/user` (cổng web khách hàng) nằm ngoài phạm vi PRD V2 (§2.2, FR-1.4 quy định khách chỉ dùng
+Mobile). App được làm theo yêu cầu trực tiếp và dùng chung handler backend với Mobile (`customer(router, channel)`).
+
+---
+
+## 4. KIẾN TRÚC THÔNG TIN & SITEMAP
 
 ```mermaid
-flowchart TD
-    ROOT["Web Dashboard\n(ADMIN / OPERATOR only)"]
-
-    ROOT --> DASH["Dashboard\n(2 biến thể theo role)"]
-    ROOT --> HOMES["Smart Homes"]
-    ROOT --> CUST["Customers"]
-    ROOT --> GW["Gateways"]
-    ROOT --> DEV["Devices"]
-    ROOT --> AUTO["Automation"]
-    ROOT --> OTA["OTA / Firmware"]
-    ROOT --> NOTIF["Notification Center"]
-    ROOT --> LOGS["Logs"]
-    ROOT --> TEAM["Team & Access"]
-    ROOT --> SETTINGS["Settings"]
-    ROOT --> PROFILE["Profile"]
-
-    HOMES --> HOME_LIST["Danh sách Smart Home"]
-    HOMES --> HOME_DETAIL["Chi tiết Smart Home"]
-    HOME_DETAIL --> HD_ROOMS["Rooms"]
-    HOME_DETAIL --> HD_DEVICES["Devices theo Room"]
-    HOME_DETAIL --> HD_MEMBERS["Members (Owner/Controller/Viewer/Guest)"]
-    HOME_DETAIL --> HD_AUTO["Automation của nhà này"]
-    HOME_DETAIL --> HD_HISTORY["History / Timeline"]
-    HOME_DETAIL --> HD_CAM["Camera"]
-    HOME_DETAIL --> HD_LOG["Log của nhà này"]
-    HOMES --> PROVISION["Provisioning Wizard\n(Create → Generate → QR → Ready-to-sell)"]
-
-    CUST --> CUST_LIST["Danh sách Khách hàng"]
-    CUST --> CUST_DETAIL["Chi tiết Khách hàng"]
-    CUST_DETAIL --> CD_HOMES["Smart Home đã mua"]
-    CUST_DETAIL --> CD_WARRANTY["Bảo hành"]
-    CUST_DETAIL --> CD_ACTLOG["Lịch sử kích hoạt"]
-
-    GW --> GW_LIST["Danh sách Gateway"]
-    GW --> GW_DETAIL["Chi tiết Gateway\n(RSSI/Firmware/WiFi/MQTT/Provision/Pair/Node Count)"]
-
-    DEV --> DEV_LIST["Danh sách Device (fleet-wide)"]
-    DEV --> DEV_DETAIL["Chi tiết Device"]
-
-    LOGS --> L_GW["Gateway Log"]
-    LOGS --> L_DEV["Device Log"]
-    LOGS --> L_PROV["Provision Log"]
-    LOGS --> L_MQTT["MQTT Log"]
-    LOGS --> L_SEC["Security Log"]
-    LOGS --> L_AUTH["Authentication Log"]
-    LOGS --> L_ACT["User Activity Log"]
-    LOGS --> L_AUTO["Automation Log"]
-    LOGS --> L_OTA["OTA Log"]
-    LOGS --> L_ERR["Error Log"]
-
-    TEAM --> T_STAFF["Nhân viên (Admin/Operator)"]
-    TEAM --> T_ROLES["Roles & Permissions"]
-    TEAM --> T_ACCESS["Operator Home Access\n(cấp quyền hỗ trợ có thời hạn)"]
-
-    SETTINGS --> S_GEN["General"]
-    SETTINGS --> S_DEVTYPE["Device Types / Sensor Types (danh mục)"]
-    SETTINGS --> S_ROOMTYPE["Room Types (danh mục)"]
-    SETTINGS --> S_MQTT["MQTT Broker Config"]
+flowchart LR
+  subgraph ADM["Admin (admin.localhost)"]
+    A1["Dashboard"] --- A2["Customers"] --- A3["Smart Homes"] --- A4["Gateways · Đăng ký Gateway · Devices · OTA"]
+    A4 --- A5["AI Usage · Notifications · Logs"] --- A6["Team · Operator Access"]
+  end
+  subgraph OPS["Operator (operator.localhost)"]
+    O1["như Admin, bỏ Team/Access; Logs 5 loại"]
+  end
+  subgraph USR["Khách (user.localhost)"]
+    U1["Tổng quan · Phòng · Thiết bị"] --- U2["Hẹn giờ · Tự động hoá · Thông báo"] --- U3["Thành viên · Thêm Smart Home · Hồ sơ"]
+  end
 ```
 
-### 4.1. Sitemap phẳng (route dự kiến)
+### 4.1. Sitemap (route thật trong `apps/*/src/app`)
 
-| Route | Trang | Vai trò xem |
+| App | Route riêng tư `(private)` | Route tài khoản `(account)` |
 |---|---|---|
-| `/dashboard` | Dashboard (tự chuyển biến thể theo role) | Admin, Operator |
-| `/smart-homes` | Danh sách Smart Home | Admin, Operator (giới hạn theo access) |
-| `/smart-homes/new` | Provisioning Wizard | Admin, Operator |
-| `/smart-homes/:id` | Chi tiết Smart Home (tab con) | Admin, Operator (nếu có access) |
-| `/customers` | Danh sách Khách hàng | Admin, Operator |
-| `/customers/:id` | Chi tiết Khách hàng | Admin, Operator |
-| `/gateways` | Danh sách Gateway (fleet-wide) | Admin, Operator |
-| `/gateways/:id` | Chi tiết Gateway | Admin, Operator |
-| `/devices` | Danh sách Device (fleet-wide, filter theo home) | Admin, Operator |
-| `/devices/:id` | Chi tiết Device | Admin, Operator |
-| `/automation` | Danh sách Automation Rule (toàn hệ thống, filter theo home) | Admin, Operator (read-only gợi ý) |
-| `/ota` | Firmware & OTA Console | Admin (toàn quyền), Operator (deploy theo access) |
-| `/notifications` | Notification Center | Admin, Operator |
-| `/logs/*` | 10 loại log (tab hoặc route con) | Admin (toàn bộ), Operator (giới hạn phạm vi) |
-| `/team` | Nhân viên nội bộ (đổi tên khỏi "Users") | Admin |
-| `/team/access` | Operator Home Access | Admin |
-| `/settings/*` | Cấu hình hệ thống/danh mục | Admin |
-| `/profile` | Hồ sơ cá nhân (đổi mật khẩu, 2FA) | Admin, Operator |
-| `/login`, `/forgot-password` | Auth | Public |
+| Admin | `/dashboard` · `/customers`, `/customers/[id]` · `/smart-homes`, `/smart-homes/[id]` · `/gateways`, `/gateways/[id]`, `/gateways/register` · `/devices`, `/devices/[id]` · `/ota` · `/ai-usage` · `/notifications` · `/logs/[category]` · `/team`, `/team/access` | `/login`, `/forgot-password` |
+| Operator | Như Admin, **trừ** `/team`, `/team/access` | `/login`, `/forgot-password` |
+| Khách | `/home` · `/rooms`, `/rooms/[id]` · `/devices`, `/devices/[id]` · `/schedules` · `/automation` · `/notifications` · `/members` · `/claim` · `/profile` | `/login`, `/register`, `/forgot-password` |
+
+`src/proxy.ts` (Next 16 `proxy`, `createSessionProxy` của `@shh/auth/proxy`): chưa có cookie mà vào trang riêng tư →
+`/login`; có cookie mà vào `/login` (hoặc `/register`) → trang chủ; bỏ qua `/api`, `/_next`, file tĩnh. Đây là **cổng UX**,
+không phải lớp bảo mật — backend kiểm JWT ở mọi `/api/**`.
 
 ---
 
-## 5. SIDEBAR MỚI
+## 5. SIDEBAR
 
 ### 5.1. Nguyên tắc
 
-- Sidebar phải **đọc từ 1 nguồn cấu hình duy nhất**, lọc theo role tại runtime — thay thế tình trạng `Sidebar.tsx` và `constants.ts` lệch nhau hiện tại.
-- Nhóm theo **section có tiêu đề nhỏ** (giống Xiaomi Cloud Console / ThingsBoard) thay vì danh sách phẳng — vì số mục tăng từ 4 lên ~15.
-- Có thể **thu gọn (collapse)** thành dải icon-only cho màn hình dưới 1280px.
-- Badge số lượng cho các mục cần chú ý ngay (Cảnh báo chưa xử lý, Ticket mở, OTA đang chạy).
+- Một nguồn khai báo (`nav.ts`), nhóm có tiêu đề, icon `lucide-react`, huy hiệu đếm theo `badgeKey`.
+- Mục con (Logs) sinh từ danh mục category theo role (`logNavChildren(role)`).
+- Thu gọn chỉ icon; nhãn breadcrumb lấy từ cùng `nav.ts`.
 
-### 5.2. Cấu trúc đề xuất — biến thể ADMIN
+### 5.2. Admin
 
-```
-[Logo]  Smart Home Platform
+| Nhóm | Mục (route) | Huy hiệu |
+|---|---|---|
+| Tổng quan | Dashboard (`/dashboard`) | |
+| Khách hàng | Customers (`/customers`) · Smart Homes (`/smart-homes`) | |
+| Thiết bị | Đăng ký Gateway (`/gateways/register`) · Gateways (`/gateways`) · Devices (`/devices`) · OTA & Firmware (`/ota`) | gateway offline · OTA đang chạy |
+| Trí tuệ nhân tạo | AI Usage (`/ai-usage`) | |
+| Giám sát & Nhật ký | Notification Center (`/notifications`) · Logs ▸ 10 loại (`/logs/<category>`) | thông báo chưa đọc |
+| Quản trị hệ thống | Team & Roles (`/team`) · Operator Access (`/team/access`) | |
 
-TỔNG QUAN
-  ▸ Dashboard
+### 5.3. Operator
 
-KINH DOANH
-  ▸ Smart Homes                 (badge: X chờ kích hoạt)
-  ▸ Customers
-  ▸ Provisioning                (tạo Home mới / sinh QR)
+| Nhóm | Mục | Khác Admin |
+|---|---|---|
+| Tổng quan | Dashboard | KPI vận hành |
+| Hỗ trợ khách hàng | Customers · Smart Homes | Nhà đã claim cần grant |
+| Thiết bị | Đăng ký Gateway · Gateways · Devices · OTA & Firmware | Không chuyển thiết bị giữa nhà; OTA phạm vi nhà |
+| Trí tuệ nhân tạo | AI Usage | Chỉ xem (không sửa giá, ngân sách) |
+| Giám sát | Notification Center · Logs ▸ **5 loại**: `gateway`, `device`, `provision`, `automation`, `ota` | Không có security/auth/activity/mqtt/error |
+| — | (không có Quản trị hệ thống) | |
 
-HẠ TẦNG THIẾT BỊ
-  ▸ Gateways                    (badge: X offline)
-  ▸ Devices
-  ▸ OTA & Firmware              (badge: X đang deploy)
+### 5.4. Cổng khách hàng
 
-TỰ ĐỘNG HOÁ
-  ▸ Automation Rules
-
-GIÁM SÁT & NHẬT KÝ
-  ▸ Notification Center         (badge: X chưa đọc)
-  ▸ Logs
-      - Gateway Log
-      - Device Log
-      - Provision Log
-      - MQTT Log
-      - Security Log
-      - Authentication Log
-      - User Activity Log
-      - Automation Log
-      - OTA Log
-      - Error Log
-
-QUẢN TRỊ HỆ THỐNG
-  ▸ Team & Roles
-  ▸ Operator Access             (cấp quyền hỗ trợ có thời hạn)
-  ▸ Settings
-
-──────────────
-[Avatar] Tên · ADMIN            [⋮ Logout]
-```
-
-### 5.3. Cấu trúc đề xuất — biến thể OPERATOR (thu gọn, không có nhóm "Kinh doanh"/"Quản trị hệ thống")
-
-```
-[Logo]  Smart Home Platform
-
-TỔNG QUAN
-  ▸ Dashboard (Operator)
-
-HỖ TRỢ KHÁCH HÀNG
-  ▸ Customers                   (chỉ xem, không sửa)
-  ▸ Smart Homes                 (chỉ nhà được cấp quyền + nhà đang provision)
-  ▸ Provisioning                (tạo Home mới cho đơn hàng)
-
-HẠ TẦNG THIẾT BỊ
-  ▸ Gateways
-  ▸ Devices
-  ▸ OTA & Firmware              (deploy trong phạm vi được cấp quyền)
-
-GIÁM SÁT
-  ▸ Notification Center         (badge: X ticket/cảnh báo)
-  ▸ Logs
-      - Gateway Log
-      - Device Log
-      - Provision Log
-      - Automation Log
-      - OTA Log
-
-CÁ NHÂN
-  ▸ Profile
-
-──────────────
-[Avatar] Tên · OPERATOR          [⋮ Logout]
-```
-
-**Khác biệt cốt lõi:** Operator không thấy "Customers" ở góc độ chỉnh sửa/xoá, không thấy "Team & Roles", không thấy toàn bộ 10 loại log (chỉ 5 loại liên quan vận hành/hỗ trợ), không thấy "Security Log"/"Authentication Log"/"User Activity Log" (thuộc phạm vi điều tra bảo mật nội bộ — chỉ Admin).
+| Nhóm | Mục | Huy hiệu |
+|---|---|---|
+| Nhà của tôi | Tổng quan (`/home`) · Phòng (`/rooms`) · Thiết bị (`/devices`) | |
+| Tiện ích | Hẹn giờ (`/schedules`) · Tự động hoá (`/automation`) · Thông báo (`/notifications`) | gợi ý chờ · thông báo chưa đọc |
+| Gia đình | Thành viên (`/members`) · Thêm Smart Home (`/claim`) | |
+| Tài khoản | Hồ sơ (`/profile`) | |
 
 ---
 
-## 6. ADMIN FLOW / OPERATOR FLOW / USER FLOW (THAM CHIẾU MOBILE)
+## 6. LUỒNG ADMIN / OPERATOR / KHÁCH HÀNG
 
-### 6.1. Admin Flow — vòng lặp vận hành nền tảng hàng ngày
+### 6.1. Admin — vận hành nền tảng hằng ngày
 
-```mermaid
-flowchart LR
-    A["Đăng nhập Dashboard"] --> B["Xem Admin Dashboard\n(business + system health)"]
-    B --> C{"Có cảnh báo\nnghiêm trọng?"}
-    C -- "Có" --> D["Vào Notification Center\n→ Xử lý/Điều phối cho Operator"]
-    C -- "Không" --> E["Kiểm tra Smart Homes\nmới cần duyệt/kích hoạt"]
-    E --> F["Quản lý Customers\n(tra cứu, hỗ trợ đặc biệt)"]
-    F --> G["Theo dõi Gateways/Devices\nfleet-wide health"]
-    G --> H["Quản lý OTA — release firmware mới"]
-    H --> I["Xem xét Security/Authentication Log\nphát hiện bất thường"]
-    I --> J["Quản lý Team & cấp\nOperator Home Access có thời hạn"]
-```
+1. Dashboard: gateway offline, cảnh báo critical 24 h, nhà chờ kích hoạt.
+2. Khách mới mua bộ thiết bị → **Đăng ký Gateway** cho tài khoản khách; với nhà chưa claim thì phát mã kích hoạt + in tem
+   QR ở tab Thông tin (tạo nhà KIT chỉ còn qua API `POST /api/dashboard/smart-homes`, nút tạo đã gỡ khỏi bản cơ bản).
+3. Gateway offline → Gateway detail (IP, lần cuối thấy, node, log) → Restart.
+4. Thiết bị bị khoá vì sai chữ ký → Log Center `security` → xác minh → mở khoá.
+5. Cấp grant cho Operator hỗ trợ một nhà (lý do + hạn) ở Operator Access.
+6. Theo dõi chi phí Trợ lý AI ở AI Usage; cập nhật giá model, ngân sách ngày.
 
-### 6.2. Operator Flow — chuẩn bị kho + hỗ trợ khách hàng
+### 6.2. Operator — hỗ trợ khách hàng
 
-```mermaid
-flowchart LR
-    A["Đăng nhập Dashboard"] --> B["Operator Dashboard\n(ticket + provisioning queue)"]
-    B --> C["Provisioning Wizard\nTạo Smart Home mới cho đơn hàng"]
-    C --> D["Generate Gateway UUID + Secret"]
-    D --> E["Generate Activation Code + QR"]
-    E --> F["In tem — Ready to sell"]
-    B --> G["Nhận ticket hỗ trợ khách hàng"]
-    G --> H{"Cần truy cập\ndữ liệu nhà khách?"}
-    H -- "Có" --> I["Yêu cầu Admin cấp\nOperator Home Access (có hạn)"]
-    I --> J["Xem Gateway/Device status\ntrong phạm vi được cấp"]
-    J --> K["Ghi log xử lý / đóng ticket"]
-    H -- "Không" --> L["Xử lý OTA/Log không nhạy cảm"]
-```
+1. Nhận yêu cầu hỗ trợ (thông báo) → tìm khách ở Customers.
+2. Nhà đã claim → xin quyền truy cập (`AccessRequestDialog`, 1–24 h, có lý do) hoặc chờ Admin cấp.
+3. Trong phạm vi grant (thanh `AccessGrantNotice` hiện hạn): xem thiết bị, log 5 loại, restart gateway.
+4. Lắp đặt cho khách: Đăng ký Gateway (nhà mới không cần grant; thêm vào nhà có sẵn cần grant).
 
-### 6.3. User Flow (tham chiếu — thực thi trên Mobile App, không thuộc Dashboard)
+### 6.3. Khách hàng — cổng web (cùng tính năng với app Mobile)
 
-> Đã đặc tả đầy đủ ở `SMART_HOME_PRODUCT_ARCHITECTURE.md` Phần 12. Dashboard **không có bất kỳ màn hình nào** trong luồng này — chỉ liệt kê ở đây để Admin/Operator hiểu rõ ranh giới trách nhiệm giữa 2 kênh:
-
-```
-Khách hàng: Tải App → Đăng ký → Claim Home (QR/Code) → Setup WiFi → Pair Node → Điều khiển nhà
-Dashboard (Admin/Operator) chỉ xuất hiện ở khâu CHUẨN BỊ (trước khi bán) và HỖ TRỢ (sau khi bán) — không bao giờ ở giữa trải nghiệm sử dụng hàng ngày của khách hàng.
-```
+1. Đăng ký → (chưa có nhà) `HomeGate` hướng dẫn **Thêm Smart Home** bằng mã/QR, hoặc chấp nhận lời mời.
+2. Tổng quan: thẻ trạng thái, "Điều khiển nhanh", lưới phòng; camera (ảnh mới nhất, xem trực tiếp).
+3. Điều khiển: bấm công tắc (lạc quan), đặt nhiệt độ điều hoà, mở rèm theo %, học mã IR.
+4. Hẹn giờ một lần, tạo luật tự động, chấp nhận/bỏ gợi ý thói quen.
+5. Mời thành viên (CONTROLLER/VIEWER/GUEST có hạn + danh sách thiết bị).
+6. Trợ lý AI: nói/gõ "tắt đèn phòng khách lúc 10 giờ tối" → đã làm / đã hẹn / cần xác nhận.
 
 ---
 
-## 7. WIREFRAME DẠNG TEXT — TỪNG TRANG
+## 7. WIREFRAME DẠNG CHỮ
 
-### 7.1. Admin Dashboard
+Wireframe phản ánh **bố cục đang chạy**. Ký hiệu: `[ ]` nút, `( )` ô chọn, `▸` mở rộng.
+
+### 7.1. Admin Dashboard (`/dashboard`)
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ Dashboard                                          [🔍 Search] [🔔3] [☾] │
-├─────────────────────────────────────────────────────────────────────────┤
-│ Xin chào, Admin An                                                       │
-│ Tổng quan nền tảng — cập nhật realtime mỗi 10s                          │
-│                                                                           │
-│ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐       │
-│ │Customers │ │SmartHomes│ │ Gateway  │ │  Device  │ │  Alert   │       │
-│ │  1,204   │ │  1,340   │ │Online/Off│ │Online/Off│ │  Open    │       │
-│ │ +18 tuần │ │ 96 unclaim│ │1,190/150│ │6,700/540 │ │    7     │       │
-│ └──────────┘ └──────────┘ └──────────┘ └──────────┘ └──────────┘       │
-│                                                                           │
-│ ┌───────────────────────────┐ ┌───────────────────────────────────────┐│
-│ │ System Health              │ │ Top Errors (7 ngày)                   ││
-│ │ ─────────────────────────  │ │ ───────────────────────────────────── ││
-│ │ MQTT Broker 1   ● Healthy  │ │ 1. GATEWAY_AUTH_FAIL        42 lần    ││
-│ │ MQTT broker   ● Healthy  │ │ 2. WIFI_PROV_FAILED         31 lần    ││
-│ │ PostgreSQL      ● Healthy  │ │ 3. NODE_PAIR_TIMEOUT        19 lần    ││
-│ │ API Latency p95  128ms     │ │ 4. OTA_FAILED                8 lần    ││
-│ │ Redis           ● Healthy  │ │                          [Xem tất cả] ││
-│ └───────────────────────────┘ └───────────────────────────────────────┘│
-│                                                                           │
-│ ┌───────────────────────────┐ ┌───────────────────────────────────────┐│
-│ │ Firmware Rollout           │ │ Recent Activities                     ││
-│ │ Gateway FW 2.3.1  ▓▓▓▓▓░ 82%│ │ 09:41 Home #1204 activated            ││
-│ │ Node FW 1.8.0     ▓▓░░░░ 34%│ │ 09:38 Operator Huy granted access...  ││
-│ │              [Quản lý OTA] │ │ 09:20 Firmware 2.3.1 deployed to 12   ││
-│ └───────────────────────────┘ └───────────────────────────────────────┘│
-└─────────────────────────────────────────────────────────────────────────┘
+┌ Sidebar ┬──────────────────────────────────────────────────────────────────────┐
+│         │ Tổng quan › Dashboard                          (☾) (🔔3) (Admin ▾)  │
+│         ├──────────────────────────────────────────────────────────────────────┤
+│         │ [Customers 12] [Smart Homes 15] [Gateway Online 13/15] [Device Online]│
+│         │ [Open Alerts 2 — critical 24 h]                                       │
+│         │ ┌ Smart Home theo trạng thái ─────┐ ┌ Kích hoạt gần đây ───────────┐ │
+│         │ │ Chờ kích hoạt ███ 3             │ │ Nhà A · user01 · 10 phút trước│ │
+│         │ │ Đang hoạt động ████████ 11      │ │ …                             │ │
+│         │ │ Tạm ngưng █ 1                   │ └───────────────────────────────┘ │
+│         │ └─────────────────────────────────┘ ┌ Lỗi nghiêm trọng gần đây ─────┐ │
+│         │ ┌ Hoạt động gần đây ──────────────┐ │ DEVICE_BLOCKED · node-…       │ │
+│         │ └─────────────────────────────────┘ └───────────────────────────────┘ │
+└─────────┴──────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 7.2. Operator Dashboard
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ Dashboard (Operator)                              [🔍 Search] [🔔5] [☾] │
-├─────────────────────────────────────────────────────────────────────────┤
-│ Xin chào, Operator Huy                                                   │
-│                                                                           │
-│ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐                    │
-│ │Provision │ │ Đang hỗ  │ │  Ticket  │ │  Alert   │                    │
-│ │  Queue   │ │trợ (access)│  mở     │ │ cần xử lý│                    │
-│ │    5     │ │    3     │ │    9     │ │    4     │                    │
-│ └──────────┘ └──────────┘ └──────────┘ └──────────┘                    │
-│                                                                           │
-│ ┌────────────────────────────────────────────────────────────────────┐ │
-│ │ Provisioning Queue                                    [+ Tạo Home]  │ │
-│ │ ────────────────────────────────────────────────────────────────── │ │
-│ │ KIT_A #1341   unclaimed   Chờ in tem       [Generate QR]            │ │
-│ │ KIT_B #1342   unclaimed   Đã in tem        [Đánh dấu đã xuất kho]   │ │
-│ └────────────────────────────────────────────────────────────────────┘ │
-│                                                                           │
-│ ┌────────────────────────────────────────────────────────────────────┐ │
-│ │ Nhà đang hỗ trợ (Operator Home Access)                               │ │
-│ │ ────────────────────────────────────────────────────────────────── │ │
-│ │ Nhà Quận 7 · hết hạn 2026-07-09 14:00 · Lý do: Gateway mất kết nối  │ │
-│ │ Nhà Bình Thạnh · hết hạn 2026-07-08 09:00 · Lý do: OTA thất bại     │ │
-│ └────────────────────────────────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────────────────────────┘
+[Nhà đang hỗ trợ 2 — grant hiệu lực] [Gateway offline 1] [Ticket mở 4]
+┌ Sự kiện vận hành gần đây (gateway/device/provision/automation/ota) ──────────┐
+└──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 7.3. Smart Homes — Danh sách
+### 7.3. Smart Homes — danh sách (`/smart-homes`)
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ Smart Homes                                    [+ Tạo Smart Home mới]   │
-│ [Tất cả ▾][Unclaimed][Active][Suspended]   [🔍 Tìm theo tên/mã/SĐT]     │
-├─────────────────────────────────────────────────────────────────────────┤
-│ Home            Chủ nhà        Gói      Trạng thái   Gateway   Rooms    │
-│ ───────────────────────────────────────────────────────────────────────│
-│ Nhà Quận 7 #1204 Nguyễn Văn A  KIT_A    ● Active      ● Online   4      │
-│ Nhà Bình T. #1205 —            KIT_A    ○ Unclaimed   — chưa gán  4      │
-│ Nhà Thủ Đức #1206 Trần Thị B  KIT_B    ● Active      ○ Offline  3      │
-└─────────────────────────────────────────────────────────────────────────┘
+Smart Homes          (nhà mới tạo qua "Đăng ký Gateway"; nút tạo nhà KIT đã gỡ khỏi bản cơ bản, API còn)
+(Tìm tên nhà / khách)  [Tất cả | Chờ kích hoạt | Đang hoạt động | Tạm ngưng]
+┌ Tên nhà │ Chủ nhà (mã) │ Gói │ Trạng thái │ Gateway │ Thiết bị │ Tạo lúc ┐
+│ Nhà demo│ dat#4821     │KIT_A│ ● Hoạt động│ 1 online│ 7        │ …       │
 ```
 
-### 7.4. Smart Home Detail
+### 7.4. Smart Home Detail (`/smart-homes/[id]`) — 8 tab
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ ← Smart Homes  /  Nhà Quận 7 #1204                     ● Active         │
-├─────────────────────────────────────────────────────────────────────────┤
-│ [Thông tin] [Rooms] [Devices] [Members] [Automation] [Camera]           │
-│ [Notification] [History] [Log]                                          │
-├─────────────────────────────────────────────────────────────────────────┤
-│ Thông tin                                                                │
-│ ┌───────────────────────────┐ ┌────────────────────────────────────────┐│
-│ │ Owner: Nguyễn Văn A        │ │ Gateway: ESP32-GW-A1B2 · ● Online      ││
-│ │ SĐT: 09xxxxxxx             │ │ Firmware: 2.3.1  ·  RSSI: -52dBm       ││
-│ │ Địa chỉ: 12 Nguyễn Văn Linh│ │ Last seen: 2 phút trước                ││
-│ │ Kích hoạt: 2026-03-11      │ │ [Xem chi tiết Gateway →]               ││
-│ └───────────────────────────┘ └────────────────────────────────────────┘│
-│                                                                           │
-│ Rooms (4)                                                                │
-│ ┌───────────┐ ┌───────────┐ ┌───────────┐ ┌───────────┐                │
-│ │Phòng khách│ │ Phòng ngủ │ │   Bếp     │ │ Cửa chính │                │
-│ │ 2 thiết bị│ │ 1 thiết bị│ │ 2 thiết bị│ │ 1 camera  │                │
-│ └───────────┘ └───────────┘ └───────────┘ └───────────┘                │
-└─────────────────────────────────────────────────────────────────────────┘
+Smart Homes › Nhà demo phần cứng               [Đổi tên] [Gán chủ] [Xin quyền truy cập]
+⚠ Đang xem trong phạm vi quyền tạm thời — hết hạn 18:30 (lý do: hỗ trợ lắp đặt)     ← Operator
+[Thông tin] [Rooms] [Devices] [Members] [Automation] [Camera] [History] [Log]
+Thông tin: trạng thái, gói, múi giờ, chủ nhà, mã kích hoạt (phát / thu hồi / in tem QR)
+Rooms: danh sách phòng + thiết bị theo phòng · Devices: bảng thiết bị của nhà
+Members: thành viên + role · Automation: luật của khách (chỉ xem; Admin bật/tắt ở API)
+Camera: ảnh chụp gần nhất · History: lịch sử kích hoạt/claim · Log: slot renderLogs (audit theo nhà)
 ```
 
-### 7.5. Room Management (trong Smart Home Detail → tab Rooms → click 1 room)
+### 7.5. Phòng (cổng khách, `/rooms/[id]`)
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ ← Nhà Quận 7  /  Phòng khách                          [+ Thêm thiết bị] │
-├─────────────────────────────────────────────────────────────────────────┤
-│  💡 Đèn trần        ● Online   Relay    [Xem chi tiết]                  │
-│  🌀 Quạt trần        ● Online   Relay    [Xem chi tiết]                  │
-│  🌡️ Cảm biến nhiệt/ẩm ● Online  Sensor   [Xem chi tiết]                  │
-└─────────────────────────────────────────────────────────────────────────┘
+Phòng › Phòng khách                                         [✎ Đổi tên]
+[28.4 °C] [61 %]     (số đo mới nhất của node trong phòng)
+┌ Đèn ● Bật [⏻] ┐ ┌ Quạt ○ Tắt [⏻] ┐ ┌ Rèm [Đóng][50%][100%] ┐ ┌ Điều hoà 24 °C [−][+][⏻] ┐
 ```
 
-### 7.6. Gateway Detail
+### 7.6. Gateway Detail (`/gateways/[id]`)
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ ← Gateways  /  ESP32-GW-A1B2C3D4                        ● Online        │
-├─────────────────────────────────────────────────────────────────────────┤
-│ Thuộc: Nhà Quận 7 #1204 (Nguyễn Văn A)                                  │
-│                                                                           │
-│ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐        │
-│ │ RSSI        │ │ Firmware    │ │ WiFi SSID   │ │ MQTT        │        │
-│ │ -52 dBm     │ │ v2.3.1      │ │ Home_5G(●)  │ │ ● Connected │        │
-│ └─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘        │
-│ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐        │
-│ │ Last Seen   │ │ Provision   │ │ Pair Status │ │ Node Count  │        │
-│ │ 2 phút trước│ │ ✓ Provisioned│ │ 4/4 paired  │ │     4       │        │
-│ └─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘        │
-│                                                                           │
-│ [OTA cho Gateway này] [Restart] [Factory Reset] [Xem Provision Log]     │
-└─────────────────────────────────────────────────────────────────────────┘
+Gateways › gw-s3-demo-01   ● Online                 [Restart Gateway] [Factory Reset Gateway]
+Firmware │ IP gần nhất │ Last seen │ MQTT │ RSSI │ WiFi SSID │ Provision │ Pair status │ Tạo lúc
+┌ Node ─────────────────────────────────────────────┐  ┌ Gateway & Provision Log ───────┐
+│ node-living-01 ● online · camera-01 ● online      │  │ (slot renderLogs)               │
 ```
 
-### 7.7. Provisioning Wizard (5 bước)
+### 7.7. Đăng ký Gateway (`/gateways/register`) — thay "Provisioning Wizard 5 bước"
 
 ```
-Step 1/5 ──●───○───○───○───○── Step 5/5
-┌─────────────────────────────────────────────────────────────────────────┐
-│ Tạo Smart Home mới                                                       │
-│ Home Name: [___________]  Package: [KIT_A ▾]  Location kho: [_______]  │
-│                                                    [Huỷ]   [Tiếp tục →] │
-└─────────────────────────────────────────────────────────────────────────┘
-   ↓ Step 2: Hệ thống tự sinh Rooms + Devices theo template KIT_A (preview cây)
-   ↓ Step 3: Gán Gateway UUID (tự sinh) — Operator nhập kết quả flash firmware
-   ↓ Step 4: Generate Activation Code + QR Code (preview QR để in)
-   ↓ Step 5: Xác nhận "Ready to sell" → in tem → xuất kho
+Bước 1  Khách hàng: (Tìm email / mã dat#4821 ▾)
+Bước 2  Tên nhà: (Nhà demo phần cứng)   ← trùng nhà đang có thì thêm vào nhà đó
+Bước 3  Gateway: Device ID (gw-s3-demo-01)  Secret (••••••••)   [Điền từ file NVS (.csv)]
+        Node:    + node-living-01 · phòng (Phòng khách) · Secret (••••)
+        Camera:  + camera-01 · Secret (••••)
+[Đăng ký]  →  Kết quả: danh sách thiết bị đã tạo + "Ghi cloud/home_id = 5 vào NVS gateway"
+Thiết bị đang thuộc nhà khác: Admin → hộp xác nhận chuyển; Operator → hướng dẫn liên hệ Admin
 ```
 
-### 7.8. Customer Detail
+### 7.8. Customer Detail (`/customers/[id]`)
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ ← Customers  /  Nguyễn Văn A                                             │
-├─────────────────────────────────────────────────────────────────────────┤
-│ 09xxxxxxx · a@email.com · Tham gia: 2026-03-11                          │
-│                                                                           │
-│ Smart Home đã mua (2)        Bảo hành                Lịch sử kích hoạt  │
-│ ─────────────────────       ────────────             ─────────────────  │
-│ Nhà Quận 7 #1204 · Active   KIT_A hết hạn 2027-03     2026-03-11 SUCCESS│
-│ Nhà Vũng Tàu #1290 · Active KIT_B hết hạn 2027-06     2026-06-02 SUCCESS│
-└─────────────────────────────────────────────────────────────────────────┘
+Customers › Nguyễn Hoàng Đạt (dat#4821)   user01@smarthome.local · SĐT · địa chỉ
+┌ Nhà của khách ─────────────────────────────┐ ┌ Hoạt động gần đây ──────────────┐
+│ Nhà demo phần cứng · OWNER · ● Hoạt động   │ │ (che nếu Operator không có grant)│
 ```
 
-### 7.9. Logs Center (10 loại — dạng tab)
+### 7.9. Log Center (`/logs/[category]`)
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ Logs                                                                     │
-│ [Gateway][Device][Provision][MQTT][Security][Auth][Activity]            │
-│ [Automation][OTA][Error]                                                 │
-├─────────────────────────────────────────────────────────────────────────┤
-│ [Bộ lọc: Thời gian | Severity | Home | Gateway]           [Xuất CSV]   │
-│ Thời gian     Loại            Home/Gateway     Mức độ    Chi tiết       │
-│ ───────────────────────────────────────────────────────────────────────│
-│ 09:41:02      GATEWAY_AUTH_FAIL  GW-A1B2       Critical   {...}         │
-└─────────────────────────────────────────────────────────────────────────┘
+Logs › Security
+(Khoảng thời gian ▾) (Severity ▾) (Tìm người thực hiện)                 [Xoá loại này] ← Admin
+┌ Thời gian │ Severity │ Sự kiện │ Thiết bị │ Nhà │ Người │ IP │ Chi tiết ▸ ┐
 ```
 
-### 7.10. Notification Center
+### 7.10. Notification Center (`/notifications`)
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ Notification Center                          [Đánh dấu đã đọc tất cả]  │
-│ [Tất cả][Critical][Warning][Info][Success]        [🔍 Tìm kiếm]        │
-├─────────────────────────────────────────────────────────────────────────┤
-│ 🔴 Critical  Gateway GW-A1B2 mất kết nối > 30 phút     2 phút trước     │
-│ 🟡 Warning   OTA fleet firmware 2.3.1 — 3 thiết bị lỗi  15 phút trước   │
-│ 🔵 Info      Home #1290 vừa được kích hoạt              1 giờ trước     │
-│ 🟢 Success   Bulk OTA hoàn tất cho 120 gateway           3 giờ trước    │
-└─────────────────────────────────────────────────────────────────────────┘
+Thông báo                                   [Đánh dấu tất cả đã đọc]
+● critical  Gateway offline · gw-… · 5 phút trước
+○ info      Operator operator01 đăng nhập · …
 ```
 
-### 7.11. Automation Rule Builder
+### 7.11. Tự động hoá (cổng khách, `/automation`)
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ Automation Rules  /  Nhà Quận 7                          [+ Tạo Rule]   │
-├─────────────────────────────────────────────────────────────────────────┤
-│  IF   [Nhiệt độ ▾]  [Bếp ▾]   [ > ▾ ]  [30] °C                          │
-│  THEN [Bật ▾]  [Quạt trần - Bếp ▾]                                       │
-│  [+ Thêm điều kiện]                          [Huỷ]   [Lưu Rule]         │
-│                                                                           │
-│  Danh sách Rule đang hoạt động:                                         │
-│  ● Bếp > 30°C → Bật quạt              [Bật/Tắt ⏻] [Sửa] [Xoá]          │
-│  ● Cửa mở sau 22h → Gửi cảnh báo      [Bật/Tắt ⏻] [Sửa] [Xoá]          │
-└─────────────────────────────────────────────────────────────────────────┘
+Gợi ý cho bạn (2)                                     ← gợi ý thói quen
+ "Bạn thường bật Đèn phòng khách lúc 19:05 (5/7 ngày)"   [Tạo quy tắc] [Bỏ qua]
+Quy tắc                                                [+ Tạo quy tắc]
+ ● Bật quạt khi phòng khách > 30 °C    (bật/tắt) [Lịch sử ▸] [Sửa] [Xoá]
+ ● 22:00 T2–T6: Tắt đèn                 (Do gợi ý AI)
+Hộp tạo: NẾU (Giờ HH:MM + thứ | Nhiệt độ/Độ ẩm phòng X > < = N) THÌ (Bật/Tắt thiết bị)
 ```
-*(Ghi chú: giao diện kéo-thả dạng flow-builder — xem 9.13 — chỉ nên đầu tư ở Phase 3, MVP dùng form IF/THEN đơn giản trên là đủ và nhanh hơn để triển khai)*
 
-### 7.12. OTA / Firmware Console
+### 7.12. OTA & Firmware (`/ota`)
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ OTA & Firmware                                        [+ Upload Firmware]│
-│ [Gateway Firmware][Node Firmware]                                        │
-├─────────────────────────────────────────────────────────────────────────┤
-│ Version   Loại       Stable   Deploy đến           Tiến trình  Thao tác │
-│ ───────────────────────────────────────────────────────────────────────│
-│ 2.3.1     Gateway    ✓        1,190 gateway         82% ▓▓▓▓▓░ [Rollback]│
-│ 2.3.0     Gateway    ✓        —                     100%       [History] │
-│ 1.8.0     Node       ✓        6,700 node            34% ▓▓░░░░ [Rollback]│
-└─────────────────────────────────────────────────────────────────────────┘
+Firmware                                        [Upload firmware] ← Admin
+┌ Loại │ Phiên bản │ Kích thước │ SHA-256 │ Ổn định │ Ghi chú ┐
+Đợt triển khai                                  [Triển khai]
+┌ Firmware │ Phạm vi (toàn hệ thống / nhà) │ Trạng thái │ Tiến độ ███░ 60 % │ [Rollback] ┐
+```
+
+### 7.13. Tổng quan nhà (cổng khách, `/home`)
+
+```
+[Nhà demo ▾]                                             (🎤 Trợ lý) (🔔) (☾)
+[Thiết bị online 6/7] [Thiết bị đang bật 2] [Cảnh báo chưa xử lý 0] [Phòng 2]
+Điều khiển nhanh: [Đèn ⏻] [Quạt ⏻] [Rèm ▤] [Điều hoà 24 °C]
+Phòng: ┌ Phòng khách 28 °C · 3 đang bật ┐ ┌ Camera ┐
+```
+
+### 7.14. Chi tiết thiết bị điều hoà (cổng khách)
+
+```
+Thiết bị › Điều hòa phòng khách  ● Online
+┌ BẬT │ TẮT ┐      24 °C   [−] [+]        (lệnh đã phát — IR một chiều)
+Mã IR: [TẮT✓][16][17]…[24✓]…[30]   [Học mã] → "Hướng remote vào Node và bấm nút… 10 s"
+Hẹn giờ ▸ (slot renderSchedule)   ·   Số đo ▸ (slot renderTelemetry)
+```
+
+### 7.15. Hẹn giờ (`/schedules`)
+
+```
+[Sắp chạy] [Đã chạy]                                    [+ Hẹn giờ]
+ 21:30 hôm nay · Tắt Đèn phòng khách · bởi bạn                 [Huỷ]
+ 22:00 hôm nay · Tắt Quạt · (Trợ lý AI)                         [Huỷ]
+Hộp tạo: Thiết bị ▾ · Hành động (Bật/Tắt/Mở %/Nhiệt độ) · (Lúc HH:MM [hôm nay/mai/ngày…] | Sau N phút)
+```
+
+### 7.16. Trợ lý AI (ngăn kéo từ header)
+
+```
+┌ Trợ lý · Nhà demo ─────────────────────────────── [×] ┐
+│ ⓘ Giọng nói và câu gõ được gửi tới OpenAI để xử lý…    │
+│                         "tắt đèn phòng khách lúc 10h tối" │
+│ ✔ Đã hẹn: 22:00 Tắt Đèn phòng khách  [Huỷ] [Xem lịch]   │
+│ ? Cần xác nhận (còn 4:52): ☑ Bật quạt  [Huỷ][Xác nhận]   │
+│ (🎤 Bấm để nói)   (Gõ yêu cầu…)                  [Gửi]  │
+└────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 8. COMPONENT TREE
+## 8. KIẾN TRÚC MÃ NGUỒN & CÂY COMPONENT
+
+### 8.1. Monorepo
 
 ```
-frontend/src/
-├── app/
-│   ├── (account)/{login,forgot-password}/page.tsx
-│   └── (private)/
-│       ├── dashboard/page.tsx                → chọn Admin/Operator variant theo role
-│       ├── smart-homes/{page.tsx, new/page.tsx, [id]/page.tsx}
-│       ├── customers/{page.tsx, [id]/page.tsx}
-│       ├── gateways/{page.tsx, [id]/page.tsx}
-│       ├── devices/{page.tsx, [id]/page.tsx}
-│       ├── automation/page.tsx
-│       ├── ota/page.tsx
-│       ├── notifications/page.tsx
-│       ├── logs/{gateway,device,provision,mqtt,security,auth,activity,automation,ota,error}/page.tsx
-│       ├── team/{page.tsx, access/page.tsx}
-│       ├── settings/page.tsx
-│       └── profile/page.tsx
-│
-├── widgets/app-shell/
-│   ├── Sidebar.tsx           → đọc NAV_CONFIG theo role, hỗ trợ collapse + section + badge
-│   ├── Header.tsx            → + GlobalSearch, Notification cho cả Admin/Operator
-│   ├── Breadcrumb.tsx        → sinh động theo tên thực thể (Home/Room/Device), không chỉ route tĩnh
-│   └── RoleGuard.tsx (mới)   → chặn route theo role, hiện thông điệp "Dùng Mobile App" cho USER
-│
-├── features/
-│   ├── dashboard/
-│   │   ├── admin/{AdminDashboardPage, KpiRow, SystemHealthCard, TopErrorsCard, FirmwareRolloutCard, RecentActivityCard}
-│   │   └── operator/{OperatorDashboardPage, ProvisionQueueCard, MyAccessCard, TicketCard}
-│   │
-│   ├── smart-homes/
-│   │   ├── pages/{SmartHomeListPage, SmartHomeDetailPage, ProvisioningWizardPage}
-│   │   ├── components/{HomeCard, HomeStatusBadge, HomeTabs, RoomGrid, RoomCard, MemberList, HomeTimeline}
-│   │   └── hooks/{useSmartHomes, useSmartHomeDetail, useRooms}
-│   │
-│   ├── customers/
-│   │   ├── pages/{CustomerListPage, CustomerDetailPage}
-│   │   └── components/{CustomerCard, PurchasedHomesTable, WarrantyTable, ActivationHistoryTable}
-│   │
-│   ├── gateways/
-│   │   ├── pages/{GatewayListPage, GatewayDetailPage}
-│   │   └── components/{GatewayStatusGrid, GatewayActionsBar}
-│   │
-│   ├── devices/  (giữ lại pattern hiện có, mở rộng)
-│   │   ├── pages/{DeviceListPage, DeviceDetailPage}
-│   │   └── components/{DeviceStatusBadge (giữ), OnlineIndicator (giữ), SensorChart (tổng quát hoá theo sensor_type)}
-│   │
-│   ├── automation/
-│   │   ├── pages/AutomationPage
-│   │   └── components/{RuleForm, RuleList, RuleToggle}
-│   │
-│   ├── ota/
-│   │   ├── pages/OtaPage
-│   │   └── components/{FirmwareTable, UploadFirmwareModal, RolloutProgress}
-│   │
-│   ├── notifications/ (mở rộng từ hook hiện có thành trang đầy đủ)
-│   │   └── pages/NotificationCenterPage
-│   │
-│   ├── logs/ (thay thế LogsPage placeholder)
-│   │   ├── pages/LogCategoryPage (dùng chung 1 component, truyền category)
-│   │   └── components/LogTable (tổng quát hoá từ AuditLogTable hiện có — pattern tốt, tái sử dụng)
-│   │
-│   ├── team/ (đổi tên từ "users")
-│   │   ├── pages/{TeamListPage, OperatorAccessPage}
-│   │   └── components/{StaffTable (= UsersPage hiện tại, đổi tên), OperatorAccessGrantModal}
-│   │
-│   └── auth/ (giữ nguyên phần lớn — LoginPage chỉ đổi thẩm mỹ)
-│
-└── shared/ui/ (giữ + mở rộng — xem Phần 10)
+frontend/
+├── package.json                 workspaces: apps/*, packages/*, packages/modules/*
+├── scripts/check-architecture.mjs   luật R1–R6 · dev-all.mjs chạy 3 app
+├── Dockerfile / Dockerfile.dev  1 file cho cả 3 app (--build-arg APP=admin|operator|user), output standalone
+├── apps/<app>/
+│   ├── next.config.ts           rewrites /api → BACKEND_URL (app user: /api/agent → AGENT_URL/v1 đặt TRƯỚC), transpile @shh/*
+│   └── src/
+│       ├── app/                 (account)/login… · (private)/<trang>/page.tsx · layout.tsx · globals.css
+│       ├── config/portal.ts     role, tên cổng, trang chủ sau đăng nhập
+│       ├── config/nav.ts        menu sidebar + nhãn breadcrumb
+│       ├── widgets/PortalShell.tsx  ghép ShellFrame + chuông + huy hiệu (+ HomeSwitcher, Trợ lý ở app user)
+│       └── proxy.ts             chuyển hướng theo cookie (cổng UX)
+└── packages/
+    ├── config/      @shh/config      tsconfig.base.json
+    ├── utils/       @shh/utils       cn(), định dạng ngày/giờ/nhiệt độ, useDebouncedValue, useNow, useBeforeUnload, parseRouteId
+    ├── api-client/  @shh/api-client  http.ts (api(), FetchError) · cửa ra "/dashboard" và "/portal": DTO, nhãn enum,
+    │                                 khoá SWR dùng chung, câu lỗi tiếng Việt, tra cứu (useHomeOptions, useHomeOverview…)
+    ├── ui/          @shh/ui          27 component + 12 thành phần layout + styles/theme.css
+    └── modules/     11 module @shh/<tên>: src/{index.ts, api/, model/, ui/, features/}
 ```
 
-**Nguyên tắc tái sử dụng quan trọng:** `AuditLogTable.tsx` hiện tại là component chất lượng tốt nhất trong codebase (filter/pagination/empty-state/JSON detail) — nên **tổng quát hoá thành `LogTable` dùng chung cho cả 10 loại log mới**, không viết lại từ đầu.
+### 8.2. Luật phụ thuộc (`npm run check:arch`)
+
+| Mã | Luật |
+|---|---|
+| R1 | App chỉ import package qua cửa ra công khai; **không** import `@shh/api-client` hay `swr` (app không gọi API) |
+| R2 | Trong module: `features/` → `api/`, `model/`, `ui/`; `api/` → `api/`, `model/`; `ui/` → `ui/`, `model/` (component hiển thị không gọi API); `model/` → `model/` |
+| R3 | `features/<a>` không import `features/<b>` — ghép ở trang của app |
+| R4 | Module không import module khác, trừ `@shh/auth` (người dùng, nhà đang chọn, role-gate) |
+| R5 | `@shh/ui` không import module; `@shh/api-client` chỉ dùng `@shh/utils`; `@shh/utils` không dùng `@shh/*` |
+| R6 | Sang package khác chỉ qua `"exports"`; import tương đối không thoát khỏi package |
+
+### 8.3. Module → feature
+
+| Module | Feature (console) | Feature (khách, tiền tố `home-` hoặc riêng) |
+|---|---|---|
+| `@shh/auth` | login, guards, forgot-password | register, profile, home-gate, home-switcher, portal-cache · `CurrentHomeProvider`, `permissionsFor` |
+| `@shh/homes` | smart-home-list, smart-home-detail, gateway-registration | home-overview, room-list, room-detail, members, my-invitations, claim |
+| `@shh/devices` | device-list, device-detail, gateway-list, gateway-detail | home-device-list, home-device-detail, device-grid, camera-live, home-camera-snapshots |
+| `@shh/telemetry` | device-telemetry | home-device-telemetry |
+| `@shh/automation` | rule-list (component cho tab Smart Home) | home-automation (luật + gợi ý + lịch sử), home-schedules, device-schedule |
+| `@shh/notifications` | notification-center | home-notifications |
+| `@shh/audit` | log-category, home-logs (tab Log) | — |
+| `@shh/ota` | ota-management | — |
+| `@shh/users` | customer-list, customer-detail, team, operator-access | — |
+| `@shh/ai` | ai-usage | assistant |
+| `@shh/stats` | admin-overview, operator-overview | — |
+
+### 8.4. Slot — ghép hai module ở trang của app
+
+| Slot | Chủ | Được ghép bằng |
+|---|---|---|
+| `renderTelemetry` | chi tiết thiết bị (console + khách) | `@shh/telemetry` |
+| `renderCamera` | chi tiết thiết bị khách | `HomeCameraLive` + `HomeCameraSnapshots` (`@shh/devices`) |
+| `renderSchedule` | chi tiết thiết bị khách | `DeviceSchedule` (`@shh/automation`) |
+| `renderLogs` | chi tiết gateway, chi tiết Smart Home | `@shh/audit` |
+| `renderDevices` | Tổng quan, Phòng của khách | `DeviceGrid` (`@shh/devices`) |
+| `invitationsSlot`, `noHomeSlot` | Thành viên; màn hình "chưa có nhà" | `MyInvitations` (`@shh/homes`) |
+
+```tsx
+// apps/admin/src/app/(private)/devices/[id]/page.tsx
+"use client";
+import { DeviceDetailPage } from "@shh/devices";
+import { DeviceTelemetryPanel } from "@shh/telemetry";
+export default function Page() {
+  return <DeviceDetailPage renderTelemetry={(p) => <DeviceTelemetryPanel {...p} />} />;
+}
+```
+
+### 8.5. Gọi API, phiên, dữ liệu
+
+| Chủ đề | Cách làm |
+|---|---|
+| Một origin | Trình duyệt chỉ gọi `/api/*` của chính app; nginx (Docker) hoặc Next rewrites chuyển tới backend — không cần CORS, cookie tự đi kèm |
+| `api()` | `packages/api-client/src/http.ts`: gắn `X-Portal: admin|operator|user` vào **mọi** request, `credentials: "same-origin"`, `cache: "no-store"`, `AbortSignal`; mất mạng → `FetchError(0, NETWORK_ERROR)`; 401 → handler hết phiên |
+| Phiên | Cookie HttpOnly `sh_admin`/`sh_operator`/`sh_user` (JS không đọc được → XSS không lấy được phiên). `AuthProvider`: xử lý 401 **một lần** dù nhiều request cùng lỗi; đăng nhập mới chờ lệnh logout cũ xong; hết phiên xoá cache SWR |
+| Nhà đang chọn | `CurrentHomeProvider`: tải `/api/portal/homes`, nhớ nhà theo user ở `localStorage` (`portal:selected_home:<userId>`, bọc try/catch), nhà mất quyền → về nhà đầu tiên, tính `permissionsFor(role)` |
+| Cache | SWR; khoá = đường dẫn API; khoá dùng chung ở `@shh/api-client` (`homesKey`, `overviewKey`, `deviceKey`, `roomsPrefix`, `schedulesPrefix`) để module khác làm mới; `PortalSwrProvider` tạo cache mới mỗi lần đăng nhập |
+| Chu kỳ tải lại | Tổng quan nhà/thiết bị 2 s · lịch "sắp chạy" 10 s, "đã chạy" 30 s · thông báo 15 s (cả khi tab ẩn) · log 30 s · danh sách console 10 s |
+| Điều khiển | `useDevicePower`: đổi ngay (lạc quan) → `POST /devices/:id/commands` (huỷ sau 8 s; backend chờ ack ≤ 5 s) → lỗi thì toast tiếng Việt → luôn tải lại trạng thái thật rồi mới bỏ giá trị tạm. Điều hoà −/+ debounce 600 ms; học mã IR đếm ngược 10 s, timeout 20 s |
+| Camera | `useCameraLive`: WS `/api/portal/cameras/:id/live` chỉ mở khi bấm; khung JPEG → `createImageBitmap` → `<canvas>`, chỉ giữ 1 khung chờ; tab ẩn → đóng, hiện lại → nối lại; thử lại 1/2/4 s |
+| Lỗi | `FetchError.body.error` → `errorMessage`/`portalErrorMessage` → câu tiếng Việt; không hiện mã thô |
+
+### 8.6. Cây component
+
+```
+apps/user/src/app/layout.tsx (ThemeProvider)
+└── (private)/layout.tsx
+    └── AuthGuard                          chưa đăng nhập → /login
+        └── PortalSwrProvider              cache SWR theo phiên
+            └── ToastProvider
+                └── CurrentHomeProvider noHomeSlot={<MyInvitations/>}
+                    └── PortalShell (widgets)
+                        └── ShellFrame (@shh/ui)
+                            ├── Sidebar(nav.ts, badges)
+                            ├── Header: Breadcrumb · HomeSwitcher · AssistantLauncher · NotificationBell · ThemeToggle
+                            └── <page> = feature của module (+ slot render*)
+                                 └── ui/ của module (DeviceCard, AcControlPanel…) + @shh/ui (Panel, Switch, PageStates…)
+```
+
+Console giống vậy nhưng không có `CurrentHomeProvider`/`HomeSwitcher`/Trợ lý; `PortalShell` gọi `useConsoleBadges()`
+(`@shh/stats`) cho huy hiệu sidebar.
 
 ---
 
-## 9. THIẾT KẾ CHI TIẾT TỪNG TRANG
+## 9. CHI TIẾT TỪNG TRANG
+
+Mỗi trang: **mục đích · dữ liệu (API) · thao tác · còn thiếu**.
 
 ### 9.1. Admin Dashboard
 
-- **Mục tiêu:** cho Admin bức tranh toàn cảnh nền tảng trong < 5 giây nhìn lướt.
-- **KPI Row (5 thẻ):** Total Customers, Total Smart Homes (kèm số `unclaimed`), Gateway Online/Offline, Device Online/Offline, Open Alerts.
-- **System Health panel:** trạng thái MQTT Broker 1 & 2, PostgreSQL, Redis, API latency p95 — tái sử dụng token trạng thái (●Healthy/●Degraded/●Down) nhất quán với `DeviceStatusBadge`.
-- **Top Errors:** bảng rút gọn 5 dòng lỗi nhiều nhất 7 ngày, click → điều hướng sang `/logs/error` đã áp filter sẵn.
-- **Firmware Rollout:** progress bar theo % thiết bị đã cập nhật, click → `/ota`.
-- **Recent Activities:** feed hoạt động thật (nối `activity_logs`), không phải card rỗng như hiện tại.
-- **Loại bỏ:** nút "+ Add Device" khỏi Dashboard (chuyển hẳn về trang Devices/Provisioning).
+- Dữ liệu: `GET /api/dashboard/stats/admin` (+ `badges`). KPI §1.4.
+- Còn thiếu: biểu đồ xu hướng theo ngày (kích hoạt, thiết bị online), trạng thái broker/MQTT.
 
 ### 9.2. Operator Dashboard
 
-- **KPI Row (4 thẻ):** Provisioning Queue, Đang hỗ trợ (số Home có `operator_home_access` còn hiệu lực), Ticket mở, Alert cần xử lý.
-- **Provisioning Queue card:** danh sách Home `unclaimed` đang chờ Operator xử lý (generate QR, đánh dấu xuất kho) — link trực tiếp vào Wizard.
-- **"Nhà đang hỗ trợ" card:** hiển thị rõ **hạn truy cập còn lại** và **lý do được cấp quyền** cho từng Home — đây là điểm UI bắt buộc phải có để phản ánh đúng mô hình `operator_home_access` (hiện chưa tồn tại ở bất kỳ đâu trong UI hiện tại).
-- **Không hiển thị:** số liệu kinh doanh toàn hệ thống (tổng doanh thu, tổng khách hàng) — đúng yêu cầu "Operator không cần xem Business".
+- Dữ liệu: `GET /api/dashboard/stats/operator`. Nhà đang hỗ trợ (grant còn hạn), gateway offline trong phạm vi, ticket mở.
+- Còn thiếu: hàng đợi ticket thật (hiện là thông báo hỗ trợ chưa đọc).
 
-### 9.3. Smart Homes — Danh sách
+### 9.3. Smart Homes — danh sách
 
-- Bảng chính: Home name, Chủ nhà (hoặc "—" nếu `unclaimed`), Package, Trạng thái (`unclaimed`/`active`/`suspended`), Gateway status, số Rooms.
-- Filter theo trạng thái dạng tab (Tất cả/Unclaimed/Active/Suspended) — pattern tương tự tab Gateway/Sensor hiện có trong `DevicesPage.tsx` (giữ lại pattern UI, đổi đối tượng lọc).
-- Với Operator: danh sách tự động giới hạn theo `operator_home_access` + các Home đang trong hàng đợi provisioning do chính Operator đó tạo.
-- Action "+ Tạo Smart Home mới" → mở Provisioning Wizard (Phần 9.8), không phải modal nhanh như `AddDeviceModal` hiện tại (vì tạo Home là quy trình nhiều bước, không phải form đơn).
+- `GET /api/dashboard/smart-homes` (lọc trạng thái, tìm tên/khách). Operator thấy nhà chưa claim + nhà có grant (nhà khác bị
+  che thông tin khách).
 
-### 9.4. Smart Home Detail
+### 9.4. Smart Home Detail — 8 tab
 
-- Header: tên nhà, badge trạng thái, breadcrumb `Smart Homes / Nhà Quận 7`.
-- Tab: **Thông tin | Rooms | Devices | Members | Automation | Camera | Notification | History | Log**.
-- Tab "Thông tin": Owner, địa chỉ, ngày kích hoạt (trái) + Gateway summary card (phải) — click Gateway card → điều hướng `/gateways/:id`.
-- Tab "Rooms": lưới thẻ Room (icon theo `room_type`), mỗi thẻ hiện số thiết bị + click vào để xem Room Management (9.5).
-- Tab "Members": danh sách `smart_home_members` với vai trò OWNER/CONTROLLER/VIEWER/GUEST — **read-only cho Admin/Operator** (khách hàng tự quản lý qua Mobile App, Dashboard chỉ xem để hỗ trợ, không có nút "Invite" ở đây).
-- Tab "History": timeline các sự kiện quan trọng của nhà này (kích hoạt, đổi gateway, OTA, cảnh báo) — dạng vertical timeline.
+| Tab | Nội dung | API |
+|---|---|---|
+| Thông tin | Trạng thái, gói, múi giờ, chủ nhà; phát/thu hồi mã kích hoạt, in tem QR (`ActivationPrintLabel`, `QrCode`); gán chủ (`AssignOwnerModal`); đổi tên | `GET/PATCH /smart-homes/:id`, `POST …/activation-codes[/revoke]`, `POST …/assign-owner` |
+| Rooms | Phòng + thiết bị theo phòng | trong chi tiết nhà |
+| Devices | Bảng thiết bị của nhà | trong chi tiết nhà |
+| Members | Thành viên + role | trong chi tiết nhà |
+| Automation | Luật của khách (`@shh/automation` rule-list), chỉ xem | `GET /automation` |
+| Camera | Ảnh chụp gần nhất | — |
+| History | Dòng thời gian: tạo nhà, mã kích hoạt, chủ nhà, thành viên, gateway | trong chi tiết nhà |
+| Log | Slot `renderLogs` — audit theo nhà | `GET /logs/:category?home_id=` |
 
-### 9.5. Room Management
+Operator trên nhà đã claim mà chưa có grant: các tab dữ liệu khách hiện `AccessGrantNotice` + nút **Xin quyền truy cập**
+(`POST /smart-homes/:id/access-requests`, 1–24 h, bắt buộc lý do).
 
-- Không phải trang route riêng — là **view lồng trong Smart Home Detail** (đúng nguyên tắc "Device luôn nằm trong Room", Room luôn nằm trong Home).
-- Mỗi Room hiển thị danh sách Device dạng list, icon theo loại thiết bị thực tế (💡 Light / 🌀 Fan / 🌡️ Sensor / 🚪 Door Contact), trạng thái Online/Offline, nút "Xem chi tiết" → `/devices/:id` (vẫn giữ trang chi tiết device độc lập để xem sâu telemetry/log, nhưng breadcrumb của trang đó phải hiện `Nhà Quận 7 / Phòng khách / Đèn trần`).
-- Admin/Operator có thể "Thêm thiết bị vào phòng này" — nhưng **không sinh secret key trên UI** (secret chỉ sinh lúc Operator provision tại kho — xem 9.8), thao tác này ở Dashboard thực chất là "gán lại room_id cho thiết bị đã tồn tại", không phải "tạo thiết bị mới".
+### 9.5. Phòng
 
-### 9.6. Device Management (fleet-wide list + detail)
+- Console: tab Rooms (chỉ xem). Khách: `/rooms` (lưới `RoomTile`), `/rooms/[id]` (số đo + `DeviceGrid`), đổi tên phòng
+  (`PATCH /rooms/:id`, quyền `rename`).
+- Còn thiếu: gán thiết bị **đã có** sang phòng khác trên console (hiện chọn phòng lúc Đăng ký Gateway), tạo/xoá phòng.
 
-- Danh sách `/devices` giữ lại phần lớn UI pattern tốt của `DevicesPage.tsx` hiện tại (toolbar tìm kiếm, bảng, trạng thái, action lock/unlock) nhưng:
-  - Thêm cột **Smart Home** và **Room** (click điều hướng ngược lên Home Detail).
-  - Bỏ tab Gateway/Sensor cứng, thay bằng filter theo `device_type` (danh mục mở, không ENUM cứng): Sensor, Relay, Camera, Door Contact...
-  - Bỏ hoàn toàn modal "Đăng ký thiết bị" kiểu sinh secret key hiển thị plaintext (`RegisterModal.tsx`) — thay bằng luồng Provisioning (9.8) diễn ra ở khâu kho vận, không phải thao tác tự do trên Dashboard vận hành hàng ngày.
-- Trang chi tiết Device: tổng quát hoá theo `sensor_type` thay vì hard-code `temperature`/`humidity` — hiển thị đúng biểu đồ/đơn vị cho loại cảm biến của thiết bị đó (kế thừa bảng `sensor_types`/`device_sensors` trong `DATABASE_REFACTOR_SMARTHOME.md` mục 7.5).
+### 9.6. Thiết bị
 
-### 9.7. Gateway Management
+- Console: `/devices` (lọc nhà/loại/trạng thái), `/devices/[id]` (thông tin, khoá/mở, gán phòng, xoá, số đo; thiết bị mô
+  phỏng có `SimulatorControls`).
+- Khách: `/devices` (theo phòng), `/devices/[id]` (điều khiển theo `appliance`, camera, hẹn giờ, số đo); đổi tên.
+- `blockReason(device)` giải thích vì sao không điều khiển được (không phải relay, role không có quyền, nhà tạm ngưng, thiết bị
+  bị khoá, offline).
+- Còn thiếu: biểu đồ theo loại cảm biến động; lịch sử lệnh (`device_commands`) trên UI.
 
-- Trang chi tiết gồm đúng 8 nhóm chỉ số yêu cầu: **Gateway Status, RSSI, Firmware, WiFi, MQTT, Last Seen, Provision Status, Pair Status, Node Count** + hành động **OTA, Restart, Factory Reset**.
-- Layout dạng lưới thẻ chỉ số (giống `InfoCell` pattern đã có ở `DeviceDetailPage.tsx` — tái sử dụng).
-- 3 hành động nguy hiểm (Restart/Factory Reset) bắt buộc qua `ConfirmDialog` (component đã có, chất lượng tốt, giữ nguyên).
+### 9.7. Gateway
 
-### 9.8. Provisioning Wizard
+- `/gateways` (badge offline), `/gateways/[id]`: Firmware, IP, Last seen, MQTT, RSSI, Wi-Fi SSID, trạng thái provision/pair,
+  danh sách node/camera, log gateway; **Restart** (`POST /gateways/:id/restart`, trả 202). **Factory Reset** có nút nhưng
+  firmware chưa xử lý lệnh này.
 
-- 5 bước tuyến tính, có thanh tiến trình (stepper) trên cùng — đúng chuỗi: **Create Smart Home → Generate Gateway → Generate Activation Code → Generate QR Code → Ready to Sell**.
-- Bước 2 hiển thị **preview cây Room/Device tự sinh theo template Package** (KIT_A/KIT_B) — cho Operator xác nhận trước khi chốt, không phải nhập tay từng thiết bị.
-- Bước 4: hiển thị QR để Operator in — **không hiển thị Gateway Secret dạng chữ ở bước này** (đúng nguyên tắc `SMART_HOME_PRODUCT_ARCHITECTURE.md` mục 5.3 — secret chỉ tồn tại lúc flash firmware qua công cụ nội bộ riêng, không qua Dashboard).
-- Bước 5: xác nhận "Ready to sell" → Home chuyển trạng thái sẵn sàng xuất kho, xuất hiện trong Provisioning Queue của Operator Dashboard.
+### 9.8. Đăng ký Gateway & kích hoạt (thay "Provisioning Wizard")
 
-### 9.9. Customer Module
+- `/gateways/register` (`GatewayRegistrationPage` + `CustomerPicker` + `RegistrationResult`) — §7.7.
+- Kích hoạt nhà: mã + QR ở tab Thông tin của Smart Home; khách nhập ở `/claim` (`ClaimHomePage`).
+- **Chưa làm:** wizard provisioning Wi-Fi/ghép Node từ web hoặc app ([WiFi Provisioning](../firmware/SMART_HOME_WIFI_PROVISIONING.md)).
 
-- `CustomerListPage`: bảng Tên, SĐT/Email, số Smart Home sở hữu, ngày tham gia, trạng thái tài khoản.
-- `CustomerDetailPage`: 3 khối — **Purchased Smart Homes** (bảng link sang Home Detail), **Warranty** (bảng gói bảo hành theo từng Home, ngày hết hạn), **Activation History** (log các lần claim, cả thành công/thất bại — nối `activation_logs`).
-- Đây là module **hoàn toàn mới**, không có tiền thân trong code hiện tại — cần tách biệt rõ khỏi "Team" (nhân viên nội bộ) để tránh nhầm lẫn đã nêu ở mục 1.7.
+### 9.9. Khách hàng
 
-### 9.10. Notification Center (nâng cấp từ dropdown)
+- `/customers` (tìm theo tên/email/mã `user_tag`), `/customers/[id]` (hồ sơ, nhà, hoạt động — che với Operator không grant).
 
-- Trang riêng `/notifications`, dropdown Header chỉ còn là "quick preview 5 mục mới nhất + link Xem tất cả".
-- Phân loại chuẩn hoá theo **severity**: Critical (đỏ) / Warning (cam-vàng) / Info (xanh dương) / Success (xanh lá) — thay vì chỉ phân loại theo `type` kỹ thuật như hiện tại (`TYPE_META` trong `Header.tsx`).
-- Filter + Search — tái sử dụng pattern filter đã làm tốt ở `AuditPage.tsx`.
-- Mở cho cả Operator (hiện chỉ Admin thấy) với tập loại thông báo phù hợp (ticket, cảnh báo thiết bị thuộc phạm vi được cấp quyền).
+### 9.10. Notification Center
 
-### 9.11. Logs Center (10 loại)
+- Console `/notifications`: danh sách theo severity, đánh dấu đã đọc từng cái/tất cả (`PATCH /notifications/:id/read`,
+  `/read-all`); chuông header hiển thị số chưa đọc.
+- Khách `/notifications`: theo nhà; `BrowserNotificationToggle` bật popup hệ điều hành.
 
-- 1 layout dùng chung, khác nhau ở cột hiển thị theo từng loại log + tập filter tương ứng. Tái sử dụng toàn bộ pattern UI đã tốt của `AuditPage.tsx`/`AuditLogTable.tsx` (filter card, phân trang, bulk action cho Admin, toast).
-- Route con theo category: `/logs/gateway`, `/logs/device`, `/logs/provision`, `/logs/mqtt`, `/logs/security`, `/logs/auth`, `/logs/activity`, `/logs/automation`, `/logs/ota`, `/logs/error`.
-- Operator chỉ thấy 5 route con (Gateway/Device/Provision/Automation/OTA) trong Sidebar (mục 5.3) — Security/Auth/Activity Log là phạm vi điều tra nội bộ, chỉ Admin.
-- **Audit Log hiện tại không biến mất** — nó trở thành hợp phần của "Security Log" + "User Activity Log" mới (tách theo mục đích thay vì gộp 1 bảng như đã phân tích ở `DATABASE_REFACTOR_SMARTHOME.md` mục 7.11).
+### 9.11. Log Center
 
-### 9.12. Automation Rule Engine
+- `/logs/[category]`: 10 trang (Admin), 5 trang (Operator); lọc thời gian/severity/người; xoá theo loại (Admin) — §1.8.
 
-- MVP: form **IF/THEN** đơn giản (điều kiện: loại sensor + phòng + toán tử + ngưỡng; hành động: lệnh + thiết bị đích) — đủ dùng, triển khai nhanh, khớp với `automation_rules.trigger_config`/`action_config` dạng JSON đã thiết kế.
-- Giao diện kéo-thả (drag-and-drop flow builder) **chỉ nên đầu tư ở Phase sau** khi đã có nhiều loại trigger/action hơn — tránh đầu tư sớm vào UI phức tạp cho tập rule còn đơn giản (IF 1 điều kiện → THEN 1 hành động).
-- Danh sách rule có công tắc bật/tắt nhanh (giữ pattern toggle nhất quán với `DeviceStatusBadge`).
+### 9.12. Tự động hoá
 
-### 9.13. OTA / Firmware Console
+- Khách `/automation`: gợi ý thói quen (Tạo quy tắc / Bỏ qua), danh sách luật (bật/tắt, sửa, xoá, lịch sử), hộp tạo luật
+  IF/THEN (giờ + thứ, hoặc ngưỡng nhiệt độ/độ ẩm phòng → bật/tắt một thiết bị). Luật do gợi ý có nhãn riêng.
+- Console: chỉ xem trong tab Smart Home (trang Automation console đã gỡ khỏi bản cơ bản).
+- **Chưa làm:** trình tạo kéo-thả, nhiều điều kiện/hành động, scene.
 
-- 2 tab: Gateway Firmware / Node Firmware (do 2 loại thiết bị có vòng đời firmware độc lập).
-- Bảng version kèm progress bar rollout (% thiết bị đã cập nhật) — tái sử dụng pattern progress bar đã có ở `DevicesPage.tsx` (thanh % active/total).
-- Hành động: Upload, Deploy (chọn phạm vi: toàn hệ thống / theo Home / theo Gateway cụ thể), Rollback, xem History.
-- Operator chỉ thấy nút Deploy cho phạm vi mình có `operator_home_access`; Upload firmware mới **chỉ Admin**.
+### 9.13. OTA & Firmware
+
+- `/ota`: upload firmware (Admin, ≤ 4 MB), danh sách phiên bản (SHA-256, ổn định), tạo đợt triển khai (toàn hệ thống — Admin;
+  theo nhà — Admin/Operator), tiến độ, rollback. Thiết bị thật chưa nhận OTA (chỉ simulator báo tiến độ) — [Backend](BACKEND_REFACTOR_SMARTHOME.md) §11.
 
 ### 9.14. Team & Operator Access
 
-- `TeamListPage` = `UsersPage.tsx` hiện tại, đổi tên hiển thị "Nhân viên"/"Team Members", giữ nguyên toàn bộ pattern modal đổi mật khẩu/tạo tài khoản (chất lượng tốt), chỉ thêm field chọn Role khi tạo.
-- `OperatorAccessPage` — **màn hình hoàn toàn mới**, quan trọng bậc nhất về bảo mật: Admin cấp quyền Operator truy cập 1 Smart Home cụ thể, bắt buộc nhập **Lý do** + **Thời hạn**, danh sách hiển thị quyền đang hiệu lực/đã hết hạn/đã thu hồi, nút "Thu hồi ngay".
+- `/team`: tạo Operator, đặt lại mật khẩu, khoá, xoá. `/team/access`: danh sách grant, cấp mới (Operator, nhà, lý do, hạn),
+  thu hồi.
 
-### 9.15. Login Page
+### 9.15. Đăng nhập
 
-- Giữ nguyên cấu trúc 2 cột (form bên phải, minh hoạ bên trái) và toàn bộ logic (`useAuth`, xử lý lỗi 401/429) — **chỉ thay thẩm mỹ**: bỏ gradient tím-hồng, bỏ bo tròn 999px, chuyển sang nền xám nhạt/trắng + khối form bo góc vừa phải (8-12px), tông màu theo bảng màu Enterprise mới (Phần 11).
-- Thêm dòng phụ nhỏ dưới tiêu đề: "Cổng quản trị nội bộ — Khách hàng vui lòng sử dụng ứng dụng di động Smart Home" để định hướng đúng ngay từ màn hình đầu tiên.
+- `(account)/login` mỗi app; console: username; khách: email hoặc mã người dùng. `GuestGuard` chặn người đã đăng nhập.
+- **Còn thiếu:** dòng nhắc "Cổng quản trị nội bộ" trên form console; MFA cho Admin.
+
+### 9.16. Cổng khách hàng — trang riêng
+
+| Trang | Nội dung |
+|---|---|
+| `/home` | KPI (thiết bị online, đang bật, cảnh báo chưa xử lý, số phòng), Điều khiển nhanh, lưới phòng, đổi tên nhà |
+| `/members` | Danh sách thành viên, mời (email/mã người dùng, role, GUEST: hạn ≤ 30 ngày + chọn thiết bị — `GuestAccessFields`), sửa role, xoá, rời nhà; lời mời của tôi |
+| `/claim` | Nhập mã kích hoạt / dán nội dung QR |
+| `/profile` | Thông tin cá nhân, đổi mật khẩu (tăng `token_version` → đăng xuất nơi khác) |
+| `/schedules` | Hẹn giờ một lần: sắp chạy / đã chạy, tạo, huỷ; giờ theo múi giờ nhà; lịch của Trợ lý có huy hiệu |
+
+### 9.17. Trợ lý AI (`@shh/ai` feature `assistant`)
+
+- Nhập: ghi âm `MediaRecorder` (chọn định dạng trình duyệt hỗ trợ, tự dừng 30 s, chỉ xin quyền micro khi bấm, tắt micro ngay
+  khi dừng) hoặc gõ chữ ≤ 500 ký tự.
+- API: `POST /api/agent/homes/:id/voice?conversation_id=` (thân = audio, header `X-Audio-Duration-Ms`), `POST …/messages`,
+  `POST /api/portal/agent/requests/:id/confirm|reject` (gửi `request_hash` nguyên văn + `step_indexes`), huỷ lịch.
+- Hiển thị theo `AgentReply.type`: `executed` (Đã thực hiện), `scheduled` (Đã hẹn + Huỷ), `pending` (Cần xác nhận, đếm ngược),
+  `clarification` (chip), `rejected` (giải thích).
+- Thông báo quyền riêng tư lần đầu (cờ `assistant:openai_notice_seen_v2`); hội thoại chỉ trong bộ nhớ trình duyệt.
+
+### 9.18. AI Usage (console)
+
+- `/ai-usage`: KPI chi phí USD/VNĐ, lượt gọi, tỉ lệ lỗi, token vào/ra/cache, độ trễ TB/p50/p95/token đầu; thanh ngân sách
+  ngày; 3 biểu đồ (chi phí, token, p95); bảng theo model/mục đích/nhà; 50 lượt gọi gần nhất; bảng giá (`PriceDialog`, nút
+  **Đồng bộ giá** xem trước thay đổi); `SettingsDialog` (ngân sách, tỷ giá). Admin sửa, Operator xem.
 
 ---
 
-## 10. ĐỀ XUẤT UI COMPONENT / DESIGN SYSTEM COMPONENTS
+## 10. COMPONENT DÙNG CHUNG
 
-| Component | Trạng thái | Ghi chú |
-|---|---|---|
-| `Button` | Đã có (`Button.tsx`) | Giữ nguyên API (`variant`/`size`), chỉ đổi màu `default` từ blue sang màu brand mới (Phần 11) |
-| `ConfirmDialog` | Đã có, chất lượng tốt | Giữ nguyên, dùng cho mọi hành động nguy hiểm mới (Factory Reset, Rollback OTA, Thu hồi Operator Access) |
-| `Dialog`, `Input`, `Select` | Đã có (chưa đọc chi tiết nhưng tồn tại trong `shared/ui`) | Chuẩn hoá lại theo token màu/spacing mới |
-| `StatsCard` | Đã có (`StatsCard.tsx`) | Tái sử dụng cho mọi KPI row (Admin/Operator Dashboard, Customer/Home list) |
-| `DeviceStatusBadge`, `OnlineIndicator` | Đã có | Tổng quát hoá thành `StatusBadge` dùng chung cho Home/Gateway/Device/OTA status |
-| `LogTable` (mới, từ `AuditLogTable`) | Cần tổng quát hoá | Nhận `columns` động theo loại log |
-| `Stepper` (mới) | Chưa có | Dùng cho Provisioning Wizard (5 bước) |
-| `Timeline` (mới) | Chưa có | Dùng cho Smart Home History, Customer Activation History |
-| `SeverityBadge` (mới) | Chưa có | Critical/Warning/Info/Success — dùng cho Notification Center + Logs |
-| `ProgressBar` (mới, tách từ inline style hiện có) | Cần tách thành component riêng | Hiện đang viết trực tiếp `style={{width: ...}}` trong `DevicesPage.tsx` — nên thành 1 component `ProgressBar` dùng chung cho OTA rollout, Firmware progress |
-| `EmptyState` (mới, rút từ pattern lặp lại) | Cần tách thành component riêng | Hiện mỗi trang tự viết lại khối "icon xám + text + nút hành động" (DevicesPage, UsersPage, AuditLogTable) — nên tách 1 component chung |
-| `Toast` (mới, rút từ pattern lặp lại) | Cần tách thành component riêng | Hiện mỗi trang tự quản lý `useState<Toast>` + `setTimeout` riêng (DevicesPage, AuditPage) — nên có `ToastProvider` toàn cục |
-| `RoleGuard` (mới) | Chưa có | Bọc route, chặn theo role, hiện thông điệp phù hợp thay vì check `if (role !== "admin")` rải rác trong từng page (như `UsersPage.tsx:229`) |
-| `GlobalSearch` (mới) | Chưa có | Header — tìm theo Home/Customer/Gateway/Device |
+Package `@shh/ui` (`frontend/packages/ui/src/{components,layout}`):
+
+| Nhóm | Component |
+|---|---|
+| Khung | `ShellFrame`, `Sidebar`, `Header`, `Breadcrumb`, `BackButton`, `NotificationBell`, `ThemeProvider` |
+| Trạng thái trang | `PageStates` (`PageLoading`, `PageError` đổi lỗi API thành câu tiếng Việt, `InlineError`, `LoadErrorBar`), `LoadingView`, `ErrorView`, `NotFoundView`, `FullPageSpinner`, `Skeleton`, `EmptyState`, `ErrorPanel` |
+| Nhập liệu | `Button`, `Input`, `Select`, `Switch`, `InlineEdit`, `Stepper` |
+| Hộp thoại | `Dialog`, `ModalShell`, `ConfirmDialog`, `ConfirmModal` |
+| Hiển thị | `Panel`, `StatsCard`, `InfoCell`, `StatusBadge`, `SeverityBadge`, `OnlineIndicator`, `ProgressBar`, `Timeline`, `QrCode`, `AccessGrantNotice` |
+| Phản hồi | `Toast` (`ToastProvider`, `useToast`), `ThemeToggle` |
+
+Component domain nằm trong `ui/` của module (vd `DeviceCard`, `AcControlPanel`, `CameraLivePlayer`, `RoomTile`,
+`ActivationCodePanel`, `CreateScheduleDialog`) — chỉ nhận props, không gọi API (R2).
 
 ---
 
@@ -852,153 +725,122 @@ frontend/src/
 
 ### 11.1. Nguyên tắc
 
-Tông chủ đạo theo yêu cầu: **Đỏ, Cam, Vàng, Trắng, Xám, Dark Gray** — không dùng nhiều màu. Đây thực chất là **hướng màu thương hiệu của Tuya IoT Platform** (cam làm brand color chủ đạo) kết hợp nền trung tính kiểu Grafana/ThingsBoard (xám/dark gray chiếm phần lớn diện tích UI, màu nhấn chỉ dùng cho trạng thái/hành động).
+Nền xám rất nhạt, bề mặt trắng; **một màu thương hiệu** (cam) cho hành động chính và trạng thái được chọn; 4 màu trạng thái
+(critical/warning/success/info) chỉ dùng cho trạng thái — mỗi màu có bản `-soft` làm nền nhãn. Mọi màu khai báo một lần ở
+`packages/ui/styles/theme.css`, có bản cho chế độ tối.
 
-### 11.2. Bảng màu token
+### 11.2. Bảng token
 
-| Token | Light | Dark | Vai trò |
+| Token (lớp Tailwind) | Sáng | Tối | Dùng cho |
 |---|---|---|---|
-| `--color-brand` | `#F4600E` (Cam đậm) | `#FB8A45` | Hành động chính (nút Submit, nút "+"), link active, thẻ đang chọn |
-| `--color-brand-soft` | `#FFF1E8` | `#3A2416` | Nền nhấn nhẹ cho brand (badge, hover) |
-| `--color-critical` | `#D92D20` (Đỏ) | `#F97066` | Trạng thái Critical/Offline/Danger/Xoá |
-| `--color-critical-soft` | `#FEF3F2` | `#4C1D1B` | Nền badge critical |
-| `--color-warning` | `#F79009` (Cam-vàng) | `#FDB022` | Trạng thái Warning/Blocked/Chờ xử lý |
-| `--color-warning-soft` | `#FFFAEB` | `#4A2E05` | Nền badge warning |
-| `--color-success` | `#079455` (Xanh lá — dùng tối thiểu, chỉ cho "Online/Success") | `#47CD89` | Trạng thái Online/Active/Success |
-| `--color-success-soft` | `#ECFDF3` | `#0D3321` | Nền badge success |
-| `--color-info` | `#4B5563` (Xám xanh, KHÔNG dùng blue chủ đạo như hiện tại) | `#9CA3AF` | Thông tin trung tính (thay cho `blue-600` lạm dụng hiện tại) |
-| `--color-gray-50…900` | Thang xám Tailwind chuẩn | Đảo ngược cho dark | Nền, viền, text phụ — **chiếm phần lớn diện tích UI** |
-| `--color-surface` | `#FFFFFF` | `#111827` (dark gray, không dùng đen tuyệt đối) | Nền card/bảng |
-| `--color-canvas` | `#F7F7F8` | `#0B0F17` | Nền toàn trang |
+| `--background` (`bg-background`) | `#F6F8FB` | `#0f172a` | Nền trang |
+| `--foreground` | `#111827` | `#f1f5f9` | Chữ chính |
+| `--surface` (`bg-surface`) | `#FFFFFF` | `#111827` | Thẻ, panel |
+| `--canvas` (`bg-canvas`) | `#F7F7F8` | `#0B0F17` | Vùng nền phụ |
+| `--brand` / `--brand-soft` | `#F4600E` / `#FFF1E8` | `#FB8A45` / `#3A2416` | Nút chính, mục đang chọn, liên kết nhấn |
+| `--critical` / `-soft` | `#D92D20` / `#FEF3F2` | `#F97066` / `#4C1D1B` | Lỗi, offline lâu, bị khoá, severity critical |
+| `--warning` / `-soft` | `#F79009` / `#FFFAEB` | `#FDB022` / `#4A2E05` | Cảnh báo, sắp hết hạn grant |
+| `--success` / `-soft` | `#079455` / `#ECFDF3` | `#47CD89` / `#0D3321` | Online, thành công, đang bật |
+| `--info` | `#4B5563` | `#9CA3AF` | Thông tin trung tính |
 
-### 11.3. Quy tắc dùng màu
+### 11.3. Quy tắc dùng
 
-1. **Nền trang & nền card luôn là Trắng/Xám/Dark Gray** — không dùng brand color làm nền lớn.
-2. **Cam (brand)** chỉ dùng cho: nút hành động chính, mục nav đang active, logo, tab đang chọn.
-3. **Đỏ** chỉ dùng cho: Offline/Critical/Xoá/Nguy hiểm — không dùng cho bất kỳ mục đích trang trí nào khác (khác với hiện tại `red-600` bị dùng tràn lan chỉ vì "cần màu nổi bật").
-4. **Vàng/Cam nhạt (warning)** dùng cho: Blocked, Pending, đang xử lý, cảnh báo chưa nghiêm trọng.
-5. **Xanh lá (success)** dùng tối giản — chỉ 1 sắc duy nhất cho mọi trạng thái "tốt" (Online/Active/Success), không phối thêm violet/blue như bảng màu hiện tại (`DevicesPage.tsx` đang dùng cả `blue-600` cho Gateway lẫn `violet-600` cho Sensor — nên thay bằng 1 màu trung tính + icon khác biệt, để dành màu cho trạng thái, không dùng màu để phân loại danh mục).
-6. **Bỏ hoàn toàn `violet`/`purple`/`amber` rải rác không theo hệ thống** hiện có trong `UsersPage.tsx` (role badge), `Header.tsx` (notification icon), `AuditLogTable.tsx` (event style) — toàn bộ quy về 6 token ở trên.
+- Trạng thái thiết bị: online = success, offline = xám, bị khoá = critical; nhà tạm ngưng = warning.
+- Severity log/thông báo dùng đúng 4 màu trạng thái qua `SeverityBadge` (không tô theo từng loại sự kiện).
+- Nút chính một màn hình chỉ có một nút `brand`; hành động phá huỷ (xoá, factory reset) dùng critical + hộp xác nhận.
+- Biểu đồ AI Usage dùng cặp màu đã kiểm phân biệt được với người mù màu (CVD).
+- **Còn nợ:** một số component còn lớp màu Tailwind thô (`text-gray-900`, `dark:text-slate-100`, `bg-[#F6F8FB]` ở `layout.tsx`)
+  — chuyển dần sang token.
 
 ---
 
-## 12. TYPOGRAPHY
+## 12. CHỮ
 
-| Cấp | Kích thước | Weight | Dùng cho |
-|---|---|---|---|
-| Display | 24px / 32px line-height | 700 | Tiêu đề trang lớn (hiếm dùng, ví dụ màn hình chào) |
-| H1 | 18px / 26px | 600 | Tiêu đề trang (`<h1>` mỗi page — hiện đang là `text-lg font-semibold`, giữ nguyên kích thước này, chuẩn hoá thành token) |
-| H2 | 14px / 20px | 600 | Tiêu đề card/section |
-| Body | 14px / 20px | 400–500 | Nội dung chính, bảng dữ liệu |
-| Caption | 12px / 16px | 500 | Label phụ, timestamp, badge |
-| Micro/Eyebrow | 11px / 14px, uppercase, tracking-wide | 600 | Nhãn nhóm (đã dùng tốt & nhất quán trong code hiện tại, ví dụ "SYSTEM HEALTH", "PROVISION STATUS" — **giữ nguyên pattern này**, chỉ chuẩn hoá thành 1 token thay vì lặp lại class Tailwind thủ công ở từng file) |
-| Mono | 12–13px | 400 | Device ID, Gateway UUID, mã kích hoạt, JSON chi tiết log |
-
-Font hệ: giữ nguyên **Geist Sans** (đã cấu hình ở `layout.tsx`/`globals.css`) — phù hợp phong cách Enterprise/IoT hiện đại, không cần đổi.
+| Mục | Hiện trạng |
+|---|---|
+| Font | Token `--font-sans`/`--font-mono` trỏ tới Geist nhưng layout **chưa nạp** `next/font` → thực tế dùng font hệ thống (`ui-sans-serif, system-ui, Segoe UI…`) — đủ dấu tiếng Việt |
+| Thang cỡ đang dùng | `text-sm` (chữ thân, bảng — phổ biến nhất), `text-xs` (nhãn phụ, badge), `text-[11px]`/`text-[10px]` (chú thích dày), `text-lg` (tiêu đề panel), `text-xl`/`text-2xl` (số KPI, tiêu đề trang) |
+| Ngôn ngữ | Toàn bộ văn bản tiếng Việt (bất biến 10); một số nhãn menu console giữ tiếng Anh quen thuộc (Dashboard, Smart Homes, Devices, Logs) |
+| Còn thiếu | Token thang chữ (`--text-*`) thay cỡ tuỳ ý `text-[11px]`; nạp font qua `next/font` nếu muốn đúng Geist |
 
 ---
 
-## 13. SPACING & LAYOUT GRID
+## 13. KHOẢNG CÁCH & BỐ CỤC
 
-| Token | Giá trị | Dùng cho |
-|---|---|---|
-| `space-1` | 4px | Khoảng cách icon-text sát nhau |
-| `space-2` | 8px | Padding trong badge, gap nhỏ |
-| `space-3` | 12px | Gap giữa các thẻ KPI, padding card nhỏ |
-| `space-4` | 16px | Padding chuẩn của card/table cell (đã dùng nhất quán: `p-4`, `px-4 py-2.5`) |
-| `space-6` | 24px | Khoảng cách giữa các section lớn trong trang |
-| Radius nhỏ | 6px (`rounded-md`) | Card, input, button — **giữ nguyên**, đây là điểm tốt hiện tại, không đổi sang bo tròn lớn kiểu Login page cũ |
-| Radius trung | 8–10px | Modal, Wizard step card |
-| Sidebar width | 240px (đã có `SIDEBAR_WIDTH` trong `constants.ts`) | Giữ nguyên, thêm biến thể collapsed 64px |
-| Content max-width | Không giới hạn cứng, dùng `px-5 sm:px-6 lg:px-7` hiện tại | Giữ nguyên — đã responsive hợp lý theo breakpoint |
-| Table row height | 44–48px (`py-2.5`–`py-3`) | Giữ nguyên mật độ hiện tại — phù hợp dashboard vận hành cần thấy nhiều dòng/màn hình |
-
-Grid KPI: `grid gap-3` với breakpoint `sm:grid-cols-2 xl:grid-cols-4|5` — pattern đã đúng trong `DashboardPage.tsx`, áp dụng lại cho mọi trang list mới (Smart Homes, Customers, Gateways).
+| Mục | Hiện trạng |
+|---|---|
+| Khung | Sidebar `w-60` (thu gọn `w-16`), header cố định, nội dung cuộn; nền `background`, thẻ `surface` bo `rounded-lg`/`rounded-xl`, viền mảnh |
+| Lưới | KPI 2–4 cột (`grid-cols-2 md:grid-cols-4`), trang chi tiết 2 cột trên màn rộng, 1 cột màn hẹp |
+| Khoảng cách | Thang Tailwind mặc định nhất quán: `p-4`/`p-6` cho panel, `gap-3`/`gap-4` giữa thẻ, `space-y-6` giữa khối |
+| Bảng | Mật độ cao (`text-sm`, hàng thấp) cho danh sách console; cuộn ngang khi hẹp |
 
 ---
 
-## 14. ICON MAPPING
+## 14. ICON
 
-> Thư viện icon: tiếp tục dùng **Lucide** (đã có sẵn trong dependency, nhất quán toàn bộ code hiện tại).
+Thư viện `lucide-react` (một bộ duy nhất). Ánh xạ chính:
 
-| Khái niệm | Icon Lucide | Ghi chú |
-|---|---|---|
-| Dashboard | `LayoutDashboard` | Giữ nguyên |
-| Smart Home | `Home` | Mới — thay cho việc không có icon nhà nào hiện tại |
-| Customer | `UserCircle` hoặc `Contact` | Mới — phân biệt rõ với `Users` (nhân viên nội bộ) |
-| Room | `DoorOpen` (phòng nói chung), theo `room_type`: `Sofa` (phòng khách), `BedDouble` (phòng ngủ), `CookingPot`/`ChefHat` (bếp), `DoorClosed` (cửa), `Car` (garage), `Trees` (garden), `Bath` (bathroom), `Briefcase` (office) | Icon động theo danh mục `room_type` |
-| Gateway | `Router` hoặc `Server` (giữ `Server` đã dùng quen thuộc) | Giữ `Server` cho nhất quán với code hiện tại |
-| Device (chung) | `Cpu` | Giữ nguyên |
-| Light | `Lightbulb` | Mới |
-| Fan | `Fan` | Mới |
-| Relay/Switch | `ToggleLeft` | Mới |
-| Camera | `Camera` | Mới |
-| Door / Door contact | `DoorClosed` | Mới |
-| Temperature | `Thermometer` | Đã dùng ở `DeviceDetailPage.tsx` — giữ |
-| Humidity | `Droplets` | Đã dùng — giữ |
-| Gas/Smoke | `Wind` hoặc `AlertOctagon` | Mới |
-| Notification | `Bell` | Giữ nguyên |
-| Automation | `Workflow` hoặc `Zap` | Mới — `Zap` gợi ý "hành động tự động" trực quan hơn |
-| OTA/Firmware | `UploadCloud` hoặc `RefreshCcw` | Mới |
-| Security Log | `ShieldAlert` | Đã dùng ở `AuditPage.tsx` — giữ |
-| MQTT Log | `Radio` | Đã dùng ở `DashboardPage.tsx` cho "Sensor Online" — tái dùng hợp lý cho MQTT |
-| Provisioning | `QrCode` | Mới |
-| Team/Roles | `Shield`, `Users` | Giữ nguyên (đã dùng ở Sidebar hiện tại) |
-| Operator Access | `KeyRound` | Đã dùng ở `UsersPage.tsx` cho đổi mật khẩu — tái dùng ý nghĩa "quyền truy cập tạm thời" hợp lý |
-| Settings | `Settings` | Mới |
+| Khái niệm | Icon | | Khái niệm | Icon |
+|---|---|---|---|---|
+| Dashboard / Tổng quan | `LayoutDashboard` | | Gateway | `Server` |
+| Khách hàng / Hồ sơ | `UserCircle` | | Thiết bị | `Cpu` (console), `Lightbulb` (khách) |
+| Smart Home | `Home` | | Phòng | `DoorClosed` |
+| Đăng ký Gateway | `CirclePlus` | | OTA | `UploadCloud` |
+| AI Usage | `BrainCircuit` | | Thông báo | `Bell` |
+| Logs | `ShieldAlert` | | Team / Thành viên | `Users` |
+| Operator Access | `KeyRound` | | Hẹn giờ | `AlarmClock` |
+| Tự động hoá | `Zap` | | Thêm Smart Home | `QrCode` |
+
+Loại log có icon riêng (`Server`, `Cpu`, `QrCode`, `Radio`, `ShieldAlert`, `Fingerprint`, `Activity`, `Workflow`,
+`UploadCloud`, `AlertOctagon`); loại thiết bị theo `categoryIcons.ts` của `@shh/devices`.
 
 ---
 
 ## 15. DESIGN SYSTEM TỔNG HỢP
 
-| Hạng mục | Quyết định |
-|---|---|
-| Framework | Next.js App Router (giữ nguyên) |
-| Styling | TailwindCSS v4 (giữ nguyên) — nhưng **chuyển toàn bộ màu hard-code sang CSS variable/theme token** trong `globals.css` (Phần 11) thay vì rải `bg-blue-600` trực tiếp trong ~15 file như hiện tại |
-| Icon | Lucide (giữ nguyên) |
-| Dark mode | `next-themes`, class-based (giữ nguyên — đã làm tốt và nhất quán ở hầu hết trang, chỉ cần bổ sung cho `DeviceDetailPage.tsx` đang thiếu) |
-| Data fetching | SWR (giữ nguyên — pattern `useXxxList`/`useXxxDetail` theo feature-sliced đã tốt, áp dụng lại cho mọi domain mới) |
-| Charting | Recharts (giữ nguyên, tổng quát hoá `SensorChart` theo `sensor_type` thay vì hard-code) |
-| Component primitives | `shared/ui/*` (Button, Dialog, Input, Select, ConfirmDialog) — giữ, bổ sung `StatusBadge`, `SeverityBadge`, `ProgressBar`, `EmptyState`, `Toast provider`, `Stepper`, `Timeline`, `RoleGuard`, `GlobalSearch` |
-| Cấu trúc thư mục | Feature-sliced (`features/<domain>/{api,hooks,pages,components,providers,types}`) — **giữ nguyên nguyên tắc này**, mở rộng thêm domain mới theo đúng khuôn mẫu cũ |
+| Lớp | Nguồn | Ghi chú |
+|---|---|---|
+| Token | `packages/ui/styles/theme.css` (`:root`, `.dark`, `@theme inline`) | Mỗi app import ngay sau `@import "tailwindcss"` trong `globals.css`; `@source "../../../../packages"` để Tailwind quét class trong package |
+| Component nền | `@shh/ui` (§10) | Không phụ thuộc module |
+| Component domain | `ui/` của từng module | Chỉ props |
+| Trạng thái chuẩn | `PageStates`, `EmptyState`, `Skeleton`, `ErrorPanel` | Mọi trang có loading / lỗi (câu tiếng Việt) / trống |
+| Dark mode | `next-themes` (lớp `.dark`), `ThemeToggle` | Toàn bộ trang |
+| Ngôn ngữ lỗi | `errorMessage`, `portalErrorMessage` (`@shh/api-client`), `model/errors.ts` từng module | Không hiện mã thô |
 
 ---
 
-## 16. RESPONSIVE — ĐÁNH GIÁ & ĐỀ XUẤT
+## 16. RESPONSIVE
 
 ### 16.1. Hiện trạng
 
-| Điểm | Đánh giá |
-|---|---|
-| Layout chính | `DashboardLayout` dùng `ml-60` cố định cho nội dung (bù trừ sidebar `fixed w-60`) — **không co lại khi sidebar ẩn**, và **không có chế độ mobile nào** (không có hamburger menu, sidebar luôn chiếm 240px kể cả trên màn hình < 768px). Đây là thiếu sót đáng kể vì Admin/Operator vẫn có lúc cần thao tác nhanh trên tablet/điện thoại (ví dụ Operator kiểm tra ticket khi đang di chuyển). |
-| Bảng dữ liệu | Đã có `overflow-x-auto` nhất quán ở mọi bảng (Devices/Users/Audit) — **điểm tốt**, tránh vỡ layout trên màn hẹp, giữ nguyên pattern này cho mọi bảng mới (Logs, Smart Homes, Customers). |
-| Grid KPI | Dùng breakpoint `sm:`/`xl:` hợp lý (`grid-cols-2 xl:grid-cols-4`) — co giãn tốt ở tablet, **giữ nguyên**. |
-| Modal | Modal dùng `max-w-*` + `p-4` viền ngoài — chấp nhận được trên mobile nhưng Wizard 5 bước mới (Provisioning) cần thiết kế riêng cho màn hẹp (stepper dọc thay vì ngang). |
+- Lưới KPI và trang chi tiết co về 1 cột trên màn hẹp; thẻ thiết bị của cổng khách dùng tốt trên điện thoại.
+- Sidebar chỉ có chế độ thu gọn icon (chưa ẩn hẳn); bảng mật độ cao (Logs, Gateways, Devices) cuộn ngang.
+- Camera trực tiếp co theo chiều rộng khung.
 
-### 16.2. Đề xuất cải thiện
+### 16.2. Đề xuất (chưa làm)
 
-1. **Sidebar responsive 3 chế độ:** Desktop rộng (240px, đầy đủ label) → Desktop hẹp/Tablet ngang (64px, icon-only, tooltip khi hover) → Mobile (ẩn hoàn toàn, mở bằng hamburger + overlay full-screen).
-2. **`ml-60` cố định phải chuyển sang biến CSS** (`--sidebar-width`) để đồng bộ khi collapse, tránh phải sửa nhiều nơi.
-3. **Header trên mobile:** ẩn `ClockDisplay` (trang trí, không cần thiết ở màn hẹp), thu gọn Breadcrumb thành chỉ hiện cấp cha gần nhất + nút "←".
-4. **Bảng dữ liệu mật độ cao (Logs, Devices fleet-wide) trên mobile:** cân nhắc chuyển từ `<table>` sang danh sách dạng card xếp dọc (mỗi dòng = 1 card thông tin) dưới breakpoint `sm` — vì bảng nhiều cột (Gateway: RSSI/Firmware/WiFi/MQTT...) sẽ không đọc được dù có scroll ngang.
-5. **Provisioning Wizard:** dưới `md`, đổi stepper ngang thành stepper dọc thu gọn (chỉ hiện bước hiện tại + số thứ tự "Bước 3/5"), vì đây là quy trình Operator có thể cần làm ngay tại kho bằng tablet.
-6. **KPI card:** dưới breakpoint `sm`, giữ `grid-cols-2` (đã đúng) thay vì ép `grid-cols-1` — mật độ thông tin cao vẫn là ưu tiên cho công cụ vận hành, không cần "thoáng" như app tiêu dùng.
+1. Sidebar dạng hamburger + overlay dưới `md`, đóng khi chọn mục.
+2. Bảng console chuyển thành thẻ dưới `md` (Logs, Gateways, Devices, Smart Homes).
+3. Header gọn: gộp ThemeToggle vào menu tài khoản trên màn hẹp; Trợ lý mở toàn màn hình.
+4. Kiểm vùng chạm ≥ 44 px cho công tắc thiết bị, nút −/+ điều hoà.
 
 ---
 
-## 17. ROADMAP REFACTOR UI
+## 17. VIỆC CÒN LẠI
 
-| Phase | Nội dung | Vì sao ưu tiên |
+| Ưu tiên | Việc | Ghi chú |
 |---|---|---|
-| **Phase 0 — Design Foundation** | Thiết lập token màu/typography/spacing trong `globals.css`; tách `StatusBadge`, `SeverityBadge`, `ProgressBar`, `EmptyState`, `Toast provider` thành component dùng chung; hợp nhất 1 nguồn khai báo Nav (xoá lệch giữa `Sidebar.tsx`/`constants.ts`) | Mọi refactor UI sau này phụ thuộc vào nền tảng token — làm trước để tránh sửa lại 2 lần |
-| **Phase 1 — Sidebar & Dashboard tách role** | Sidebar mới theo Phần 5; tách Admin Dashboard/Operator Dashboard theo Phần 9.1–9.2; thêm `RoleGuard` chặn route theo role | Đây là thay đổi tư duy cốt lõi nhất mà yêu cầu đề bài nhấn mạnh — làm sớm để toàn đội (kể cả backend) thấy rõ hướng đi mới |
-| **Phase 2 — Smart Home / Room / Device phân cấp** | Trang Smart Homes (list + detail + Room tab), tổng quát hoá Device list/detail theo `sensor_type`, xoá bỏ UI hiển thị Secret Key plaintext | Vá đúng lỗ hổng tenant isolation nghiêm trọng nhất đã nêu ở `SECURITY_ARCHITECTURE.md` §2 — vừa là vấn đề UX vừa là vấn đề bảo mật |
-| **Phase 3 — Customer & Provisioning** | Module Customer hoàn toàn mới; Provisioning Wizard 5 bước | Điều kiện tiên quyết để vận hành mô hình bán hàng (Claim/Activation) đã thiết kế ở `SMART_HOME_PRODUCT_ARCHITECTURE.md` |
-| **Phase 4 — Gateway Console & OTA** | Trang Gateway Detail đầy đủ 8 chỉ số; OTA Console | Cần thiết khi bắt đầu bán hàng loạt — không thể quản lý fleet hàng nghìn thiết bị bằng bảng phẳng hiện tại |
-| **Phase 5 — Logs Center & Notification Center** | Tổng quát hoá `AuditLogTable` thành `LogTable` dùng chung cho 10 loại log; nâng cấp Notification dropdown thành trang đầy đủ, mở cho Operator | Dọn nợ kỹ thuật `LogsPage.tsx` chết + đáp ứng yêu cầu phân loại log chi tiết |
-| **Phase 6 — Team & Operator Access** | Đổi tên "Users" → "Team"; màn hình `OperatorAccessPage` cấp quyền có thời hạn | Hoàn thiện mảnh ghép RBAC cuối cùng — least-privilege cho Operator |
-| **Phase 7 — Automation (MVP form)** | Form IF/THEN đơn giản, danh sách rule + toggle | Tính năng giá trị cao nhưng không chặn các phase trước — làm sau khi hạ tầng Home/Room/Device đã ổn định |
-| **Phase 8 — Responsive hardening & Login rebrand** | Sidebar 3 chế độ responsive; đổi thẩm mỹ Login page; bảng → card trên mobile cho các trang mật độ cao | Hoàn thiện trải nghiệm biên, không chặn chức năng cốt lõi nên xếp cuối |
-| **Phase 9 (tuỳ chọn, dài hạn)** | Automation dạng kéo-thả (flow builder) khi tập trigger/action đã phong phú | Chỉ đầu tư khi MVP form IF/THEN đã không còn đủ biểu đạt |
+| P1 | Test tự động (ít nhất `api()`, `useDevicePower`, `permissionsFor`, luồng đăng nhập) | Hiện chưa có test nào cho web |
+| P1 | Responsive màn hẹp (§16.2) | |
+| P2 | Biểu đồ theo loại cảm biến động (`TelemetryChart.tsx` đang cố định nhiệt độ/độ ẩm) | Phụ thuộc mô hình `sensor_types` ([Database](DATABASE_REFACTOR_SMARTHOME.md) §7.5) |
+| P2 | Gán thiết bị đã có sang phòng khác, tạo/xoá phòng trên console | |
+| P2 | Web Push (Service Worker) cho thông báo khi đã đóng tab | |
+| P2 | Lịch sử lệnh thiết bị, lịch sử OTA trên chi tiết thiết bị | |
+| P2 | Dòng nhắc "Cổng quản trị nội bộ" ở login console; CSP + HSTS ở nginx (V-08) | |
+| P3 | Global search ở header | |
+| P3 | Scene, trình tạo automation kéo-thả, luật nhiều điều kiện | Phụ thuộc backend §12 |
+| P3 | Realtime qua WebSocket cho web (thay polling 2 s) — có thể dùng lại kênh sự kiện như Mobile | |
+| P3 | Chuyển dần màu Tailwind thô sang token; token thang chữ; nạp font Geist | §11.3, §12 |
+| P3 | Sinh `@shh/api-client` từ OpenAPI khi `contracts/openapi.json` thành hợp đồng thật; schema zod cho DTO | |
+| — | Cập nhật PRD nếu giữ cổng web khách hàng (`apps/user`) | Lệch PRD §2.2, FR-1.4 |
 
-**Nguyên tắc xuyên suốt roadmap:** mỗi phase đều **có thể ship độc lập** (không chặn phase sau bắt đầu), và **Phase 0–2 phải đi trước mọi phase khác** vì chúng thay đổi nền tảng thông tin (IA) mà mọi trang còn lại phụ thuộc vào.

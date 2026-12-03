@@ -39,6 +39,21 @@ describe("signature v2 — chuỗi ký", () => {
     assert.equal(gatewayMessageV2({ ...base, gatewayIp: "" }), `v2|gw|gw-s3-01|1731700001||node-living-01|1731700000123|${snHmac}`);
   });
 
+  // Vector cố định (tính độc lập bằng node:crypto) — tests/security/lib_v2.sh --selftest so đúng các giá trị này
+  it("vector cố định: chữ ký node và gateway (có / không có gateway_ip)", () => {
+    const snHmac = signMessage(NODE_SECRET, sensorMessageV2(sensorFields));
+    assert.equal(snHmac, "9ea5de8caa1b04aa046ac608900f10608693fe9991420602a98d32d1cd481b64");
+    const base = { gatewayId: "gw-s3-01", gwTimestamp: 1731700001, sensorId: "node-living-01", snCtr: 1731700000123, snHmac };
+    assert.equal(
+      signMessage(GW_SECRET, gatewayMessageV2({ ...base, gatewayIp: "192.168.1.50" })),
+      "3c148f37c96e0b5bc928d88e23f00a2d4480e9765d4651f9213c046c26c27c50"
+    );
+    assert.equal(
+      signMessage(GW_SECRET, gatewayMessageV2({ ...base, gatewayIp: "" })),
+      "ba7a4fc02a32371acf607914ec5970d4c2c287b34ec2a16073479009867f39cb"
+    );
+  });
+
   it("chữ ký là hex thường 64 ký tự và khớp lại được", () => {
     const sig = signMessage(NODE_SECRET, sensorMessageV2(sensorFields));
     assert.match(sig, /^[0-9a-f]{64}$/);

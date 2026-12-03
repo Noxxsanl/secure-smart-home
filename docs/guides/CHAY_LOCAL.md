@@ -2,6 +2,36 @@
 
 > Chạy toàn bộ hệ thống trực tiếp trên máy Windows, không cần Docker Desktop.
 > Mỗi service chạy trong **một terminal riêng**.
+>
+> **Cập nhật 2026-11-24** — đối chiếu lại code: sửa đường dẫn schema (`infra\postgres\migrations\001_schema.sql`), mảng
+> migration runtime (41 entry, không còn rỗng), log khởi động và đáp ứng `/api/health` thật, thêm biến `SERVICE_API_TOKEN` /
+> ảnh camera / `AGENT_URL`, mục "Cách nhanh: Docker". Nối phần cứng thật: [LEN_SERVER](LEN_SERVER.md); MQTT TLS: [MQTT_TLS](MQTT_TLS.md).
+
+---
+
+## Cách nhanh: chạy cả hệ thống bằng Docker
+
+Nếu có Docker Desktop, cách gọn nhất là chạy toàn bộ stack dev bằng compose (các bước không-Docker ở dưới dùng khi cần debug
+từng service):
+
+```bash
+bash scripts/setup.sh <IP-LAN>               # lần đầu (Windows: scripts\setup.bat): tạo .env gốc (mật khẩu PostgreSQL ngẫu nhiên,
+                                             # DEVICE_SECRET_KEY), backend/.env + agent/.env từ mẫu, sinh chứng chỉ theo IP nếu chưa có,
+                                             # rồi docker compose up --build -d
+make dev                                     # các lần sau: docker compose up --build --renew-anon-volumes (chạy nổi, xem log)
+bash infra/pki/gen_mqtt_certs.sh <IP-LAN>    # khi đổi IP LAN (hoặc make certs IP=<IP-LAN>); CA giữ nguyên
+```
+
+| Service | Cổng trên máy | Ghi chú |
+|---|---|---|
+| `nginx` | 80 (chỉ 301 → https), **443** | Cửa vào chính: `https://localhost` (Admin), `https://operator.localhost`, `https://user.localhost`; `/api/agent/` → agent |
+| `backend` | 5000 | Publish để dev/attack demo gọi thẳng — **HTTP thường, đừng mở trên LAN lạ** (audit V-07) |
+| `frontend-admin` · `-operator` · `-user` | 3001 · 3002 · 3003 | Next dev server (HTTP) |
+| `mqtt-broker` | 8883 | mTLS + ACL |
+| `postgres` | `127.0.0.1:5433` | Chỉ localhost |
+| `agent` | `127.0.0.1:8000` | Trợ lý AI (cần `OPENAI_API_KEY` trong `agent/.env`) |
+
+Trình duyệt phải tin CA nội bộ (`infra/mosquitto/certs/ca.crt`) để mở HTTPS — xem mục "Truy cập ứng dụng" ở Bước 6.
 
 ---
 
@@ -127,7 +157,7 @@ Import schema (baseline PostgreSQL đầy đủ), từ thư mục gốc dự án
 cd e:\WorkSpace\secure-smart-home-iot
 
 psql -v ON_ERROR_STOP=1 -U secure_smart_home_app -d secure_smart_home_iot `
-     -f database\migrations\001_schema.sql
+     -f infra\postgres\migrations\001_schema.sql
 ```
 
 Kiểm tra bảng đã tạo:
@@ -135,12 +165,15 @@ Kiểm tra bảng đã tạo:
 psql -U secure_smart_home_app -d secure_smart_home_iot -c "\dt"
 ```
 
-Kết quả mong đợi (V2 có thêm nhiều bảng: `customers`, `smart_homes`, `rooms`, `smart_home_members`, `activation_tokens`, `refresh_tokens`, `device_commands`, `automation_rules`, `firmware`, `ota_jobs`, …):
-```
-audit_log, device_tokens, devices, sensor_data, users, notifications, + các bảng V2
-```
+Kết quả mong đợi: **31 bảng** (`users`, `customers`, `smart_homes`, `rooms`, `smart_home_members`, `devices`, `sensor_data`,
+`telemetry_history`, `device_commands`, `user_behavior_logs`, `automation_rules`, `scheduled_actions`, `agent_requests`,
+`camera_snapshots`, `audit_log`, `notifications`, `firmware`, `ota_jobs`, `ai_usage_logs`, …) và view `v_behavior_training`.
+Danh sách đầy đủ theo module: [Database](../architecture/DATABASE_REFACTOR_SMARTHOME.md) §1.2.
 
-> `001_schema.sql` là baseline PostgreSQL đầy đủ (đã gộp toàn bộ migration MySQL cũ). Mảng `migrations` trong `backend/src/infrastructure/database/migrate.ts` hiện **rỗng**; backend vẫn chạy nó mỗi lần khởi động (theo dõi qua bảng `_migrations`) để áp các thay đổi schema thêm sau này. Dữ liệu demo (admin, operator, nhà mẫu…) do bước seed của backend tạo khi `SEED_DEMO_DATA` bật — xem phần "Dữ liệu demo" bên dưới.
+> `001_schema.sql` là baseline PostgreSQL đầy đủ (đã gộp toàn bộ migration MySQL cũ). Mảng `migrations` trong
+> `backend/src/infrastructure/database/migrate.ts` (append-only, 1 câu SQL/entry) hiện có **41 entry**; backend chạy nó mỗi
+> lần khởi động (bảng `_migrations` ghi entry đã chạy). DB tạo từ baseline mới thì các entry gặp đối tượng đã tồn tại được ghi
+> nhận là đã áp dụng. Seed demo chỉ tạo **tài khoản** khi `SEED_DEMO_DATA` bật — xem "Dữ liệu demo" bên dưới.
 
 ---
 
@@ -251,8 +284,13 @@ MQTT_CLIENT_CERT_DIR=../infra/mosquitto/certs/clients
 # PHẢI trùng DEVICE_SECRET_KEY của .env gốc nếu backend và Docker dùng chung DB
 # DEVICE_SECRET_KEY=
 
-# CORS (3 app web gọi cùng origin qua rewrites nên chủ yếu dùng khi gọi thẳng backend)
-FRONTEND_URL=http://localhost:3001
+# CORS + kiểm Origin của WebSocket camera (3 app web gọi cùng origin qua rewrites nên chủ yếu dùng khi gọi thẳng backend);
+# danh sách phân cách bằng dấu phẩy
+FRONTEND_URL=http://localhost:3001,http://localhost:3002,http://localhost:3003
+
+# Kênh dịch vụ cho AI Agent (Bước 6c) — để trống = tắt /api/service (503). Chuỗi ngẫu nhiên >= 32 ký tự,
+# phải trùng BACKEND_SERVICE_TOKEN trong agent/.env
+# SERVICE_API_TOKEN=
 
 # Chỉ dùng cho `npm run seed:dev` (dev đã có admin từ seed demo; production cần mật khẩu ≥ 12 ký tự)
 ADMIN_USERNAME=admin
@@ -277,7 +315,11 @@ Tất cả có mặc định an toàn (mẫu đầy đủ: `backend/.env.example
 | `DEVICE_SECRET_KEY` | để trống (dev: dạng rõ + cảnh báo) | Khoá AES-256-GCM mã hoá `devices.secret_key` (`enc1:…`); 64 hex; bắt buộc ở production; mất khoá = đăng ký lại thiết bị. `setup.sh`/`setup.bat` tự sinh vào `.env` gốc |
 | `DEVICE_HMAC_V1` | `false` | `true` = nhận lại chữ ký v1 cũ của telemetry, heartbeat, ack lệnh và sự kiện camera (chỉ để chuyển tiếp; không áp dụng cho Camera ↔ Gateway); mặc định telemetry `401 PROTOCOL_V1_DISABLED`, các loại còn lại bị bỏ |
 | `MQTT_CLIENT_CERT_DIR` | `../infra/mosquitto/certs/clients` | Thư mục chứa `iot-backend-{data,commands,heartbeat,camera}.crt/.key` |
-| `TRUST_PROXY` | `false` | Số hop proxy tin cậy. Đặt `1` khi backend chạy sau nginx để lấy đúng IP client (rate-limit, audit) |
+| `TRUST_PROXY` | không đặt (không tin `X-Forwarded-For`) | Số hop proxy tin cậy (1–10) hoặc danh sách subnet. Đặt `1` khi backend chạy **chỉ** sau nginx (prod) để lấy đúng IP client cho rate limit/audit. `true` bị bỏ qua (cho phép ai cũng giả IP) |
+| `SERVICE_API_TOKEN` | trống = tắt `/api/service` (503) | Token dịch vụ của AI Agent (Bước 6c) |
+| `SNAPSHOT_STORAGE_DIR` | `storage/snapshots` | Thư mục lưu ảnh camera (JPEG) |
+| `CAMERA_SNAPSHOT_RETENTION_DAYS` | `7` | Số ngày giữ ảnh camera (thêm trần 500 ảnh/camera) |
+| `AI_PRICING_SOURCE_URL` | kho giá LiteLLM | Nguồn cho nút "Đồng bộ giá" ở tab AI Usage |
 
 > Không commit `.env`. Production: tắt `DEVICE_SIMULATOR` và `SEED_DEMO_DATA`.
 
@@ -307,11 +349,11 @@ npm run seed:dev
 npm run dev
 ```
 
-Output mong đợi:
+Output mong đợi (thứ tự có thể khác; worker MQTT chạy sau khi server listen):
 ```
-[ts-node-dev] Starting...
+[INFO] ts-node-dev ver. … (using ts-node ver. …, typescript ver. …)
+Server is running on port 5000
 [mqttData] connected, subscribing to gateway/+/data
-[Server] Listening on port 5000
 ```
 
 > **Lần chạy đầu — đọc log backend:** migration V2 và seed chạy ngay lúc khởi động. Tìm dòng `[migrate] FAILED <tên>: …` — nếu có, migration dừng, server vẫn chạy nhưng **seed bị bỏ qua** (sửa lỗi DB rồi khởi động lại). Seed thành công in dòng `[seed] created users=…` (không in mật khẩu). Seed chạy một lần (đánh dấu `seed_demo_v3` trong `_migrations`) và idempotent; DB còn dữ liệu của seed cũ (`seed_demo_v2`) được dọn một lần, in `[seed] removed legacy demo data: …`.
@@ -320,8 +362,11 @@ Kiểm tra nhanh backend đang chạy:
 ```powershell
 # Mở tab PowerShell khác
 curl http://localhost:5000/api/health
-# {"status":"ok","db":"connected","mqtt":"connected"}
+# {"status":"ok","message":"Backend running"}
 ```
+
+`/api/health` chỉ cho biết tiến trình đang chạy (liveness) — **không** kiểm DB hay MQTT. Xem DB/MQTT ở log: lỗi DB thì có
+`[migrate] FAILED …`, lỗi MQTT thì có `[mqttData] error: …` (hoặc `[startup] Cannot read MQTT …` khi thiếu chứng chỉ).
 
 > Để terminal này **mở suốt**. `ts-node-dev` tự restart khi bạn sửa code backend.
 
@@ -346,8 +391,14 @@ Nếu chưa có, tạo mới:
 ```powershell
 @'
 BACKEND_URL=http://localhost:5000
+# App user: rewrite /api/agent/* → ${AGENT_URL}/v1/* (Trợ lý AI, Bước 6c); mặc định http://localhost:8000
+AGENT_URL=http://localhost:8000
 '@ | Out-File -Encoding utf8 .env.local
 ```
+
+> Xem camera trực tiếp khi chạy `next dev` thẳng: Next rewrites có thể không chuyển tiếp WebSocket, khi đó đặt thêm
+> `NEXT_PUBLIC_LIVE_WS_ORIGIN=ws://localhost:5000` và thêm origin web (vd `http://localhost:3003`) vào `FRONTEND_URL` của
+> backend — nếu không backend trả 403 Origin.
 
 > `BACKEND_URL` (chỉ gốc URL, không kèm `/api`; mặc định `http://localhost:5000`) được `next.config.ts` của mỗi app dùng cho `rewrites` `/api/:path*` → `${BACKEND_URL}/api/:path*`. Trình duyệt chỉ gọi `/api/*` cùng origin nên cookie đi kèm tự động, không cần CORS. Không còn route `/api/[...path]`. Cũng có thể đặt trực tiếp: `$env:BACKEND_URL="http://192.168.1.10:5000"; npm run dev`. Chi tiết: [`frontend/README.md`](../../frontend/README.md).
 
@@ -403,9 +454,9 @@ if ($pg) {
 # Backend
 try {
     $r = Invoke-RestMethod -Uri "http://localhost:5000/api/health" -Method Get
-    Write-Host "[Backend]   OK — db:$($r.db) mqtt:$($r.mqtt)" -ForegroundColor Green
+    Write-Host "[Backend]   OK — status:$($r.status) (DB/MQTT: xem log backend)" -ForegroundColor Green
 } catch {
-    Write-Host "[Backend]   FAIL — chưa chạy hoặc lỗi kết nối DB/MQTT" -ForegroundColor Red
+    Write-Host "[Backend]   FAIL — backend chưa chạy" -ForegroundColor Red
 }
 
 # Frontend (3 app)
@@ -483,7 +534,11 @@ Mỗi lần mở máy muốn chạy hệ thống, làm theo thứ tự này:
 
 ## Bước 6b — Simulator thiết bị (không cần phần cứng)
 
-Với `DEVICE_SIMULATOR` bật, backend tự mô phỏng các thiết bị `is_simulated=1`: giữ `last_seen` mới (online trong cửa sổ 90 s), sinh số liệu nhiệt/ẩm mỗi 60 s, ack lệnh bật/tắt relay sau 300–900 ms. Nhà tạo mới qua Provisioning Wizard cũng toàn thiết bị mô phỏng. Thiết bị thật cũ trong DB không bị đụng tới (hiện "Chưa gán nhà").
+Với `DEVICE_SIMULATOR` bật, backend tự mô phỏng các thiết bị `is_simulated=1`: heartbeat 20 s giữ `last_seen` mới (online
+trong cửa sổ 90 s), số đo nhiệt/ẩm mỗi 60 s (đi bộ ngẫu nhiên quanh 25–31 °C, 55–75 %), ack lệnh bật/tắt sau 300–900 ms, tiến
+độ OTA mỗi 5 s. Thiết bị mô phỏng chỉ sinh ra khi tạo **nhà KIT** bằng API `POST /api/dashboard/smart-homes` (nút tạo nhà KIT
+đã gỡ khỏi console bản cơ bản 2026-11-13); seed demo không tạo thiết bị nào. Phần cứng thật đăng ký qua trang **Đăng ký
+Gateway** luôn là thiết bị thật (cả 4 tải của Node phòng khách) và simulator không đụng tới.
 
 Giả lập sự cố từ console (đăng nhập Admin/Operator), trong chi tiết thiết bị mô phỏng:
 - **Mất điện:** tắt "nguồn" thiết bị (`POST /api/dashboard/simulator/devices/:id/power` `{ "online": false }`) — thiết bị chuyển offline sau khoảng 90 s, khách hàng nhận thông báo "offline". Bật lại để online.
@@ -624,7 +679,7 @@ Get-NetTCPConnection -LocalPort 8883 -ErrorAction SilentlyContinue
 # Nếu không thấy gì → Mosquitto chưa chạy → chạy lại Terminal 2
 ```
 
-Port mở nhưng backend log `[mqttData] error: ...` → lỗi TLS/chứng chỉ. Kiểm tra bằng Git Bash: `bash tests/security/check_mqtt_tls.sh localhost 8883` (5 phép thử mTLS; cần cert client backend). Kiểm ACL của broker chạy trong Docker: `bash tests/security/check_mqtt_acl.sh <gateway_id>`.
+Port mở nhưng backend log `[mqttData] error: ...` → lỗi TLS/chứng chỉ. Kiểm tra bằng Git Bash: `bash tests/security/check_mqtt_tls.sh localhost 8883` (6 phép thử mTLS; cần cert client backend). Kiểm ACL của broker chạy trong Docker: `bash tests/security/check_mqtt_acl.sh <gateway_id>`.
 
 | Lỗi backend | Nguyên nhân | Cách sửa |
 |---|---|---|
@@ -658,7 +713,7 @@ Schema chưa được áp. Với Docker, `infra/postgres/init/00_init.sh` chỉ 
 ```powershell
 cd e:\WorkSpace\secure-smart-home-iot
 psql -v ON_ERROR_STOP=1 -U secure_smart_home_app -d secure_smart_home_iot `
-     -f database\migrations\001_schema.sql
+     -f infra\postgres\migrations\001_schema.sql
 ```
 (Với Docker, thêm `-h 127.0.0.1 -p 5433` nếu có `psql` trên máy, hoặc dùng `docker exec -i iot-postgres psql … < file`.)
 
@@ -681,7 +736,15 @@ psql -U secure_smart_home_app -d secure_smart_home_iot `
 psql -U secure_smart_home_app -d secure_smart_home_iot `
      -c "SELECT device_id, device_type, status, fail_count, last_seen FROM devices;"
 
-# Reset fail_count và unblock thiết bị bằng SQL (thay thế nút Unlock trên UI)
+# Reset fail_count và mở khoá thiết bị bằng SQL (thay cho nút Khoá/Mở khoá ở chi tiết thiết bị trên console)
 psql -U secure_smart_home_app -d secure_smart_home_iot `
-     -c "UPDATE devices SET status='active', fail_count=0 WHERE device_id='ESP32-GW-XXXXXXXX';"
+     -c "UPDATE devices SET status='active', fail_count=0 WHERE device_id='gw-s3-demo-01';"
+
+# Đặt lại bộ đếm chống phát lại sau khi nạp lại NVS thiết bị (hoặc đăng ký lại trên console — tự đặt lại)
+psql -U secure_smart_home_app -d secure_smart_home_iot `
+     -c "UPDATE devices SET last_ctr=NULL WHERE device_id IN ('gw-s3-demo-01','node-living-01');"
+
+# Lịch hẹn giờ sắp chạy và kết quả gần đây
+psql -U secure_smart_home_app -d secure_smart_home_iot `
+     -c "SELECT id, device_id, action, run_at, status, origin, error_code FROM scheduled_actions ORDER BY run_at DESC LIMIT 10;"
 ```

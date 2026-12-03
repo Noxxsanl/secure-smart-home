@@ -1,1178 +1,1373 @@
 
-# BACKEND_REFACTOR_SMARTHOME.md
+# BACKEND_REFACTOR_SMARTHOME.md — Kiến trúc Backend
 
-> Kiến trúc Backend — từ **IoT Demo (Gateway → Device → Sensor → Dashboard)** sang **Commercial Smart Home Platform** vận hành hàng nghìn Smart Home.
-> Vai trò biên soạn: Principal Software Architect / Senior Backend Engineer / IoT Solution Architect / Cloud Architect / Technical Lead.
-> Tài liệu **chỉ thiết kế — không viết code, không sửa code**. Ràng buộc chặt với 3 tài liệu đã có trong repo — tài liệu này **không lặp lại toàn bộ chi tiết DB/RBAC/Provisioning** đã đặc tả ở đó mà **tham chiếu + bổ sung lớp Service/Module/API/Event Flow** còn thiếu:
-> - [`SMART_HOME_PRODUCT_ARCHITECTURE.md`](../SMART_HOME_PRODUCT_ARCHITECTURE.md) — Claim/Activation flow, tách namespace API Mobile/Dashboard, RBAC theo Home.
-> - [`SMART_HOME_WIFI_PROVISIONING.md`](../firmware/SMART_HOME_WIFI_PROVISIONING.md) — Gateway/Node/Camera provisioning, Key Hierarchy, ESP-NOW/Local-AP topology.
-> - [`FRONTEND_REFACTOR_SMARTHOME.md`](FRONTEND_REFACTOR_SMARTHOME.md) — IA/Dashboard Admin-Operator, để đối chiếu API nào Dashboard cần gọi.
+> **Phạm vi.** Kiến trúc backend **đang chạy** trên nhánh `develop` (đọc lại toàn bộ `backend/src/`, `infra/`, `agent/`
+> ngày 2026-11-24) và phần thiết kế đích **chưa làm** — ghi "**Chưa làm**" ngay tại chỗ và gom lại ở §19. Code là nguồn
+> sự thật cho hiện trạng; khi tài liệu này lệch code, tin code.
 >
-> **Cập nhật 2026-10-27:** database đã chuyển từ MySQL 8 sang **PostgreSQL 16** (driver `pg`, vẫn SQL viết tay, không ORM). Phần 2 là phân tích **bản prototype ban đầu** nên giữ nguyên các mô tả `mysql2`/ENUM/`connectionLimit` như dữ kiện lịch sử; mọi chỗ nói về kiến trúc đích dùng PostgreSQL. DDL nguồn sự thật: `infra/postgres/migrations/001_schema.sql`.
+> **Đọc kèm.** Hợp đồng từng endpoint/payload: [API_DESIGN](../API_DESIGN.md) · bảng và cột: [Database](DATABASE_REFACTOR_SMARTHOME.md)
+> · giải thích từng đoạn code: [docs/code/BACKEND.md](../code/BACKEND.md) · bảng module → feature: `backend/src/modules/README.md`
+> · bảo mật tổng thể: [SECURITY_ARCHITECTURE](../SECURITY_ARCHITECTURE.md) · Trợ lý AI: [AI_AGENT](../AI_AGENT.md)
+> · lỗ hổng đã biết: [SECURITY_AUDIT_2026-11-22](../reviews/SECURITY_AUDIT_2026-11-22.md).
 >
-> Toàn bộ source code backend thực tế đã được đọc: `backend/src/{app.ts,server.ts}`, `config/{db,env,migrate}.ts`, `middleware/{verifyJWT,rbac,validateDevice}.ts`, `routes/{index,auth,devices,data.routes,sensors.routes,dashboard,audit,users,notifications,health.routes}.ts`, `services/{hmacService,mqttDataService,mqttTracker,deviceStatus,notificationService,auditLogger}.ts`, `scripts/seed.ts`, `infra/postgres/migrations/001_schema.sql`, `backend/package.json`. (Đường dẫn ở đây là của Prototype — đợt đọc trước refactor module → feature.)
+> **Lịch sử.** Bản 2026-10 của file này là bản review code Prototype (Express phẳng, `mysql2`, 22 file, route = toàn bộ
+> nghiệp vụ) kèm thiết kế đích "22 service". Từ 2026-10-27 đến 2026-11-17 backend được viết lại thành *modular monolith*
+> trên PostgreSQL 16. Bản này mô tả kiến trúc đó; §2 đối chiếu 22 vấn đề của Prototype với hiện trạng. Nội dung review
+> cũ xem lịch sử git.
 
 ---
 
 ## MỤC LỤC
 
-0. [Tóm tắt điều hành](#0-tóm-tắt-điều-hành)
-1. [Review Backend hiện tại](#1-review-backend-hiện-tại)
-2. [Bảng tổng hợp vấn đề](#2-bảng-tổng-hợp-vấn-đề)
-3. [Nguyên tắc kiến trúc mới](#3-nguyên-tắc-kiến-trúc-mới)
-4. [Kiến trúc tổng thể & Module Diagram](#4-kiến-trúc-tổng-thể--module-diagram)
-5. [Domain Design](#5-domain-design)
-6. [Service Design — 22 module](#6-service-design--22-module)
-7. [Authentication Design](#7-authentication-design)
-8. [RBAC & Permission Matrix](#8-rbac--permission-matrix)
-9. [API Design](#9-api-design)
-10. [MQTT Topic Design](#10-mqtt-topic-design)
-11. [OTA Design](#11-ota-design)
-12. [Automation & Scene Design](#12-automation--scene-design)
-13. [Notification Design](#13-notification-design)
-14. [Logging Design](#14-logging-design)
-15. [Monitoring Design](#15-monitoring-design)
-16. [Event Flow / Sequence Diagrams](#16-event-flow--sequence-diagrams)
-17. [Security Design](#17-security-design)
-18. [AI-Ready Design](#18-ai-ready-design)
-19. [Roadmap Refactor](#19-roadmap-refactor)
+0. [Tóm tắt](#0-tóm-tắt)
+1. [Hiện trạng backend](#1-hiện-trạng-backend)
+2. [Đối chiếu 22 vấn đề của Prototype](#2-đối-chiếu-22-vấn-đề-của-prototype)
+3. [Nguyên tắc kiến trúc](#3-nguyên-tắc-kiến-trúc)
+4. [Kiến trúc tổng thể & sơ đồ module](#4-kiến-trúc-tổng-thể--sơ-đồ-module)
+5. [Domain design](#5-domain-design)
+6. [Module — trách nhiệm, feature, worker](#6-module--trách-nhiệm-feature-worker)
+7. [Xác thực](#7-xác-thực)
+8. [Phân quyền (RBAC 2 tầng)](#8-phân-quyền-rbac-2-tầng)
+9. [API](#9-api)
+10. [MQTT](#10-mqtt)
+11. [OTA](#11-ota)
+12. [Tự động hoá, hẹn giờ, scene](#12-tự-động-hoá-hẹn-giờ-scene)
+13. [Thông báo](#13-thông-báo)
+14. [Nhật ký (audit log)](#14-nhật-ký-audit-log)
+15. [Giám sát thiết bị](#15-giám-sát-thiết-bị)
+16. [Luồng sự kiện (sequence)](#16-luồng-sự-kiện-sequence)
+17. [Bảo mật](#17-bảo-mật)
+18. [AI — dữ liệu hành vi, gợi ý, Trợ lý](#18-ai--dữ-liệu-hành-vi-gợi-ý-trợ-lý)
+19. [Việc còn lại](#19-việc-còn-lại)
 
 ---
 
-## 0. TÓM TẮT ĐIỀU HÀNH
+## 0. TÓM TẮT
 
-Backend hiện tại (`backend/src/`, 22 file) là một **Express monolith không có kiến trúc lớp (layerless)**: route handler gọi thẳng `mysql2/promise` bằng raw SQL (prototype; nay là `pg` + SQL tay), không có Controller/Service/Repository/Domain Model tách biệt. Đây là điều chấp nhận được cho 1 đồ án 8 route module, nhưng **không thể mở rộng an toàn** cho nền tảng nhiều khách hàng vì:
+| Khía cạnh | Hiện trạng |
+|---|---|
+| Kiểu kiến trúc | *Modular monolith*: 1 tiến trình Node.js 20, Express 5, TypeScript strict. 18 thư mục module (17 khai trong `APP_MODULES` + `realtime` gắn ở `main.ts`); mỗi module chia thành *feature* (một ca sử dụng). Luật phụ thuộc kiểm tự động bằng `npm run check:arch` |
+| Dữ liệu | PostgreSQL 16 qua driver `pg`, SQL viết tay (không ORM), 31 bảng + 1 view, session ép UTC. Baseline `infra/postgres/migrations/001_schema.sql` + mảng migration append-only `migrate.ts` |
+| Kênh API | 5 kênh theo cách xác thực: `/api/device` (HMAC v2), `/api/dashboard` (cookie Admin/Operator), `/api/portal` (cookie khách web), `/api/mobile` (Bearer + refresh token), `/api/service` (token dịch vụ cho AI Agent). Cộng route legacy của Prototype cho kịch bản tấn công demo |
+| Realtime | WebSocket `/api/mobile/ws` (sự kiện cho app); camera trực tiếp `/api/portal|mobile/cameras/:id/live` nhận khung từ uplink gateway `/api/device/camera/live` |
+| Thiết bị | 1 broker Mosquitto chỉ TLS 8883, mTLS bắt buộc, ACL theo CN chứng chỉ; backend giữ **4 kết nối tách quyền**. Số đo ký 2 lớp (Node + Gateway, chữ ký v2) + bộ đếm chống phát lại; HTTP và MQTT dùng chung một hàm xác thực |
+| Điều khiển | Một cửa duy nhất `sendDeviceCommand` (bấm tay, automation, hẹn giờ, Trợ lý AI); lệnh ký HMAC bằng secret gateway, chờ ack 5 s qua sổ trong RAM |
+| Việc nền | 15 worker: 4 MQTT consumer, presence 15 s, automation 30 s, hẹn giờ 5 s, gợi ý thói quen 6 h, rollup/dọn dữ liệu 1 h, mã hoá dần secret 10 phút… (§1.6) |
+| AI | Mọi lần bật/tắt (kể cả bấm tại chỗ) ghi `user_behavior_logs` kèm khí hậu phòng; khí hậu theo giờ vào `telemetry_history`; gợi ý thói quen thống kê; module `agent` giữ **luật tất định** cho Trợ lý AI (LLM chạy ở dịch vụ Python riêng); module `ai-usage` đo chi phí LLM |
+| Giới hạn chính | Trạng thái trong RAM (sổ ack, phiên camera, kết nối WebSocket, rate limit) → chỉ chạy **1 instance**. Chưa có: scene, OTA tải/flash thật, push FCM/APNs, event store, log tách bảng, topic `status` retained. Lỗ hổng mở lớn nhất: route legacy bỏ qua phạm vi Operator (V-01, §17) |
 
-1. **Không có ranh giới khách hàng (tenant isolation) ở bất kỳ tầng nào** — `GET /api/devices` trả toàn bộ thiết bị hệ thống, `GET /api/device/sensors` trả **secret_key của mọi sensor `active` trong toàn hệ thống** cho bất kỳ gateway nào xác thực HMAC hợp lệ (`sensors.routes.ts:24-26`) — lỗ hổng nghiêm trọng nhất, sẽ khai hoả ngay khi có khách hàng thứ hai.
-2. **Không có module nào trong 22 module được yêu cầu** (Customer, Smart Home, Room, Provision, Activation, Pairing, Automation, Scene, Schedule, OTA, Firmware, Camera, Monitoring, AI) tồn tại trong code hiện tại — toàn bộ đều cần xây mới.
-3. **Logic xác thực & ingest bị viết trùng lặp 2 lần độc lập** (`middleware/validateDevice.ts` và `services/mqttDataService.ts`) — tự nhận rủi ro drift trong comment nhưng chưa refactor thành 1 service dùng chung.
-4. **`ws` là dependency chết** (khai báo trong `package.json:27` nhưng không có import nào trong toàn bộ `src/` — đã grep xác nhận) — không có kênh real-time (WebSocket/SSE) nào cho Dashboard, mọi cập nhật dựa vào SWR polling phía frontend.
+Bức tranh ở mức "ai nói chuyện với ai":
 
-Tài liệu này thiết kế lại backend theo **kiến trúc phân lớp (Layered/Clean Architecture) + Domain-Driven theo module nghiệp vụ**, giữ nguyên các nguyên lý bảo mật tốt đã có (HMAC 2 lớp, dual-broker MQTT, chống timing attack, chống replay, auto-block) nhưng tổ chức lại thành 22 service độc lập, tách namespace API theo kênh (`/dashboard`, `/mobile`, `/device`), và mở rộng MQTT/OTA/Automation/Monitoring/Logging còn thiếu hoàn toàn.
+```mermaid
+flowchart LR
+  GW["Gateway"] -- "MQTT 8883, mTLS" --> BR["Mosquitto"]
+  BR -- "4 kết nối mTLS" --> BE["Backend (Express)"]
+  GW -- "HTTPS /api/device" --> NG["nginx 443"]
+  WEB["Web: admin, operator, user"] -- "HTTPS, cookie" --> NG
+  APP["App Flutter"] -- "HTTPS Bearer + WebSocket" --> NG
+  NG --> BE
+  NG -- "/api/agent" --> AG["Agent (FastAPI)"]
+  AG -- "/api/service" --> BE
+  BE --> DB[("PostgreSQL 16")]
+```
 
 ---
 
-## 1. REVIEW BACKEND HIỆN TẠI
+## 1. HIỆN TRẠNG BACKEND
 
-> **Lưu ý:** Phần 1–2 là review của code **Prototype** (trước khi chuyển sang `modules/<domain>/{domain,infrastructure,features}`), nên đường dẫn và `file:line` trong hai phần này là của Prototype, giữ nguyên như dữ kiện lịch sử. Bố cục hiện tại, quy tắc phụ thuộc và vị trí mới của từng thành phần: `backend/src/modules/README.md`.
+### 1.1. Stack
 
-### 1.1. Project Structure & Folder Structure
-
-```
-backend/src/
-├── app.ts                  Express app, middleware toàn cục, rate limiter
-├── server.ts                Entry point, khởi động migration + MQTT services
-├── config/{db,env,migrate}.ts
-├── middleware/{verifyJWT,rbac,validateDevice}.ts
-├── routes/                  9 route module — route = nơi chứa TOÀN BỘ logic nghiệp vụ
-│   ├── auth.ts, devices.ts, data.routes.ts, sensors.routes.ts
-│   ├── dashboard.ts, audit.ts, users.ts, notifications.ts, health.routes.ts
-├── services/                 5 file — thực chất là "helper function", không phải service layer đúng nghĩa
-│   ├── hmacService.ts, mqttDataService.ts, mqttTracker.ts
-│   ├── deviceStatus.ts, notificationService.ts, auditLogger.ts
-└── scripts/seed.ts
-```
-
-| Nhận xét | Đánh giá |
-|---|---|
-| Không có `controllers/` | Route handler **là** controller — trộn routing, validation, business logic, SQL query, response formatting trong cùng 1 hàm (ví dụ `devices.ts:17-87` dài 70 dòng làm cả 5 việc trên). |
-| Không có `repositories/`/`models/`/`entities/` | Không có lớp trừu tượng hoá truy cập dữ liệu — mọi nơi tự viết `pool.execute(...)` với SQL string riêng, không có kiểu dữ liệu domain (`Device`, `User` chỉ là `any[]` từ kết quả query). |
-| `services/` đặt sai tên | `hmacService.ts`, `auditLogger.ts` là utility function thuần tuý (đúng vai trò), nhưng `mqttDataService.ts` **vừa là network listener vừa là business logic ingest** — vi phạm Single Responsibility ngay trong tên gọi "service". |
-| Không có `mqtt/`, `socket/`, `ota/`, `automation/`, `camera/` thư mục nào | Đúng như mục tiêu đề bài chỉ ra — các module này **chưa tồn tại**, không phải "cần refactor" mà là "cần xây mới hoàn toàn". |
-| `dist/` được commit song song `src/` | Thư mục build (`backend/dist/`) tồn tại cùng cấp — cần xác nhận `.gitignore` loại trừ, tránh lệch code build/nguồn khi review. |
-
-### 1.2. Layer Architecture
-
-**Không có kiến trúc phân lớp.** Luồng thực thi mọi request hiện tại:
-
-```
-Request → Express Router → [validate inline] → pool.execute(raw SQL) → [format response inline] → Response
-```
-
-Không có tầng nào đứng giữa Router và Database Driver. Hệ quả trực tiếp:
-- **Không test được business logic độc lập với HTTP/DB** — muốn unit test "logic khoá thiết bị sau 5 lần thất bại" phải mock toàn bộ Express request/response và pool kết nối DB cùng lúc.
-- **Không tái sử dụng được logic giữa HTTP và MQTT** — chính vì không có Service layer nên `validateDevice.ts` (HTTP) và `mqttDataService.ts` (MQTT) phải **copy y hệt** toàn bộ khối "verify gateway → verify sensor → check type → check status → insert → prune → update last_seen" (so sánh `data.routes.ts:31-119` với `mqttDataService.ts:84-148` — logic giống nhau ~90%, khác nhau chỉ ở cách log lỗi).
-
-### 1.3. Dependency
-
-| Vấn đề | Chi tiết |
-|---|---|
-| Không có ORM/Query Builder | `mysql2/promise` thuần — mọi route tự viết SQL, không có migration schema versioning ngoài 1 mảng `migrations[]` chạy tuần tự thủ công (`config/migrate.ts`) — chấp nhận được ở quy mô nhỏ, **không đủ an toàn** khi 20+ bảng mới cần thêm theo mô hình Home/Room. |
-| `pool` được import trực tiếp ở **10/10 route+service file** | Không có Dependency Injection — mọi module phụ thuộc cứng vào `config/db.ts` singleton, không thể inject mock/test double, không thể có multi-database (ví dụ tách riêng DB Telemetry sau này). |
-| `ws` khai báo nhưng không dùng | Xác nhận bằng grep toàn bộ `backend/src` — không có `import ... from "ws"` nào. Dependency chết, cần loại bỏ hoặc dùng thật cho real-time (Phần 15/16). |
-| `uuid` khai báo nhưng không thấy dùng trong các file đã đọc | Cùng nhóm dependency có khả năng chết — cần audit lại khi refactor. |
-| Circular risk thấp | Cấu trúc phẳng khiến không có circular dependency, nhưng cũng vì *không có* module boundary nào để vi phạm. |
-
-### 1.4. API
-
-| Vấn đề | Vị trí |
-|---|---|
-| 1 namespace API duy nhất cho mọi client (Dashboard nội bộ + Firmware thiết bị) | `routes/index.ts:24-32` — `/api/devices`, `/api/dashboard`, `/api/users` (session cookie) và `/api/device/data`, `/api/device/sensors` (HMAC) tồn tại chung 1 router `/api`, không tách namespace theo kênh xác thực như `SMART_HOME_PRODUCT_ARCHITECTURE.md` Phần 1.1 yêu cầu (`/api/dashboard/**` vs `/api/mobile/**` vs `/api/device/**`). |
-| `GET /api/devices` không phân trang, không lọc theo chủ sở hữu | `devices.ts:90-110` — trả **toàn bộ** thiết bị hệ thống trong 1 response, `ORDER BY created_at DESC` không `LIMIT`. Ở quy mô hàng chục nghìn thiết bị sẽ vừa chậm vừa rò rỉ dữ liệu chéo khách hàng. |
-| SQL nội suy trực tiếp `LIMIT`/`OFFSET` | `devices.ts:139` — `LIMIT ${limit} OFFSET ${offset}` dùng template string thay vì parameter binding. Vì `limit`/`offset` đã ép kiểu số nên **không khai thác được SQL injection**, nhưng là anti-pattern nguy hiểm nếu code sau này copy sang chỗ chưa ép kiểu. |
-| REST không nhất quán response envelope | Có route trả `{ devices: [...] }`, có route trả `{ device: {...}, recent_data: [...] }`, có route trả `{ success: true }` — không có chuẩn envelope (`{ data, meta, error }`) thống nhất. |
-| Không có versioning API | Không có `/api/v1/` — khi thêm namespace mobile/dashboard mới, cần khoá version ngay từ đầu để tránh breaking change ảnh hưởng cả 2 kênh cùng lúc. |
-| Không có OpenAPI/Swagger spec | Không tìm thấy file đặc tả API nào — khó đồng bộ hợp đồng API giữa Backend/Frontend/Mobile khi đội ngũ mở rộng. |
-
-### 1.5. MQTT
-
-| Vấn đề | Chi tiết |
-|---|---|
-| 2 broker, không TLS, `allow_anonymous true` | Đã xác nhận qua đường dẫn `infra/mosquitto/broker1/mosquitto.conf`, `infra/mosquitto/broker2/mosquitto.conf` (prototype — từ 2026-11-12 gộp thành 1 broker TLS `infra/mosquitto/mosquitto.conf`; nội dung đã thẩm định ở `SMART_HOME_WIFI_PROVISIONING.md` mục 20, điểm 11) — chấp nhận được cho demo, **không chấp nhận được cho production thương mại** (*đã xử lý 2026-11-16*: broker mTLS + ACL). |
-| Topic không namespace theo khách hàng | `gateway/+/data` (broker2), `local/sensors/+/data` (broker1) — không có `home_id` trong topic, không thể áp ACL theo khách hàng ở tầng broker (`mqttDataService.ts:174`). |
-| Chỉ có 1 topic ("data") — không có `command`/`status`/`heartbeat`/`ota`/`provision` | Toàn bộ giao tiếp hiện tại là **1 chiều** (thiết bị → cloud). Không có cơ chế gửi lệnh xuống thiết bị (bật/tắt relay), không có OTA qua MQTT, không có heartbeat riêng biệt (trạng thái online suy ra từ `last_seen` cập nhật mỗi lần có dữ liệu — không phân biệt được "thiết bị mất kết nối" và "thiết bị active nhưng không có gì để gửi"). |
-| `mqttTracker.ts` phụ thuộc vào định dạng log `$SYS` của Mosquitto | Regex parse chuỗi log (`CONNECT_RE` ở `mqttTracker.ts:6`) — cách lấy IP thiết bị **rất giòn** (brittle), phụ thuộc định dạng log nội bộ của 1 phiên bản broker cụ thể, gãy ngay khi đổi broker (EMQX/VerneMQ) hoặc đổi cấu hình log level. |
-| Trùng lặp logic 100% với `validateDevice.ts` | Đã nêu ở mục 1.2 — vá 1 chỗ, chỗ kia vẫn giữ lỗ hổng cũ nếu quên sửa đồng thời. |
-
-### 1.6. Authentication
-
-| Vấn đề | Chi tiết |
-|---|---|
-| 1 cơ chế JWT duy nhất cho mọi role | `auth.ts:52-56` — JWT ký bằng `JWT_SECRET`, hết hạn cứng 8h, lưu trong cookie `HttpOnly`/`SameSite=strict` — đúng chuẩn cho Dashboard nội bộ, nhưng **không có Refresh Token**, không có cơ chế đăng xuất phía server (không có bảng token blacklist/revocation — `logout` chỉ xoá cookie phía client, JWT vẫn hợp lệ đến khi hết hạn nếu bị đánh cắp). |
-| Không phân biệt Mobile/Dashboard auth | Toàn bộ thiết kế hiện tại giả định **chỉ có nhân viên nội bộ đăng nhập** — đúng với `SMART_HOME_PRODUCT_ARCHITECTURE.md` (User dùng Mobile, không dùng cookie này) nhưng cơ chế Mobile Auth (JWT Bearer + Refresh Token) **hoàn toàn chưa tồn tại** trong code. |
-| Gateway/Device Authentication đã tốt về nguyên lý, hẹp về phạm vi | `hmacService.ts` — HMAC-SHA256, `timingSafeEqual`, cửa sổ chống replay ±300s là thiết kế **đúng chuẩn ngành** (tương đương AWS SigV4). Tuy nhiên secret key được lưu **plaintext trong cột `devices.secret_key`** (`001_schema.sql:34`) — đủ dùng để backend tự tính lại HMAC nhưng vi phạm nguyên tắc "không lưu secret dạng đọc được trực tiếp"; nên mã hoá tại rest (theo đúng khuyến nghị `SMART_HOME_PRODUCT_ARCHITECTURE.md` mục 5.3: "encrypted-at-rest bằng KMS/Vault", không phải plaintext như hiện tại). |
-| Không có Activation Token nào | Toàn bộ cơ chế Claim/Activation đặc tả ở `SMART_HOME_PRODUCT_ARCHITECTURE.md` Phần 5 **chưa có bất kỳ dòng code nào** — cần xây từ đầu. |
-| Chống user-enumeration tốt | `auth.ts:28-31` — dùng `dummyHash` compare khi username không tồn tại để giữ thời gian phản hồi hằng định — **điểm cộng bảo mật đáng giữ nguyên**, hiếm gặp trong đồ án sinh viên. |
-
-### 1.7. Authorization (RBAC)
-
-| Vấn đề | Chi tiết |
-|---|---|
-| 2 role cứng ở tầng DB | `users.role ENUM('admin','operator')` (`001_schema.sql:19`) — không có role `USER` (khách hàng), không có bảng `roles`/`permissions` tách rời — thêm 1 permission mới phải sửa ENUM + deploy lại. |
-| `requireRole()` chỉ kiểm tra role hệ thống, không kiểm tra phạm vi tài nguyên | `middleware/rbac.ts:7-16` — Operator có `requireRole("admin","operator")` thì có quyền **ngang Admin trên MỌI thiết bị của MỌI khách hàng** (`devices.ts:196-199`, `271-274`) — không có khái niệm "quyền truy cập theo `home_id` có thời hạn" (`operator_home_access` đã thiết kế ở tài liệu DB nhưng chưa có middleware nào thực thi). |
-| Danh sách event-type/role trùng lặp cứng ở 2 nơi | `audit.ts:8-25` định nghĩa `VALID_EVENT_TYPES`/`ALLOWED_EVENT_TYPES_BY_ROLE` hard-code trong file route — **và** frontend `AuditPage.tsx` có bản sao chép tay y hệt (đã nêu ở `FRONTEND_REFACTOR_SMARTHOME.md` mục 1.8) — không có nguồn sự thật duy nhất (single source of truth), rủi ro drift cao khi thêm loại log mới. |
-
-### 1.8. Logging
-
-| Vấn đề | Chi tiết |
-|---|---|
-| 1 bảng `audit_log` gộp mọi loại sự kiện | `001_schema.sql:79-90` — `event_type VARCHAR(64)` tự do, gộp chung sự kiện bảo mật (`GATEWAY_AUTH_FAIL`), sự kiện nghiệp vụ (`DEVICE_REGISTER`), và sự kiện dữ liệu tần suất cao (`DATA_RECV`) trong cùng 1 bảng — khác mục đích, khác vòng đời retention, khác đối tượng xem (Admin vs Operator vs hệ thống điều tra bảo mật). |
-| `logDataRecvWithPrune` tự giới hạn 150 bản ghi/thiết bị bằng transaction | `auditLogger.ts:23-64` — pattern đúng đắn (transaction-safe prune, tránh phình bảng), nhưng đang áp dụng **cho log** thay vì cho **telemetry** — bản chất `DATA_RECV` là sự kiện log về việc nhận dữ liệu, không phải chỗ nên giới hạn 150 bản ghi kiểu time-series (nên tách hẳn ra khỏi bảng audit — xem `DATABASE_REFACTOR` liên quan). |
-| Không có Provision Log, MQTT Log, Automation Log, OTA Log, API Log, System Log riêng | Toàn bộ 9 loại log yêu cầu ở đề bài (Gateway/Provision/Device/Security/API/Audit/Automation/MQTT/OTA) hiện **chỉ có 1 bảng chung `audit_log`** — cần tách theo Phần 14. |
-| Log ghi bằng `try/catch` nuốt lỗi âm thầm | `auditLogger.ts:16-18`, `notificationService.ts:30-32` — đúng nguyên tắc "logging không được làm crash luồng chính", nhưng hiện **không có cơ chế nào giám sát khi chính logging thất bại liên tục** (không có fallback ghi file/stderr có cấu trúc, không có metric đếm số lần log lỗi) — nếu DB quá tải, toàn bộ audit trail có thể im lặng biến mất mà không ai biết. |
-
-### 1.9. Scalability
-
-| Vấn đề | Chi tiết |
-|---|---|
-| `connectionLimit: 10` cứng | `config/db.ts:16` — không cấu hình theo tải thực tế, không dùng biến môi trường; ở quy mô nhiều instance backend, tổng connection tới DB (prototype: MySQL; nay PostgreSQL) có thể vượt giới hạn `max_connections` nếu scale ngang mà không kiểm soát. |
-| Rate limiter in-memory (`express-rate-limit`) | `app.ts:29-55` — đúng cho 1 instance duy nhất, **sai hoàn toàn khi chạy nhiều pod/container** (mỗi instance đếm rate limit riêng, kẻ tấn công có thể vượt giới hạn thật bằng cách round-robin qua nhiều instance) — cần chuyển sang Redis-backed store (`rate-limit-redis`) khi scale ngang. |
-| Cache "online device" in-memory (`Set<number>`) | `deviceStatus.ts:6` — cùng vấn đề: chỉ đúng khi có 1 instance backend; nhiều instance sẽ có nhiều cache lệch nhau, dashboard các client khác nhau thấy trạng thái khác nhau tuỳ instance nào phục vụ request. |
-| `sensor_data` giới hạn cứng 150 bản ghi/thiết bị | `data.routes.ts:91-97`, `mqttDataService.ts:115-121` — đủ cho biểu đồ realtime ngắn hạn, **không đủ cho báo cáo lịch sử dài hạn** (30/90 ngày) mà sản phẩm thương mại cần — cần kiến trúc rollup/partition riêng (chi tiết ở `DATABASE_REFACTOR_SMARTHOME.md` mục 10–11, phần Log ở Phần 14 bên dưới). |
-| Không có message queue ngoài MQTT | Không có Kafka/RabbitMQ/Redis Streams cho các luồng nghiệp vụ nội bộ (OTA rollout hàng loạt, gửi notification hàng loạt) — mọi xử lý hàng loạt hiện tại phải làm tuần tự trong 1 request HTTP, dễ timeout khi số lượng thiết bị lớn. |
-
-### 1.10. Maintainability / Code Smell
-
-| # | Code Smell | Vị trí |
+| Thành phần | Thư viện / phiên bản (`backend/package.json`) | Dùng cho |
 |---|---|---|
-| 1 | Hàm route dài 70-100 dòng làm nhiều việc (routing + validate + SQL + log + notify + response) | `devices.ts:17-87`, `data.routes.ts:17-133` |
-| 2 | Magic number lặp lại ở 2 nơi (`BLOCK_THRESHOLD = 5`) | `validateDevice.ts:11`, `mqttDataService.ts:11` |
-| 3 | Danh sách hằng số nghiệp vụ hard-code trong route thay vì bảng danh mục | `audit.ts:8-25` (event types), `devices.ts:32` (`device_type !== "sensor" && !== "gateway"`) |
-| 4 | Ép kiểu `any`/`(req as any).user` lặp lại ở hầu hết route | Toàn bộ route file — không có type `AuthenticatedRequest` dùng chung, mất type-safety mà TypeScript đáng lẽ phải bảo vệ |
-| 5 | Comment tự nhận nợ kỹ thuật nhưng chưa xử lý | `mqttDataService.ts:2-3` ("Hai đường phải luôn đồng bộ logic xác thực khi có thay đổi") — dấu hiệu rõ ràng của duplicated logic chưa refactor |
-| 6 | Response shape không nhất quán | Đã nêu ở mục 1.4 |
+| Runtime | Node.js 20, TypeScript strict | — |
+| HTTP | `express` 5.2, `helmet` 7, `cors`, `express-rate-limit` 7, `morgan` | API, header bảo mật, CORS, giới hạn tần suất, log request |
+| Database | `pg` 8 | PostgreSQL 16, SQL tay, placeholder `?` tự đổi sang `$n` |
+| MQTT | `mqtt` 5 | 4 kết nối mTLS tới broker |
+| WebSocket | `ws` 8 | realtime Mobile, camera trực tiếp |
+| Xác thực | `jsonwebtoken` 9 (HS256), `bcrypt` 5 (cost 12) | JWT phiên, băm mật khẩu |
+| Khác | `dotenv`, `uuid` | biến môi trường, `command_id`/`event_id` |
+| Kiểm tra | `node:test` (74 test đơn vị), `tools/check-architecture.mjs` | chữ ký v2, mã hoá secret, envelope, heartbeat, clone detector; luật kiến trúc |
 
-### 1.11. SOLID
+Không dùng NestJS, ORM hay DI container: `app.module.ts` + interface `AppModule` thay `@Module`, `eventBus` thay
+`@nestjs/event-emitter`, script `check:arch` thay dependency-cruiser (lý do ở [DESIGN_PATTERNS](../DESIGN_PATTERNS.md) §7).
 
-| Nguyên tắc | Vi phạm |
-|---|---|
-| **S — Single Responsibility** | Mọi route handler vi phạm — 1 hàm vừa validate input, vừa truy vấn DB, vừa ghi audit log, vừa tạo notification, vừa format response (ví dụ `devices.ts` PATCH `/status` — 70 dòng, 5 trách nhiệm). |
-| **O — Open/Closed** | Thêm 1 loại thiết bị mới (camera/relay) đòi hỏi sửa trực tiếp `if (device_type !== "sensor" && device_type !== "gateway")` (`devices.ts:32`) ở nhiều route — không mở rộng được mà không sửa code đã có. |
-| **L — Liskov Substitution** | Không áp dụng rõ ràng (không có class hierarchy/interface nào để vi phạm) — nhưng đây cũng chính là dấu hiệu **thiếu trừu tượng hoá domain** hoàn toàn. |
-| **I — Interface Segregation** | Không có interface nào được định nghĩa cho Service/Repository — không thể áp dụng nguyên tắc này vì chưa có ranh giới module. |
-| **D — Dependency Inversion** | Vi phạm nặng nhất — mọi route/service phụ thuộc trực tiếp vào `pool` cụ thể (`import pool from "../config/db"`) thay vì phụ thuộc vào 1 interface `DeviceRepository`/`AuditLogRepository` trừu tượng. Không thể swap implementation (ví dụ chuyển sang Redis cache cho HMAC lookup) mà không sửa mọi nơi gọi trực tiếp. |
+### 1.2. Cấu trúc thư mục
 
-### 1.12. Clean Architecture
+```
+backend/
+├── Dockerfile / Dockerfile.dev     image production (tsc → node dist/main.js, user node) / dev (ts-node-dev)
+├── tools/check-architecture.mjs    luật phụ thuộc L1–L4, T1–T3, C1 (npm run check:arch)
+└── src/
+    ├── main.ts                     điểm vào: migrate → demo seed → listen → WebSocket → worker
+    ├── app.ts                      helmet → cors → json 10 KB → request log → rate limit → /api → 404 → error filter
+    ├── app.module.ts               composition root: APP_MODULES + gắn module vào từng kênh API
+    ├── config/env.ts               nạp .env, kiểm biến bắt buộc, chuẩn hoá (TRUST_PROXY, FRONTEND_URL…)
+    ├── core/                       cross-cutting, không phụ thuộc module
+    │   ├── auth/                   auth-context.ts (AuthContext, getAuth), roles.ts (requireAdmin), service-token.ts
+    │   ├── http/                   rate-limit.ts, fail-limiter-key.ts, request-meta.ts (IP, UA), request-logger.ts
+    │   ├── ws/upgrade-router.ts    MỘT listener 'upgrade', module đăng ký WebSocket theo pathname
+    │   ├── filters/error.filter.ts HttpError → {error, detail?}; lỗi lạ → 500 INTERNAL_ERROR + audit UNHANDLED_ERROR
+    │   └── health/                 GET /api/health
+    ├── shared/                     shared kernel: errors/, validation/, types/domain.ts, crypto.ts, time.ts,
+    │                               privacy.ts, events/{event-bus,event-payloads}.ts, module.ts (interface AppModule)
+    ├── infrastructure/
+    │   ├── database/               pool.ts (max 10, UTC), db.ts (queryRows/queryOne/runSql/withTransaction), migrate.ts
+    │   ├── mqtt/broker.ts          connectBroker(tên) — mTLS, rejectUnauthorized: true, clientId = CN
+    │   └── storage/                SnapshotStore (port) + LocalDiskSnapshotStore (adapter đĩa)
+    ├── modules/<m>/                18 module nghiệp vụ (§6)
+    ├── seed/                       demo-seed.ts (chỉ tài khoản demo), legacy-demo-cleanup.ts
+    └── scripts/                    seed.ts, register-hardware.ts, rotate-secrets.ts, export-behavior.ts
+```
 
-Không có ranh giới Domain/Application/Infrastructure/Presentation nào tồn tại. Áp dụng mô hình vòng tròn Clean Architecture để chỉ rõ khoảng trống:
+Bên trong một module (ví dụ `control`):
+
+```
+modules/control/
+├── index.ts                        cửa ra DUY NHẤT (danh sách export tường minh)
+├── control.module.ts               bảng route theo kênh + worker (AppModule)
+├── control.facade.ts               hàm module khác được gọi
+├── domain/                         pending-acks.ts, command-topics.ts, behavior-derive.ts, simulated-command.ts, kiểu
+├── infrastructure/                 command-mqtt.client.ts, device-command.repository.ts, behavior-log.repository.ts
+└── features/<feature>/             <f>.controller.ts (HTTP) · <f>.handler.ts (nghiệp vụ) · <f>.dto.ts
+                                    · <f>.consumer.ts (MQTT) · <f>.job.ts (timer hoặc listener eventBus)
+```
+
+Quy ước vai trò file: `controller` chỉ đọc request, gọi handler, trả response; `handler` chứa nghiệp vụ, không biết
+Express; `repository` là SQL trên bảng của chính module; `read-model` là SQL chỉ-đọc JOIN bảng module khác.
+
+### 1.3. Khởi động (`main.ts`)
+
+```mermaid
+flowchart LR
+  A["import config/env<br/>(kiểm biến, thiếu → exit 1)"] --> B["runMigrations()"]
+  B -- "thành công" --> C["runDemoSeed()"]
+  B -- "lỗi" --> D["bỏ seed, vẫn chạy"]
+  C --> E["app.listen(PORT)"]
+  D --> E
+  E --> F["createUpgradeRouter"]
+  F --> G["attachWsHub + attachCameraLive"]
+  G --> H["start 15 worker (safeStart)"]
+```
+
+1. `import "./config/env"` đứng đầu: kiểm `JWT_SECRET` ≥ 32 ký tự; production bắt buộc `DEVICE_SECRET_KEY` (64 hex)…
+   thiếu là `process.exit(1)` trước khi module nào kịp đọc biến chưa kiểm.
+2. Migration chạy trước khi nhận request; lỗi migration không làm sập server (còn xem được log, health) nhưng bỏ seed.
+3. WebSocket và worker chỉ chạy **sau** `listen` thành công; `safeStart` bọc từng bước — thiếu chứng chỉ MQTT chỉ làm
+   hỏng worker MQTT, không làm sập API.
+4. Một listener `upgrade` duy nhất (`core/ws/upgrade-router.ts`); đường WebSocket lạ bị huỷ ngay.
+
+### 1.4. Một request HTTP đi qua đâu
+
+```
+nginx (TLS) ─► helmet ─► cors(FRONTEND_URL, credentials) ─► express.json(10 KB; /api/service/agent 32 KB)
+            ─► requestLogger ─► rate limit (§17) ─► /api router (app.module.ts)
+                 ├─ guard của kênh (requireDashboard / requirePortalUser / requireMobileUser / requireServiceToken)
+                 ├─ controller: parse + validate (shared/validation/validate.ts)
+                 ├─ handler: kiểm quyền (requireHomeMember / requireDeviceAccess), nghiệp vụ, withTransaction
+                 └─ repository: SQL tham số hoá
+            lỗi ở bất kỳ đâu ─► error.filter.ts ─► {"error": "UPPER_SNAKE", "detail"?: "..."}
+```
+
+- Nghiệp vụ không tự viết `res.status(4xx)`, chỉ `throw new HttpError(status, "CODE", detail?)`. Express 5 tự chuyển
+  lỗi của hàm `async` vào filter. Client (web/mobile) đổi `error` thành câu tiếng Việt; `detail` bằng tiếng Anh cho lập
+  trình viên.
+- Validate: `requireString/Int/Enum/Id/IdList/Email/IsoDate`, `parseLimit`, `parsePage`. Thiếu trường → 400
+  `MISSING_FIELDS`; sai → 400 `INVALID_INPUT`; id rác trong URL → **404** (không phân biệt "sai dạng" với "không tồn tại").
+- Ảnh camera (`image/jpeg` ≤ 200 KB) và firmware (`application/octet-stream` ≤ 4 MB) dùng `express.raw` gắn riêng trên
+  đúng route đó; phần còn lại giữ giới hạn JSON 10 KB.
+
+### 1.5. Cấu hình (biến môi trường)
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `PORT` | 5000 | Cổng HTTP nội bộ (nginx đứng trước) |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME` | — | PostgreSQL; role ứng dụng không phải superuser (`infra/postgres/init/00_init.sh`) |
+| `JWT_SECRET` | **bắt buộc**, ≥ 32 ký tự | Ký JWT `dashboard`/`portal` |
+| `MOBILE_JWT_SECRET` | dẫn xuất từ `JWT_SECRET` (nhãn `mobile-access-v1`) | Ký access token Mobile — khoá riêng cho từng kênh |
+| `ACTIVATION_QR_SECRET` | dẫn xuất từ `JWT_SECRET` (nhãn `activation-qr-v1`) | Ký payload QR kích hoạt |
+| `DEVICE_SECRET_KEY` | bắt buộc ở production (64 hex = 32 byte) | Khoá AES-256-GCM mã hoá `devices.secret_key` |
+| `DEVICE_HMAC_V1` | `false` | Nhận gói chữ ký v1 (chỉ để chuyển tiếp firmware cũ) |
+| `SERVICE_API_TOKEN` | trống = kênh `/api/service` tắt (503) | Token dịch vụ của AI Agent |
+| `FRONTEND_URL` | — | Danh sách origin CORS (phân cách dấu phẩy) |
+| `TRUST_PROXY` | không đặt | Số hop hoặc subnet tin `X-Forwarded-For`; **không** nhận `true` (chống giả IP né rate limit) |
+| `COOKIE_SECURE` | = production | Cờ `Secure` của cookie phiên |
+| `MQTT_HOST`, `MQTT_PORT`, `MQTT_CA_FILE`, `MQTT_CLIENT_CERT_DIR` | — | Broker + CA + thư mục 4 chứng chỉ client của backend |
+| `TELEMETRY_RETENTION_DAYS` | 8 | Giữ `sensor_data` |
+| `CAMERA_SNAPSHOT_RETENTION_DAYS` | 7 | Giữ ảnh camera (cộng trần 500 ảnh/camera) |
+| `SNAPSHOT_STORAGE_DIR`, `FIRMWARE_STORAGE_DIR` | thư mục trong `backend/storage` | Nơi lưu file JPEG, file firmware |
+| `ACTIVATION_CODE_TTL_DAYS` | 180 | Hạn mã kích hoạt nhà |
+| `DEVICE_SIMULATOR` | `true` khi không production | Bật simulator cho thiết bị `is_simulated = 1` |
+| `SEED_DEMO_DATA` | `true` khi không production | Seed tài khoản demo lúc khởi động |
+| `AI_PRICING_SOURCE_URL` | kho giá LiteLLM | Nguồn đồng bộ bảng giá model (tab AI Usage) |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | — | `npm run seed` tạo Admin (production: ≥ 12 ký tự, không dùng mật khẩu demo) |
+
+### 1.6. Worker (việc nền)
+
+| Worker | Module | Chu kỳ / kích hoạt | Việc |
+|---|---|---|---|
+| `mqttDataService` | telemetry | MQTT `gateway/+/data` (kết nối `iot-backend-data`) | Xác thực + lưu số đo |
+| `retentionJob` | telemetry | 1 h (lần đầu sau 30 s) | Xoá `sensor_data` cũ hơn `TELEMETRY_RETENTION_DAYS` |
+| `telemetryRollup` | telemetry | 1 h (lần đầu backfill 7 ngày, sau đó 3 h gần nhất) | Gộp nhiệt độ/độ ẩm theo giờ → `telemetry_history` |
+| `gatewayHeartbeat` | devices | MQTT `home/+/gateway/+/heartbeat` | Kiểm chữ ký v2 + bộ đếm, đánh dấu gateway/node online, dò nhân bản |
+| `deviceMonitor` | devices | 15 s | So `last_seen` với cửa sổ 90 s → phát `device_state` online/offline, audit |
+| `secretSealer` | devices | 10 phút (lần đầu sau 10 s) | Mã hoá dần `secret_key` còn dạng rõ khi đã có `DEVICE_SECRET_KEY` |
+| `commandAckListener` | control | MQTT `…/command/ack` | Kiểm ack, resolve sổ chờ |
+| `behaviorRecorder` | control | sự kiện `appliance_changed` | Ghi `user_behavior_logs` cho thao tác tại chỗ (bấm trên Node/Gateway) |
+| `cameraEventConsumer` | camera | MQTT `…/camera/event` | Kiểm chữ ký, thông báo `CAMERA_MOTION` (chống lặp 60 s/camera) |
+| `snapshotRetention` | camera | 1 h (lần đầu sau 45 s) | Xoá ảnh quá hạn và vượt trần 500 ảnh/camera |
+| `automationEngine` | automation | 30 s (luật giờ) + sự kiện `telemetry` (luật ngưỡng) | Chạy luật tự động hoá |
+| `scheduleRunner` | schedules | 5 s | Thực thi lịch hẹn giờ một lần đến hạn |
+| `habitSuggestionJob` | recommendations | 6 h (lần đầu sau 60 s) | Tìm thói quen → tạo gợi ý `pending` |
+| `refreshTokenRetention` | identity | 1 h (lần đầu sau 30 s) | Dọn refresh token hết hạn/đã thu hồi |
+| `simulator` | simulator | heartbeat 20 s, số đo 60 s, tiến độ OTA 5 s | Đóng vai firmware cho thiết bị `is_simulated = 1` (tắt ở production) |
+
+Worker MQTT tự kết nối lại sau 5 s khi broker rớt. Mọi worker chạy trong cùng tiến trình với API.
+
+### 1.7. Kiểm tra tự động
+
+| Lệnh | Kiểm gì | Ở CI |
+|---|---|---|
+| `npx tsc --noEmit` | Kiểu TypeScript strict | Có (job backend) |
+| `npm run check:arch` | Luật L1–L4, T1–T3, C1 (§3); bảng mới thiếu chủ trong `TABLE_OWNERS` → lỗi | Có |
+| `npm test` | 74 test `node:test`: chữ ký v2 (đối chiếu vector với firmware), `secret-box`, parse envelope, heartbeat, clone detector, khoá rate limit | Có |
+| `tests/security/*.sh` | Kịch bản tấn công (giả chữ ký, phát lại, ACL, TLS) — cần stack đang chạy | Không |
+
+**Chưa có**: test tích hợp với DB, test API end-to-end tự động.
+
+### 1.8. Đánh giá theo tiêu chí kiến trúc
+
+| Tiêu chí | Đạt | Còn hạn chế |
+|---|---|---|
+| Phân lớp (Clean Architecture) | controller → handler → repository; `domain/` thuần (chữ ký, quyền, luật Trợ lý) test được không cần DB/HTTP | Không có interface repository tách rời (handler import repository cụ thể); chấp nhận vì không cần thay DB |
+| Ranh giới domain | 1 bảng 1 chủ (T1), đọc chéo gom vào `*.read-model.ts` (T2), module chỉ lộ `index.ts` (L2) | Vòng import homes ↔ devices tồn tại (hợp lệ nhờ C1) |
+| SRP | 1 feature = 1 ca sử dụng; ingest, gửi lệnh, kiểm quyền mỗi thứ một hàm dùng chung | Vài handler dài (register-gateway, create-agent-request) |
+| Open/Closed | Thêm kênh/feature chỉ khai trong `<m>.module.ts`; thêm loại tải: cột `appliance` + bảng hành động | Loại tải/hành động vẫn là CHECK constraint + hằng TS, chưa là bảng danh mục |
+| Dependency Inversion | Port `SnapshotStore` (đĩa ↔ object storage), `GatewaySigner` (không lộ secret) | DB và MQTT client là module cụ thể |
+| Mở rộng ngang | — | Sổ ack, phiên camera, kết nối WS, rate limit trong RAM → **1 instance** (§19) |
+| Khả năng kiểm thử | 74 test thuần cho phần nhạy cảm nhất | Không có test tích hợp DB |
+
+---
+
+## 2. ĐỐI CHIẾU 22 VẤN ĐỀ CỦA PROTOTYPE
+
+Bản review 2026-10 liệt kê 22 vấn đề của backend Prototype. Trạng thái theo code ngày 2026-11-24:
+
+| # | Vấn đề của Prototype | Trạng thái | Hiện trạng (bằng chứng) |
+|---|---|---|---|
+| 1 | `GET /api/device/sensors` trả `secret_key` của mọi node cho mọi gateway | **Đã xử lý** (2026-11-16) | Endpoint đã gỡ (`devices/devices.module.ts`); Gateway không còn giữ secret Node, chữ ký Node chỉ backend kiểm |
+| 2 | Không có domain Customer/SmartHome/Room | **Đã xử lý** | Module `identity` (`customers`), `homes` (`smart_homes`, `rooms`, thành viên, mã kích hoạt) |
+| 3 | RBAC 2 role, Operator ngang Admin trên mọi nhà | **Một phần** | Route V2: role `user` + 4 role trong nhà + grant Operator có hạn (`operator_home_access`, `loadStaffScope`). Route legacy `/api/devices…` vẫn chỉ kiểm "là nhân viên" (V-01, §17) |
+| 4 | Không có lớp Service/Repository | **Đã xử lý** | Module → feature (controller → handler → repository), kiểm bằng `check:arch` |
+| 5 | Xác thực ingest chép ở 2 nơi (HTTP, MQTT) | **Đã xử lý** | Cả hai gọi `telemetry/domain/ingest-auth.ts` (`authenticateTelemetry`), chỉ khác tham số `source` |
+| 6 | `secret_key` lưu dạng rõ | **Đã xử lý** | AES-256-GCM `enc1:…` (`devices/domain/secret-box.ts`), AAD gắn `device_id`; production bắt buộc `DEVICE_SECRET_KEY`. **Chưa làm**: KMS/Vault, xoay khoá chủ |
+| 7 | Không có refresh token / auth Mobile | **Đã xử lý** | `/api/mobile/auth`: access 15 phút + refresh 30 ngày xoay vòng, phát hiện dùng lại → thu hồi cả họ |
+| 8 | Không có Provision/Activation/Pairing | **Một phần** | Có: mã kích hoạt + claim, Đăng ký Gateway trên console, `npm run hw:register`. **Chưa làm**: provision Wi-Fi qua app, ghép Node qua ESP-NOW (NVS nạp tay) |
+| 9 | MQTT 1 chiều, không TLS, không ACL | **Đã xử lý** | Broker mTLS bắt buộc + ACL theo CN + CRL; topic lệnh/ack/heartbeat/sự kiện camera/OTA (§10) |
+| 10 | Không có OTA/Firmware | **Một phần** | Module `ota` (upload, triển khai, rollback, tiến độ mô phỏng); lệnh MQTT ký HMAC. Gateway chỉ kiểm chữ ký rồi log, **chưa tải/flash** (§11) |
+| 11 | Không có Automation/Scene/Schedule | **Một phần** | `automation` (luật giờ + ngưỡng), `schedules` (hẹn giờ một lần). **Chưa làm**: scene |
+| 12 | Thông báo hard-code `target_role='admin'` | **Đã xử lý** | `notifyUser` / `notifyHomeMembers` / `notifyStaff` theo `user_id`/role (§13). **Chưa làm**: push FCM/APNs, email |
+| 13 | Một bảng `audit_log` gộp mọi loại log | **Một phần** | Vẫn 1 bảng, nhưng có danh mục 10 category + severity (`audit/domain/event-catalog.ts`), Log Center theo category. **Chưa làm**: tách bảng theo vòng đời |
+| 14 | Rate limit + cache online trong RAM, sai khi nhiều instance | **Chưa** | Vẫn 1 instance (rate limit, sổ ack, phiên camera, kết nối WS trong RAM). Redis chưa có |
+| 15 | Không có Monitoring | **Một phần** | Heartbeat v2 (uptime, IP, phiên bản firmware, danh sách node), presence 15 s/90 s, dò nhân bản gateway, thống kê console. **Chưa làm**: RSSI/heap theo thời gian, cảnh báo offline cho khách |
+| 16 | `ws` là dependency chết | **Đã xử lý** | `ws` chạy `/api/mobile/ws` và camera trực tiếp. Web console vẫn poll SWR |
+| 17 | `connectionLimit: 10` cứng | **Chưa** | `pool.ts` `max: 10` hằng số |
+| 18 | Không tách namespace API theo kênh | **Đã xử lý** | 5 kênh, guard gắn ở kênh (`app.module.ts`) |
+| 19 | Không có Camera module | **Đã xử lý** | Ảnh chụp, sự kiện chuyển động, xem trực tiếp (module `camera`) |
+| 20 | `mqttTracker.ts` đoán IP từ log `$SYS` | **Đã xử lý** | Đã gỡ; IP gateway lấy từ `gateway_ip` (số đo) và `ip` (heartbeat). Broker không publish log ra topic |
+| 21 | Không có lệnh điều khiển cloud → thiết bị | **Đã xử lý** | `device_commands` + MQTT `…/command` + `…/command/ack` |
+| 22 | Không có event bus, không ghi nguồn hành động/trạng thái trước-sau | **Một phần** | Event bus trong tiến trình (6 sự kiện, §18.2); `user_behavior_logs` có `source`, `previous_state`/`new_state`, `level_before/after`. **Chưa làm**: event store append-only |
+
+Tổng: 13 đã xử lý · 7 một phần · 2 chưa.
+
+---
+
+## 3. NGUYÊN TẮC KIẾN TRÚC
+
+Các nguyên tắc dưới đây **đang được thực thi trong code** (cột cuối chỉ nơi cưỡng chế). Reviewer dùng bảng này khi xét diff.
+
+| # | Nguyên tắc | Cưỡng chế ở đâu |
+|---|---|---|
+| 1 | **Module = miền nghiệp vụ, feature = một ca sử dụng.** Feature gồm controller (HTTP) → handler (nghiệp vụ) → repository (SQL); consumer (MQTT) và job (timer/listener) thay controller khi không phải HTTP | Bố cục thư mục; L3 cấm feature import feature khác |
+| 2 | **Module chỉ lộ `index.ts`.** Module khác gọi hàm facade, không import file bên trong | L2 của `check:arch` |
+| 3 | **Một bảng một chủ.** Chỉ module chủ INSERT/UPDATE/DELETE; module khác cần ghi thì gọi facade có tham số `db?: Queryable` để chạy trong transaction của người gọi. Đọc chéo chỉ trong `*.read-model.ts` | T1, T2, T3 + `TABLE_OWNERS` |
+| 4 | **Kênh API theo cách xác thực, không theo tài nguyên.** Module khai route trong móc `device`/`dashboard`/`customer`/`service`; guard gắn ở router của kênh nên module không thể quên | `app.module.ts`, `shared/module.ts` |
+| 5 | **Một route khách hàng, hai kênh.** `customer(router, channel)` gọi 2 lần → cùng handler phục vụ `/api/portal` (cookie) và `/api/mobile` (Bearer) | `buildCustomerRouter` |
+| 6 | **Cô lập dữ liệu theo nhà ở hàm kiểm quyền dùng chung**: nhà không thuộc quyền → 404, sai role → 403; mọi đường điều khiển (tay, automation, hẹn giờ, Trợ lý) đi qua cùng `requireDeviceAccess` | `homes/domain/access-policy.ts`, `devices/domain/device-access.ts` |
+| 7 | **Một nguồn logic xác thực thiết bị** cho HTTP và MQTT (bất biến 4) | `telemetry/domain/ingest-auth.ts`, `ingest-common.ts` |
+| 8 | **Một cửa gửi lệnh** `sendDeviceCommand`: kiểm loại tải, khoá, nhà tạm ngưng, online; ghi `device_commands`; chờ ack | `control/features/send-device-command/` |
+| 9 | **Ghi ≥ 2 bảng trong 1 transaction** (bất biến 9); việc chờ thiết bị (ack 5 s) để **ngoài** transaction | `withTransaction`, facade nhận `db?` |
+| 10 | **Secret không rời module `devices` dưới dạng giá trị**: module khác nhận closure `sign`/`verify` | `devices/domain/gateway-signer.ts`, `device-secret.repository.ts` là nơi duy nhất SELECT `secret_key` |
+| 11 | **Lỗi là mã ổn định**: `HttpError(status, "UPPER_SNAKE")`; client dịch sang tiếng Việt | `core/filters/error.filter.ts` |
+| 12 | **Không tin client và không tin LLM**: web/mobile chỉ ẩn nút; backend cưỡng chế quyền; Trợ lý AI chỉ đề xuất, backend quyết định từ câu gốc | `agent/domain/step-rules.ts`, `explicit-step.ts` |
+| 13 | **Phản ứng chéo module không đồng bộ qua `eventBus`**; việc cần kết quả ngay (quyền, audit) gọi đồng bộ qua facade | `shared/events/event-bus.ts` |
+| 14 | **Giành quyền nguyên tử bằng UPDATE có điều kiện** rồi kiểm số dòng (bộ đếm chống phát lại, claim, automation, lịch hẹn) thay vì khoá ứng dụng | `claimDeviceCounter`, `assignOwner`, engine automation |
+
+**Ngoại lệ có chủ đích:** module `legacy` (route Prototype) và `simulator` (đóng vai thiết bị) bỏ qua T1/T2; `seed/`,
+`scripts/` là composition nên được import mọi module.
+
+**Chưa làm so với thiết kế đích 2026-10:** danh mục (`device_type`, `sensor_type`, loại sự kiện, permission) vẫn là CHECK
+constraint + hằng TypeScript, chưa thành bảng dữ liệu; envelope response `{data, meta}` chưa thống nhất (mỗi route trả
+object riêng, lỗi thì thống nhất `{error, detail}`).
+
+---
+
+## 4. KIẾN TRÚC TỔNG THỂ & SƠ ĐỒ MODULE
+
+### 4.1. Tầng và hướng phụ thuộc
 
 ```mermaid
 flowchart TB
-    subgraph HIENTAI["HIỆN TẠI — không có ranh giới"]
-        R["Route Handler\n(routing + validate + SQL + log + notify + response)"]
-        DB1[("DB Pool — prototype MySQL, nay PostgreSQL\n(import trực tiếp)")]
-        R -->|"phụ thuộc trực tiếp, 2 chiều lẫn lộn"| DB1
-    end
-
-    subgraph MOIDE["ĐỀ XUẤT — 4 lớp tách biệt"]
-        P["Presentation\n(Controller — chỉ parse request/response)"]
-        A["Application\n(Service — orchestration, use-case)"]
-        D["Domain\n(Entity/Value Object — business rule thuần, không phụ thuộc framework)"]
-        I["Infrastructure\n(Repository impl, MQTT client, JWT, HMAC)"]
-        P --> A --> D
-        A --> I
-        I -.->|"implements interface định nghĩa ở Domain/Application"| A
-    end
+  subgraph COMP["Composition: main.ts, app.ts, app.module.ts, seed/, scripts/"]
+  end
+  subgraph MOD["modules/ (18 module)"]
+  end
+  subgraph CORE["core/ (auth context, http, ws, filters, health)"]
+  end
+  subgraph INFRA["infrastructure/ (database, mqtt, storage)"]
+  end
+  subgraph SHARED["shared/ (errors, validation, crypto, time, events, module)"]
+  end
+  subgraph CONF["config/env.ts"]
+  end
+  COMP --> MOD
+  MOD --> CORE
+  MOD --> INFRA
+  MOD --> SHARED
+  CORE --> INFRA
+  CORE --> SHARED
+  INFRA --> SHARED
+  INFRA --> CONF
+  CORE --> CONF
 ```
 
-**Kết luận:** codebase hiện tại nằm hoàn toàn ở trạng thái "Transaction Script" (Fowler) — chấp nhận được cho CRUD đơn giản 8 route, **không đủ khi số lượng use-case tăng lên 22 module** như yêu cầu đề bài — bắt buộc chuyển sang kiến trúc phân lớp trước khi thêm domain mới, nếu không nợ kỹ thuật sẽ nhân lên theo cấp số nhân số route mới.
+Luật L1: `config` không import gì; `shared` chỉ import `shared`; `infrastructure` → `config`, `shared`; `core` →
+`config`, `shared`, `infrastructure`; `modules` → mọi tầng trên + `index.ts` của module khác; không ai import
+`app.module.ts`. Phần lõi (`shared`, `core`) không bao giờ biết nghiệp vụ.
 
-### 1.13. Domain Separation
-
-**Không có domain nào được phân tách.** `devices` là bảng duy nhất gánh cả 2 khái niệm hoàn toàn khác nhau về vòng đời và quyền sở hữu: **Gateway** (hạ tầng mạng, thuộc về 1 Smart Home) và **Sensor** (thiết bị đo lường, thuộc về 1 Room trong Smart Home) — được phân biệt chỉ bằng 1 cột ENUM `device_type`. Không có khái niệm `Customer`, `SmartHome`, `Room` ở bất kỳ đâu trong code — đúng như `SMART_HOME_PRODUCT_ARCHITECTURE.md` mục 0.1 đã kết luận, đây là vấn đề gốc rễ cần giải quyết trước mọi vấn đề khác.
-
-### 1.14. Đánh giá theo góc nhìn AI-Ready
-
-> Nhìn lại toàn bộ 22 file backend **thuần qua lăng kính "có đủ khả năng sinh dữ liệu hành vi cho AI hay không"** — khác góc nhìn kiến trúc phân lớp/SOLID ở các mục trên. Thiết kế chi tiết đáp ứng các khoảng trống này ở Phần 18.
-
-| Khả năng cần cho AI | Hiện trạng | Kết luận |
-|---|---|---|
-| Ghi nhận lệnh điều khiển thiết bị (bật/tắt/chỉnh độ sáng) | Không tồn tại — chỉ có 1 chiều dữ liệu thiết bị→cloud (`POST /api/device/data`, `mqttDataService.ts`), không có API/topic nào cho chiều cloud→thiết bị, vì firmware hiện tại không có relay/actuator | **Thiếu hoàn toàn — phụ thuộc cứng vào `device_commands` (Phần 5) + MQTT `command` topic (Phần 10) trước khi AI có gì để học** |
-| Phân biệt nguồn hành động (manual/automation/voice/...) | Không có — `devices.ts` PATCH `/:id/status` và `mqttDataService.ts` không có khái niệm `source`, chỉ biết "ai gọi API" chứ không biết "loại hành vi" | Thiếu — thiết kế ở Phần 18.2 (Event Envelope) |
-| Lưu trạng thái trước/sau mỗi thay đổi (`previous_state`/`new_state`) | Không có — `deviceStatus.ts` chỉ giữ 1 cache trạng thái hiện tại (`Set<number>`), không có lịch sử chuyển trạng thái | Thiếu — thiết kế ở Phần 18.2-18.3 |
-| Event-driven / Event Bus | Không có — mọi thay đổi trạng thái (`devices.ts:196-268`) gọi hàm trực tiếp tuần tự (ghi audit log → tạo notification), không phải publish event cho nhiều subscriber độc lập | Thiếu — thiết kế ở Phần 18.2 |
-| Log hành vi sử dụng (khác log bảo mật) | Không có — `audit_log` chỉ có 9 loại sự kiện thiên về bảo mật/vận hành, không loại nào mang ý nghĩa hành vi (`LIGHT_TURNED_ON`, `BRIGHTNESS_CHANGED`) | Thiếu — thiết kế ở Phần 18.3 |
-| Giữ lịch sử dài hạn (không tự xoá) | Không — `DATA_RECV` (loại gần nhất với "dữ liệu sử dụng") bị giới hạn cứng 150 bản ghi/thiết bị qua `logDataRecvWithPrune` (`auditLogger.ts:23-64`), phá huỷ chính xác loại dữ liệu chuỗi thời gian dài hạn AI cần nhất | Thiếu — vi phạm trực tiếp nguyên tắc "Raw Data không được ghi đè" (Phần 18.1) |
-
-**Kết luận:** hệ thống hiện tại **hoàn toàn chưa sẵn sàng cho AI** — không phải vì thiếu 1-2 cột, mà vì thiếu cả tầng dữ liệu hành vi (chỉ có tầng dữ liệu đo lường). Đây không phải bất thường ở giai đoạn hiện tại (MVP phần cứng chỉ có sensor), nhưng là lý do bắt buộc phải thiết kế đúng **ngay từ đầu giai đoạn thương mại hoá** — xem thiết kế đầy đủ ở Phần 18.
-
----
-
-## 2. BẢNG TỔNG HỢP VẤN ĐỀ
-
-| # | Vấn đề | Mức độ | Vị trí | Hướng khắc phục |
-|---|---|---|---|---|
-| 1 | `GET /api/device/sensors` rò rỉ secret_key toàn hệ thống cho mọi gateway | **Nghiêm trọng — bảo mật multi-tenant** | `sensors.routes.ts:24-26` | Phần 9.3 — thay bằng whitelist theo `home_id`/`gateway_id` |
-| 2 | Không có domain Customer/SmartHome/Room | Nghiêm trọng | Toàn bộ schema + route | Phần 5 |
-| 3 | RBAC chỉ 2 role, Operator quyền ngang Admin trên mọi dữ liệu | Nghiêm trọng | `rbac.ts`, mọi route dùng `requireRole` | Phần 8 |
-| 4 | Không có layer Service/Repository — Transaction Script thuần | Cao | Toàn bộ `routes/*.ts` | Phần 3, 4 |
-| 5 | Logic xác thực+ingest trùng lặp 2 nơi (HTTP vs MQTT) | Cao | `validateDevice.ts` vs `mqttDataService.ts` | Phần 6.10 — hợp nhất vào `DeviceIngestService` |
-| 6 | Secret key lưu plaintext trong DB | Cao (bảo mật) | `001_schema.sql:34` | Phần 17 |
-| 7 | Không có Refresh Token, không có Mobile Auth | Cao | `auth.ts` | Phần 7 |
-| 8 | Không có Provision/Activation/Pairing service nào | Nghiêm trọng | — chưa tồn tại | Phần 6.7–6.9, 16 |
-| 9 | MQTT chỉ có topic "data" 1 chiều, không TLS, không ACL theo home | Nghiêm trọng | `mqttDataService.ts`, mosquitto conf | Phần 10, 17 |
-| 10 | Không có OTA/Firmware module | Nghiêm trọng | — chưa tồn tại | Phần 11 |
-| 11 | Không có Automation/Scene/Schedule module | Cao | — chưa tồn tại | Phần 12 |
-| 12 | Notification hard-code `target_role='admin'` | Trung bình | `notificationService.ts:20`, `notifications.ts` | Phần 13 |
-| 13 | 1 bảng `audit_log` gộp mọi loại log | Cao | `001_schema.sql:79-90` | Phần 14 |
-| 14 | Rate limiter & cache online-device chỉ đúng khi chạy 1 instance | Cao (scalability) | `app.ts`, `deviceStatus.ts` | Phần 18 — chuyển Redis |
-| 15 | Không có Monitoring module (RSSI/CPU/Memory/WiFi/MQTT) | Cao | — chưa tồn tại | Phần 15 |
-| 16 | `ws` dependency chết, không có kênh real-time nào cho Dashboard | Trung bình | `package.json:27` | Phần 15/16 — dùng cho Live Monitoring |
-| 17 | `connectionLimit: 10` cứng, không theo tải | Trung bình | `db.ts:16` | Phần 18 |
-| 18 | Không tách namespace API theo kênh (Dashboard/Mobile/Device) | Nghiêm trọng | `routes/index.ts` | Phần 9 |
-| 19 | Không có Camera module | Trung bình (chưa MVP bắt buộc) | — chưa tồn tại | Phần 6.19 |
-| 20 | `mqttTracker.ts` phụ thuộc định dạng log `$SYS` giòn, dễ gãy khi đổi broker | Thấp-Trung bình | `mqttTracker.ts:6` | Phần 15 — thay bằng heartbeat topic chuẩn |
-| 21 | Không có Device Command capability (chiều điều khiển cloud→thiết bị) | Nghiêm trọng (chặn AI) | — chưa tồn tại | Phần 18.1 — phụ thuộc `device_commands` + MQTT `command` topic |
-| 22 | Không có Event Bus/Event Sourcing, không phân biệt nguồn hành động (`source`), không lưu `previous_state`/`new_state` | Cao (chặn AI) | Toàn bộ route handler | Phần 18.2 — Event Envelope + Event Store |
-
----
-
-## 3. NGUYÊN TẮC KIẾN TRÚC MỚI
-
-> Từ Phần 3 trở đi, khi nói "hiện tại" về file backend (`rbac.ts`, `routes/index.ts`, `mqttTracker.ts`…) là nói về Prototype; hiện trạng code xem `backend/src/modules/README.md`.
-
-1. **Phân lớp bắt buộc: Controller → Service → Repository → Domain Entity.** Controller chỉ parse/validate request và gọi Service; Service chứa toàn bộ business rule; Repository là lớp duy nhất được phép biết SQL; Domain Entity là kiểu dữ liệu thuần, không phụ thuộc Express/PostgreSQL.
-2. **1 domain = 1 module.** Mỗi module trong Phần 6 sở hữu route/controller/service/repository riêng, giao tiếp với module khác qua interface rõ ràng (không import chéo repository của module khác).
-3. **Tenant isolation là ràng buộc ở tầng Repository, không phải "nhớ lọc" ở tầng route.** Mọi query trên bảng thuộc phạm vi 1 Smart Home bắt buộc nhận `home_id` làm tham số bắt buộc (compile-time), không optional.
-4. **1 nguồn sự thật cho logic xác thực thiết bị.** `DeviceIngestService` dùng chung cho cả đường HTTP fallback và đường MQTT chính — xoá bỏ duplicate logic đã nêu ở vấn đề #5.
-5. **Namespace API tách theo kênh xác thực**, không tách theo tài nguyên: `/api/dashboard/**` (session cookie, Admin/Operator), `/api/mobile/**` (JWT Bearer, User), `/api/device/**` (HMAC, firmware) — đúng nguyên tắc đã chốt ở `SMART_HOME_PRODUCT_ARCHITECTURE.md`.
-6. **Danh mục (device_type, sensor_type, room_type, event_type log, permission) đều là dữ liệu trong bảng, không hard-code trong code.**
-7. **Mọi hành động Operator trên 1 Smart Home cụ thể đi qua Policy Check `operator_home_access`** — không có "quyền ngầm định" theo role hệ thống đơn thuần.
-8. **Log được phân loại theo mục đích và vòng đời (retention) khác nhau**, không gộp chung 1 bảng.
-
----
-
-## 4. KIẾN TRÚC TỔNG THỂ & MODULE DIAGRAM
+### 4.2. Kênh → module
 
 ```mermaid
-flowchart TB
-    subgraph CLIENTS["Client Layer"]
-        WEB["Web Dashboard\n(Admin/Operator)"]
-        MOB["Mobile App\n(User)"]
-        FW["Firmware\n(Gateway/Node/Camera)"]
-    end
-
-    subgraph EDGE["Edge"]
-        NGX["Nginx / API Gateway\nRate-limit theo namespace (Redis-backed)"]
-    end
-
-    subgraph API["API Layer (Controller)"]
-        DAPI["/api/dashboard/**"]
-        MAPI["/api/mobile/**"]
-        DVAPI["/api/device/**"]
-    end
-
-    subgraph APP["Application Layer (22 Service Module — Phần 6)"]
-        AUTH["Auth Service"]
-        RBAC["RBAC Service"]
-        CUST["Customer Service"]
-        HOME["Smart Home Service"]
-        ROOM["Room Service"]
-        GW["Gateway Service"]
-        PROV["Provision Service"]
-        ACT["Activation Service"]
-        PAIR["Pairing Service"]
-        DEV["Device Service"]
-        TEL["Telemetry Service"]
-        NOTI["Notification Service"]
-        AUTO["Automation Service"]
-        SCENE["Scene Service"]
-        SCHED["Schedule Service"]
-        OTA["OTA Service"]
-        FW_SVC["Firmware Service"]
-        CAM["Camera Service"]
-        MON["Monitoring Service"]
-        AUD["Audit Service"]
-        LOG["Log Service"]
-        AI["AI Service (Reserved)"]
-    end
-
-    subgraph INFRA["Infrastructure Layer"]
-        REPO[("Repository Layer\n(1 repo / bảng, SQL tập trung)")]
-        MQTTC["MQTT Client Wrapper"]
-        JWTLIB["JWT/HMAC/Crypto Utils"]
-        QUEUE["Job Queue\n(BullMQ/Redis — OTA rollout, bulk notify)"]
-        CACHE["Redis Cache\n(online-device, rate-limit, session)"]
-    end
-
-    subgraph DATA["Data Layer"]
-        SQLDB[("PostgreSQL 16\nSchema mới — xem DATABASE_REFACTOR_SMARTHOME.md")]
-        TSDB[("Time-series Store\n(rollup/partition — Telemetry)")]
-        OBJSTORE[("Object Storage\nFirmware binary, Camera snapshot")]
-    end
-
-    subgraph IOT["IoT / MQTT Layer"]
-        BK1["Broker 1 — Sensor↔Gateway (ESP-NOW/Local, không TLS bắt buộc nội bộ)"]
-        BK2["Broker MQTT — Gateway↔Backend (TLS bắt buộc, ACL theo home_id)"]
-    end
-
-    WEB --> NGX --> DAPI
-    MOB --> NGX --> MAPI
-    FW --> BK1 --> BK2 --> DVAPI
-
-    DAPI & MAPI --> AUTH & RBAC
-    DAPI --> CUST & HOME & ROOM & GW & PROV & ACT & OTA & FW_SVC & AUTO & SCENE & SCHED & MON & AUD & LOG & NOTI
-    MAPI --> HOME & ROOM & DEV & TEL & AUTO & SCENE & NOTI & PAIR
-    DVAPI --> DEV & TEL & GW & PAIR & OTA & CAM
-
-    APP --> REPO
-    APP --> MQTTC
-    APP --> QUEUE
-    APP --> CACHE
-    REPO --> SQLDB
-    TEL --> TSDB
-    FW_SVC --> OBJSTORE
-    CAM --> OBJSTORE
-    MQTTC <--> BK2
+flowchart LR
+  subgraph CH["Kênh"]
+    DEV["/api/device<br/>(HMAC)"]
+    DASH["/api/dashboard<br/>(cookie nhân viên)"]
+    CUS["/api/portal + /api/mobile<br/>(khách)"]
+    SVC["/api/service<br/>(token dịch vụ)"]
+    WS["WebSocket"]
+  end
+  DEV --> telemetry & camera
+  DASH --> identity & homes & devices & control & automation & ota & audit & stats & notifications & recommendations & simulator & aiusage["ai-usage"]
+  CUS --> identity & homes & devices & telemetry & camera & control & automation & schedules & recommendations & notifications & agent
+  SVC --> agent & aiusage
+  WS --> realtime & camera
 ```
 
-**Nguyên tắc đọc diagram:** lớp `APP` (22 service) là nơi duy nhất chứa business rule; lớp `API` chỉ điều hướng request tới đúng service theo namespace; lớp `INFRA`/`DATA` bị đảo hướng phụ thuộc (Dependency Inversion) — Service định nghĩa interface Repository cần, Infrastructure implement interface đó, không phải ngược lại như code hiện tại.
+### 4.3. Phụ thuộc giữa module (import qua `index.ts`, đếm từ code)
+
+| Module | Gọi tới | Ví dụ |
+|---|---|---|
+| `agent` | `schedules`, `devices`, `homes`, `identity`, `telemetry`, `notifications`, `audit` | `insertAgentSchedules` + `executeScheduleNow`; `requireDeviceAccess`; `requireActingUser` |
+| `automation` | `control`, `devices`, `homes`, `notifications`, `audit` | Thực thi luật bằng `sendDeviceCommand`; thông báo `AUTOMATION_TRIGGERED/FAILED` |
+| `schedules` | `control`, `devices`, `homes`, `identity`, `notifications`, `audit` | Chạy lịch bằng `sendDeviceCommand`, kiểm lại quyền người tạo; thông báo `SCHEDULE_*` |
+| `camera` | `control`, `devices`, `identity`, `telemetry`, `notifications`, `audit` | `publishSessionCommand` (`live_start/stop`), signer gateway, xác thực người xem WS |
+| `control` | `devices`, `homes`, `telemetry`, `audit` | Signer gateway, `assertHomeWritable`, `getRoomClimate` cho dòng hành vi |
+| `telemetry` | `devices`, `homes`, `notifications`, `audit` | HMAC + bộ đếm + `last_seen` (devices) |
+| `devices` | `homes`, `notifications`, `audit` | `requireHomeMember` trong `requireDeviceAccess` |
+| `homes` | `devices`, `automation`, `identity`, `notifications`, `audit` | Đăng ký gateway tạo thiết bị; tìm khách |
+| `identity` | `homes`, `notifications`, `audit` | Operator đăng nhập → báo Admin |
+| `recommendations` | `automation`, `homes`, `identity`, `notifications`, `audit` | Chấp nhận gợi ý → tạo `automation_rule` |
+| `ota` | `control`, `homes`, `notifications`, `audit` | `publishOtaCommand`; phạm vi Operator |
+| `stats` | `homes`, `identity`, `ota`, `notifications`, `audit` | Đếm cho console |
+| `realtime` | `homes`, `identity` | Lọc sự kiện theo nhà được phép |
+| `notifications` | `homes` | Danh sách thành viên để báo cả nhà |
+| `simulator` | `control`, `devices`, `telemetry`, `notifications`, `audit` | Đóng vai firmware |
+| `ai-usage` | `audit` | — |
+| `legacy` | `devices`, `identity`, `audit` | Route cũ |
+
+`audit` không gọi module nào (lá). Vòng import có tồn tại (vd `homes` ↔ `devices`) và hợp lệ nhờ luật C1.
+
+Phản ứng không đồng bộ (event bus): `telemetry` → `automation` (luật ngưỡng), `realtime` (Mobile); `appliance_changed` →
+`control/record-behavior`; `notification`, `home_changed`, `camera_snapshot`, `device_state` → `realtime`.
+
+### 4.4. Triển khai (Docker Compose)
+
+| Service | Image / cổng | Vai trò |
+|---|---|---|
+| `nginx` | 80 → 301, 443 (TLS, `web.crt`) | Cửa vào duy nhất cho web, mobile, thiết bị HTTPS; chặn `/api/service` từ ngoài |
+| `backend` | `:5000` nội bộ (dev publish 5000) | API + worker + WebSocket |
+| `postgres` | PostgreSQL 16, host 5433 | Dữ liệu |
+| `mqtt-broker` | Mosquitto, 8883 | Broker mTLS + ACL |
+| `agent` | FastAPI `:8000` nội bộ | Trợ lý AI (STT + LLM) |
+| `frontend-admin`, `frontend-operator`, `frontend-user` | Next.js `:3000` nội bộ (dev 3001–3003) | 3 cổng web |
+
+Dev: `compose.yaml` (bind-mount, hot reload). Prod: `compose.prod.yaml` (không publish cổng nội bộ, volume `firmware_data`,
+`snapshot_data`). Phương án VPS: [DEPLOY_VPS](../guides/DEPLOY_VPS.md).
 
 ---
 
 ## 5. DOMAIN DESIGN
 
-> Chi tiết đầy đủ từng bảng/cột đã đặc tả ở `DATABASE_REFACTOR_SMARTHOME.md` Phần 7 và `SMART_HOME_PRODUCT_ARCHITECTURE.md` Phần 8 — phần này chỉ tóm tắt **ranh giới domain** để phân định phạm vi của 22 service ở Phần 6, tránh 2 service đọc/ghi chồng lấn cùng 1 bảng.
+### 5.1. Mô hình domain hiện tại
 
 ```mermaid
 erDiagram
-    CUSTOMER ||--o{ SMART_HOME : owns
-    SMART_HOME ||--o{ SMART_HOME_MEMBER : ""
-    SMART_HOME ||--o{ ROOM : has
-    SMART_HOME ||--o{ GATEWAY : has
-    ROOM ||--o{ DEVICE : contains
-    GATEWAY ||--o{ DEVICE : bridges
-    DEVICE ||--o{ SENSOR : exposes
-    SENSOR ||--o{ TELEMETRY : produces
-    DEVICE ||--o{ DEVICE_COMMAND : receives
-    SMART_HOME ||--o{ AUTOMATION_RULE : defines
-    SMART_HOME ||--o{ SCENE : defines
-    SCENE ||--o{ SCENE_DEVICE : ""
-    AUTOMATION_RULE ||--o{ SCHEDULE : "trigger loại schedule"
-    DEVICE_TYPE ||--o{ FIRMWARE : targets
-    DEVICE ||--o{ OTA_JOB : ""
-    SMART_HOME ||--o{ ALERT : ""
-    USER ||--o{ NOTIFICATION : receives
+  USERS ||--o| CUSTOMERS : "role=user có hồ sơ"
+  USERS ||--o{ SMART_HOME_MEMBERS : "là thành viên"
+  SMART_HOMES ||--o{ SMART_HOME_MEMBERS : ""
+  SMART_HOMES ||--o{ ROOMS : "có"
+  SMART_HOMES ||--o{ DEVICES : "chứa"
+  ROOMS ||--o{ DEVICES : "đặt trong"
+  DEVICES ||--o{ DEVICES : "gateway_device_id"
+  DEVICES ||--o{ SENSOR_DATA : "số đo"
+  DEVICES ||--o{ DEVICE_COMMANDS : "nhận lệnh"
+  SMART_HOMES ||--o{ ACTIVATION_TOKENS : "mã claim"
+  SMART_HOMES ||--o{ AUTOMATION_RULES : ""
+  SMART_HOMES ||--o{ SCHEDULED_ACTIONS : ""
+  SMART_HOMES ||--o{ USER_BEHAVIOR_LOGS : ""
+  USERS ||--o{ OPERATOR_HOME_ACCESS : "grant Operator"
 ```
 
-| Domain | Sở hữu bảng chính | Ranh giới |
+**Một bảng `devices` cho mọi loại thiết bị**, phân biệt bằng 3 cột:
+
+| Cột | Giá trị | Ý nghĩa |
 |---|---|---|
-| **Identity & Access** | `users`, `roles`, `permissions`, `role_permissions` | Không biết gì về Smart Home — chỉ quản lý danh tính + quyền hệ thống |
-| **Customer & Home** | `customers` (nếu tách khỏi `users`), `smart_homes`, `smart_home_members`, `operator_home_access` | Sở hữu khái niệm "ai truy cập được nhà nào" |
-| **Spatial** | `rooms`, `room_types` | Thuộc 1 `smart_home_id`, không biết gì về Gateway/MQTT |
-| **Infrastructure thiết bị** | `gateways`, `devices`, `device_types`, `sensor_types`, `device_sensors` | Biết `room_id`/`home_id` nhưng không chứa business rule tự động hoá |
-| **Telemetry** | `telemetry`, `telemetry_hourly_rollup`, `telemetry_daily_rollup` | Tách biệt hoàn toàn khỏi domain thiết bị để cho phép archive/partition độc lập |
-| **Provisioning** | `activation_tokens`, `activation_logs`, `gateway_provision`, `device_pairing`, `wifi_profiles` | Vòng đời riêng (tồn tại ngắn hạn), không lẫn với domain vận hành hàng ngày |
-| **Automation** | `automation_rules`, `automation_conditions`, `automation_actions`, `automation_history`, `scenes`, `scene_devices`, `schedules` | Đọc dữ liệu Device/Telemetry qua interface, không được viết thẳng vào bảng device |
-| **OTA** | `firmware`, `ota_jobs`, `ota_history` | Biết `device_type_id`, không biết gateway cụ thể nào đang chạy gì tại runtime (hỏi Monitoring) |
-| **Notification** | `notifications`, `notification_logs` | Chỉ nhận sự kiện từ service khác qua interface `publish(event)`, không tự query DB nghiệp vụ |
-| **Monitoring** | Không có bảng riêng (đọc `last_seen`, `rssi`, `mqtt_connected` snapshot) + cache Redis | Chỉ đọc, không ghi domain khác |
-| **Logging/Audit** | `audit_logs`, `gateway_logs`, `provision_logs`, `mqtt_logs`, `security_logs`, `automation_logs`, `ota_logs`, `api_logs`, `activity_logs` | Ghi-only từ góc nhìn service khác (write-append), đọc qua Log Service |
+| `device_type` | `gateway` · `sensor` | Danh tính giao thức: ai ký gói (secret gateway hay secret node) |
+| `category` | `gateway` · `sensor` · `relay` · `camera` · `door_contact` | Vai trò sản phẩm, hiển thị |
+| `appliance` | `lamp` · `fan` · `curtain` · `ac` (chỉ `relay`) | Loại tải Node điều khiển |
+
+Một Node phòng khách thật = 1 dòng `sensor` (`node-living-01`, ký số đo) + 4 dòng `relay` (`node-living-01-lamp|fan|curtain|ac`,
+gắn với node theo tiền tố UID; relay không tự ký — lệnh ký bằng secret gateway). Relay và camera trỏ về gateway qua
+`gateway_device_id`. Cột `node_uid` chỉ dùng cho nhà KIT tạo trên console (thiết bị logic cùng phòng chung một node). Trạng thái tải nằm ngay trên dòng:
+`power_state`, `ac_setpoint` (16–30), `ac_codes` (bitmask ô mã IR đã học), `curtain_pos` (0–100).
+
+### 5.2. Ranh giới domain → module → bảng
+
+| Domain | Module | Bảng sở hữu | Ranh giới |
+|---|---|---|---|
+| Danh tính | `identity` | `users`, `customers`, `refresh_tokens` | Không biết về nhà; chỉ danh tính, phiên, hồ sơ, nhân viên |
+| Nhà & quyền | `homes` | `smart_homes`, `rooms`, `smart_home_members`, `member_device_access`, `operator_home_access`, `activation_tokens`, `activation_logs` | Nguồn sự thật "ai làm được gì ở nhà nào"; claim; đăng ký gateway |
+| Thiết bị | `devices` | `devices`, `device_tokens` | Sổ thiết bị, secret, bộ đếm chống phát lại, online/offline, heartbeat |
+| Số đo | `telemetry` | `sensor_data`, `telemetry_history` | Ingest + lưu + rollup; không quyết định quyền |
+| Camera | `camera` | `camera_snapshots` (+ file JPEG trên đĩa) | Ảnh, sự kiện chuyển động, relay khung trực tiếp |
+| Điều khiển | `control` | `device_commands`, `user_behavior_logs` | Lệnh, ack, dữ liệu hành vi |
+| Tự động hoá | `automation` | `automation_rules`, `automation_history` | Luật lặp lại |
+| Hẹn giờ | `schedules` | `scheduled_actions` | Lịch một lần (người dùng + Trợ lý) |
+| Trợ lý AI | `agent` | `agent_requests` | Luật tất định, bước chờ xác nhận |
+| Gợi ý | `recommendations` | `recommendation_history`, `user_feedback` | Gợi ý thói quen, không điều khiển |
+| Thông báo | `notifications` | `notifications` | Ghi + phát sự kiện |
+| OTA | `ota` | `firmware`, `ota_jobs`, `ota_history` | Phiên bản, đợt triển khai |
+| Nhật ký | `audit` | `audit_log` | `logEvent` cho mọi module, Log Center |
+| Chi phí LLM | `ai-usage` | `ai_usage_logs`, `ai_model_prices`, `ai_usage_settings` | Số liệu, không lưu prompt |
+| — | `stats`, `realtime`, `simulator`, `legacy` | không sở hữu bảng | Đọc tổng hợp / phát sự kiện / mô phỏng / route cũ |
+
+Chi tiết cột, ràng buộc, index: [Database](DATABASE_REFACTOR_SMARTHOME.md) §7.
 
 ---
 
-## 6. SERVICE DESIGN — 22 MODULE
+## 6. MODULE — TRÁCH NHIỆM, FEATURE, WORKER
 
-| # | Service | Trách nhiệm chính | Phụ thuộc | Ghi chú kế thừa từ code Prototype |
+### 6.1. Bảng 18 module
+
+| # | Module | Trách nhiệm | Feature chính | Worker |
 |---|---|---|---|---|
-| 1 | **Auth Service** | Đăng nhập Dashboard (session cookie) + Đăng nhập Mobile (JWT+Refresh), đăng xuất, refresh token rotation | User Repository, JWT util, Redis (refresh token store) | Kế thừa cơ chế chống user-enumeration (`dummyHash`) từ `auth.ts:28-31` — **giữ nguyên nguyên lý này** |
-| 2 | **RBAC Service** | Kiểm tra permission theo `role_id` + `operator_home_access`; cấp/thu hồi quyền Operator có thời hạn | Roles/Permissions Repository, Home Access Repository | Thay thế hoàn toàn `middleware/rbac.ts` của Prototype (nay `modules/legacy/middleware/require-role.ts`, chỉ cho route cũ) (chỉ check role tĩnh) |
-| 3 | **Customer Service** | CRUD khách hàng, tra cứu lịch sử mua hàng/kích hoạt | Customer Repository, Smart Home Service (read-only) | Module hoàn toàn mới |
-| 4 | **Smart Home Service** | CRUD Smart Home, quản lý `smart_home_members`, chuyển quyền sở hữu | Smart Home Repository, Room Service | Module hoàn toàn mới — thay thế tư duy "devices phẳng" |
-| 5 | **Room Service** | CRUD Room trong 1 Smart Home, gán/di chuyển Device giữa các Room | Room Repository, Device Service (interface) | Module hoàn toàn mới |
-| 6 | **Gateway Service** | CRUD Gateway, cập nhật trạng thái/firmware/RSSI, factory reset, replace gateway | Gateway Repository, Monitoring Service | Kế thừa 1 phần logic status từ `devices.ts` (khi `device_type='gateway'`) |
-| 7 | **Provision Service** | Tạo Smart Home `unclaimed`, sinh cấu trúc Room/Device theo template Package, xuất kho | Smart Home Service, Room Service, Gateway Service, Activation Service | Module hoàn toàn mới (đặc tả đầy đủ ở `SMART_HOME_PRODUCT_ARCHITECTURE.md` Phần 5) |
-| 8 | **Activation Service** | Sinh/validate Activation Token + QR, xử lý Claim Home, Gateway Replace, Ownership Transfer | Activation Token Repository, Smart Home Service | Module hoàn toàn mới |
-| 9 | **Pairing Service** | Xử lý Node/Camera Pairing (ESP-NOW/Local-AP), whitelist theo `home_id`, cửa sổ pairing có thời hạn | Device Pairing Repository, MQTT Client | Module hoàn toàn mới, đặc tả kỹ thuật ở `SMART_HOME_WIFI_PROVISIONING.md` Phần 9 |
-| 10 | **Device Service** | CRUD Device (Sensor/Relay/Camera/Door Contact...), đổi tên, gán Room, đổi trạng thái | Device Repository, Device Type Repository | Kế thừa phần lớn logic `devices.ts` GET/PATCH/DELETE, tổng quát hoá khỏi ENUM cứng |
-| 11 | **Telemetry Service** | Nhận dữ liệu cảm biến chuẩn hoá theo `sensor_type`, query lịch sử, trigger rollup | Telemetry Repository, Time-series Store | Thay thế `sensor_data` phẳng — tổng quát hoá khỏi `temperature`/`humidity` hard-code |
-| 12 | **Notification Service** | Nhận event từ mọi service khác, quyết định kênh gửi (Push/Email/In-app), lưu lịch sử | Notification Repository, Push Gateway (FCM/APNs), Email Provider | Mở rộng từ `notificationService.ts` — bỏ hard-code `target_role='admin'`, gửi theo `user_id` |
-| 13 | **Automation Service** | Đánh giá Rule Engine (IF Condition THEN Action), CRUD rule | Automation Repository, Device Service (để thực thi action), Telemetry Service (để đánh giá condition) | Module hoàn toàn mới |
-| 14 | **Scene Service** | CRUD Scene (nhóm nhiều lệnh thiết bị chạy cùng lúc, kích hoạt thủ công/1 chạm) | Scene Repository, Device Service | Module hoàn toàn mới |
-| 15 | **Schedule Service** | Trigger theo thời gian (cron-like) cho Automation/Scene | Schedule Repository, job scheduler (node-cron/BullMQ repeatable job) | Module hoàn toàn mới |
-| 16 | **OTA Service** | Điều phối rollout firmware, theo dõi tiến trình, rollback | OTA Job Repository, Firmware Service, MQTT Client, Job Queue | Module hoàn toàn mới |
-| 17 | **Firmware Service** | CRUD phiên bản firmware, checksum, lưu trữ binary | Firmware Repository, Object Storage | Module hoàn toàn mới |
-| 18 | **Camera Service** | Quản lý metadata Camera, snapshot request, motion event | Camera Repository, Object Storage, MQTT Client | Module hoàn toàn mới (theo `cameras` table ở `SMART_HOME_PRODUCT_ARCHITECTURE.md` mục 8.2) |
-| 19 | **Monitoring Service** | Tổng hợp trạng thái realtime: Gateway online/offline, RSSI, CPU/Memory (nếu firmware báo cáo), MQTT connection, heartbeat | Redis Cache, MQTT Client (subscribe heartbeat topic) | Thay thế `deviceStatus.ts` (cache in-memory 1-instance) bằng Redis-backed, thêm chỉ số mới |
-| 20 | **Audit Service** | Ghi & truy vấn sự kiện bảo mật/nghiệp vụ quan trọng cần bằng chứng (ai làm gì, khi nào) | Audit Log Repository | Kế thừa `auditLogger.ts` — tách khỏi `DATA_RECV` tần suất cao (chuyển log đó sang Log Service/Monitoring) |
-| 21 | **Log Service** | Ghi & truy vấn 9 loại log vận hành (Gateway/Provision/Device/API/MQTT/Automation/OTA/System/Error), quản lý retention | Log Repository (nhiều bảng), tuỳ chọn ELK/Loki | Mở rộng khỏi 1 bảng `audit_log` hiện tại — xem Phần 14 |
-| 22 | **AI Service (Reserved)** | *Hiện thực hoá chi tiết ở Phần 18*: Behavior Log Projector, Feature Engineering, Inference, Recommendation — quan sát hành vi, phát hiện mẫu, đề xuất Automation (không bao giờ tự điều khiển) | Telemetry Service, Log Service (read-only), Event Bus | Chưa scope MVP để chạy model thật (V3) — nhưng **Event Sourcing/Behavior Logging phải bật từ V2** (Phần 18.8) để tích luỹ dữ liệu ngay từ đầu |
+| 1 | `identity` | Tài khoản, đăng nhập 3 kênh, refresh token, hồ sơ khách, nhân viên, guard | login, register, logout, refresh-session, get-me, get/update-profile, change-password, list/create/update/delete-staff, search-customers, get-customer-detail · `guards/` | refreshTokenRetention |
+| 2 | `homes` | Nhà, phòng, thành viên/lời mời, quyền trong nhà, grant Operator, mã kích hoạt, claim, đăng ký gateway | list-my-homes, get-home-overview, update-home, get-room, rename-room, list/invite/update/remove-member, leave-home, list/accept/decline-invitation, claim-home, list/create/get/update-smart-home, register-gateway, assign-owner, issue/revoke-activation-code, request-home-access, list/grant/revoke-operator-grant | — |
+| 3 | `devices` | Sổ thiết bị, secret + HMAC, bộ đếm, online/offline, heartbeat, quyền theo thiết bị | get-device-detail, rename-device, list-console-devices, get-console-device-detail, set-device-status, update-device, remove-device, list-gateways, get-gateway-detail, gateway-heartbeat, presence-monitor, seal-secrets | deviceMonitor, gatewayHeartbeat, secretSealer |
+| 4 | `telemetry` | Nhận số đo (MQTT + HTTP dự phòng), lưu, dọn, rollup, đọc chuỗi số đo | ingest-mqtt, ingest-http, get-device-telemetry, purge-old-telemetry, rollup-telemetry · facade `getRoomClimate` | mqttDataService, retentionJob, telemetryRollup |
+| 5 | `camera` | Ảnh chụp, sự kiện chuyển động, xem trực tiếp | ingest-snapshot, list-camera-snapshots, get-snapshot-image, camera-event, purge-old-snapshots, live-relay | cameraEventConsumer, snapshotRetention |
+| 6 | `control` | Lệnh thiết bị/gateway, ack, lệnh OTA, lệnh phiên camera, dữ liệu hành vi | send-device-command, send-gateway-command, publish-ota-command, publish-session-command, command-ack, record-behavior | commandAckListener, behaviorRecorder |
+| 7 | `automation` | Luật IF/THEN (giờ, ngưỡng), engine, màn quản trị | list/create/update/delete-automation, get-automation-history, list-console-automations, toggle-automation, run-automation-engine | automationEngine |
+| 8 | `schedules` | Hẹn giờ một lần (≤ 7 ngày, ≤ 50 lịch chờ/nhà) | list-schedules, create-schedule, cancel-schedule, run-schedules · facade `resolveWhen`, `insertAgentSchedules`, `executeScheduleNow` | scheduleRunner |
+| 9 | `recommendations` | Gợi ý thói quen thống kê | list-suggestions, accept-suggestion, dismiss-suggestion, run-habit-suggestions | habitSuggestionJob |
+| 10 | `notifications` | Thông báo khách (theo user) và nhân viên (theo role) | list-notifications, mark-notifications-read, list-staff-notifications, mark-staff-notifications-read · facade `notifyUser/notifyHomeMembers/notifyStaff` | — |
+| 11 | `ota` | Firmware, đợt triển khai, rollback | list/upload/update-firmware, list/create/rollback-deployment | — |
+| 12 | `audit` | Ghi + tra cứu nhật ký | list-logs, delete-logs · `logEvent` | — |
+| 13 | `stats` | Số liệu console | get-badges, get-operator-stats, get-admin-stats | — |
+| 14 | `ai-usage` | Token, độ trễ, lỗi, chi phí LLM/STT của Agent; bảng giá; ngân sách ngày | ingest-usage, get-usage-summary, list-usage-calls, list/save/delete-model-price, sync-model-prices, update-usage-settings | — |
+| 15 | `agent` | Luật tất định của Trợ lý AI, bước chờ xác nhận | get-agent-context, create-agent-request, get/confirm/reject-agent-request | — |
+| 16 | `realtime` | WebSocket `/api/mobile/ws`, lọc sự kiện theo nhà | mobile-ws | — |
+| 17 | `simulator` | Thiết bị ảo `is_simulated = 1` khi demo không có phần cứng | get-simulator-status, simulate-device-power, simulate-door, simulator-engine | simulator |
+| 18 | `legacy` | Route Prototype cho `tests/security/attack_demo*.sh` | `/api/{auth,devices,audit-log,users,notifications}` (không tách feature) | — |
+
+### 6.2. Thiết kế đích "22 service" (2026-10) → hiện trạng
+
+| Service đích | Hiện thực ở | Trạng thái |
+|---|---|---|
+| Auth, RBAC | `identity` (guard, phiên), `homes/domain/permissions.ts` + `access-policy.ts` | Có |
+| Customer | `identity` (search-customers, get-customer-detail) | Có (chỉ đọc trên console) |
+| Smart Home, Room | `homes` | Có |
+| Gateway, Device | `devices` (+ register-gateway ở `homes`) | Có |
+| Provision | `homes/register-gateway`, `scripts/register-hardware.ts` | Một phần — chưa provision Wi-Fi qua app |
+| Activation | `homes` (issue/revoke-activation-code, claim-home) | Có |
+| Pairing | — | **Chưa làm** (ghép Node bằng NVS nạp tay) |
+| Telemetry | `telemetry` | Có |
+| Notification | `notifications` | Có (in-app + WS); push/email **chưa làm** |
+| Automation | `automation` | Có (1 điều kiện, 1 hành động/luật) |
+| Scene | — | **Chưa làm** |
+| Schedule | `schedules` (một lần) + luật giờ trong `automation` | Có |
+| OTA, Firmware | `ota` + `control/publish-ota-command` | Một phần (firmware chưa tải/flash) |
+| Camera | `camera` | Có |
+| Monitoring | `devices` (heartbeat, presence, clone detector) + `stats` | Một phần |
+| Audit, Log | `audit` | Có (1 bảng, 10 category) |
+| AI | `control/record-behavior`, `telemetry/rollup`, `recommendations`, `agent`, `ai-usage` + dịch vụ `agent/` | Có phần dữ liệu + gợi ý thống kê + Trợ lý; mô hình học máy **chưa làm** |
 
 ---
 
-## 7. AUTHENTICATION DESIGN
+## 7. XÁC THỰC
 
-### 7.1. Tổng quan 5 luồng xác thực độc lập
+### 7.1. Sáu cơ chế độc lập
 
 ```mermaid
 flowchart LR
-    subgraph DASH["Dashboard Auth (Admin/Operator)"]
-        D1["Login username/password"] --> D2["JWT session cookie\nHttpOnly, SameSite=strict, 8h"]
-    end
-    subgraph MOB["Mobile Auth (User)"]
-        M1["Login email/phone + password (hoặc OTP)"] --> M2["Access Token JWT 15 phút\n+ Refresh Token 30 ngày (rotate)"]
-    end
-    subgraph GWAUTH["Gateway Authentication"]
-        G1["Gateway Secret (encrypted-at-rest)"] --> G2["HMAC-SHA256(secret, gateway_id:timestamp)\n±300s chống replay"]
-    end
-    subgraph DEVAUTH["Device/Node Authentication"]
-        N1["Device/Node Secret"] --> N2["HMAC ký challenge lúc Pairing\n+ HMAC ký mỗi lần gửi Telemetry"]
-    end
-    subgraph ACTAUTH["Activation"]
-        A1["Activation Token (hash SHA-256, 1 lần dùng)"] --> A2["Claim Smart Home\nkhông cấp session — chỉ chuyển owner_user_id"]
-    end
+  subgraph S["Người dùng"]
+    D["Nhân viên → cookie sh_admin / sh_operator (JWT dashboard, 8 h)"]
+    P["Khách web → cookie sh_user (JWT portal, 7 ngày)"]
+    M["Khách app → Bearer access (15 phút) + refresh (30 ngày, xoay vòng)"]
+  end
+  subgraph T["Máy"]
+    G["Gateway → HMAC v2 (secret gateway) + mTLS ở MQTT"]
+    N["Node → HMAC v2 (secret node), Gateway chuyển nguyên"]
+    A["AI Agent → Bearer SERVICE_API_TOKEN + credential người đang chat"]
+  end
+  K["Mã kích hoạt → claim nhà (không cấp phiên)"]
 ```
 
-### 7.2. Bảng so sánh 5 cơ chế
+### 7.2. Bảng so sánh
 
-| Kênh | Định danh | Cơ chế | Thời hạn | Lưu trữ phía client | Revocation |
+| Kênh | Định danh | Cơ chế | Thời hạn | Phía client lưu | Thu hồi |
 |---|---|---|---|---|---|
-| Dashboard (Admin/Operator) | `username` | JWT trong HttpOnly Cookie | 8h (giữ nguyên như hiện tại) | Cookie — không truy cập được từ JS | Xoá cookie + (mới) danh sách token bị thu hồi trong Redis kiểm tra ở `verifyJWT` |
-| Mobile (User) | `email`/`phone` | Access Token (JWT, 15 phút) + Refresh Token (random 256-bit, lưu hash trong DB, rotate mỗi lần dùng) | 15 phút / 30 ngày | Keychain (iOS) / Keystore (Android) | Refresh Token revoke theo thiết bị hoặc theo user (đăng xuất toàn bộ thiết bị) |
-| Gateway | `gateway_uuid` | HMAC-SHA256(gateway_secret, gateway_id:timestamp), `timingSafeEqual` | N/A (mỗi request tự ký lại) | Secret trong NVS (flash encryption) | Đổi secret khi Replace Gateway |
-| Device/Node | `device_uid` | HMAC ký bởi Node Secret, challenge-response lúc pairing | N/A | Secret trong NVS | Đổi secret khi Reset Node |
-| Activation | `code_ref`/QR payload | Token ngẫu nhiên, chỉ lưu hash SHA-256, 1 lần dùng, hết hạn 180 ngày | 180 ngày hoặc tới khi dùng | Không lưu phía client (in trên tem) | `revoked_at` set thủ công bởi Admin/Operator |
+| Dashboard | `username` (+ role khớp cổng) | JWT `typ=dashboard` trong cookie HttpOnly `sh_admin` / `sh_operator`, SameSite=Strict, `X-Portal` | 8 h | Cookie (JS không đọc được) | Tăng `users.token_version`, khoá tài khoản (có hiệu lực ngay ở request kế tiếp) |
+| Portal (web khách) | email **hoặc** mã người dùng `user_tag` | JWT `typ=portal` trong cookie `sh_user` | 7 ngày | Cookie | Như trên |
+| Mobile | email hoặc `user_tag` | Access JWT `typ=access` (khoá `MOBILE_JWT_SECRET`) + refresh token ngẫu nhiên 32 byte, DB chỉ lưu SHA-256 | 15 phút / 30 ngày | `flutter_secure_storage` | Xoay vòng mỗi lần dùng; dùng lại token đã thu hồi → thu hồi **cả họ** (`family_id`), audit `REFRESH_TOKEN_REUSED` (critical) |
+| Thiết bị | `gateway_id`, `sensor_id` | HMAC-SHA256 trên chuỗi `v2|<loại>|…`, hex thường, ±300 s, bộ đếm `ctr` tăng ngặt; MQTT thêm mTLS (CN = `gateway_id`) | Mỗi gói | NVS (chưa mã hoá — xem [Production hardening](../firmware/PRODUCTION_HARDENING.md)) | Khoá thiết bị (`status = blocked`), `npm run hw:rotate`, thu hồi cert (`gen_mqtt_client.sh --revoke`) |
+| Dịch vụ | AI Agent | `Authorization: Bearer <SERVICE_API_TOKEN>` (so thời gian hằng) **và** credential người dùng (`Cookie: sh_user` hoặc `X-User-Authorization: Bearer`) | Theo phiên người dùng | Biến môi trường agent | Đổi token; nginx trả 404 cho `/api/service` từ ngoài |
+| Kích hoạt | mã in trên tem / QR | Chỉ lưu `code_hash` (CHAR 64), 1 lần dùng, hạn 180 ngày | 180 ngày | Không lưu | `revoked_at` do nhân viên đặt; giới hạn sai 5/15 phút + 20/ngày theo tài khoản, 5/giờ theo mã → 429 `RATE_LIMITED` |
 
-### 7.3. Nguyên tắc thiết kế Auth Service
+### 7.3. Nguyên tắc thiết kế xác thực (đã hiện thực)
 
-1. **Không dùng chung 1 middleware `verifyJWT` cho cả Dashboard và Mobile** — 2 guard riêng biệt (`verifyDashboardSession`, `verifyMobileBearerToken`) dù cùng dựa trên `jsonwebtoken`, vì khác nguồn token (cookie vs header `Authorization: Bearer`) và khác vòng đời (8h vs 15 phút + refresh).
-2. **Refresh Token rotation bắt buộc + phát hiện reuse** — mỗi lần refresh, token cũ bị vô hiệu ngay; nếu 1 refresh token đã dùng bị gọi lại (dấu hiệu bị đánh cắp) → thu hồi toàn bộ session của user đó, ghi Security Log mức Critical.
-3. **`JWT_SECRET` tách riêng cho Dashboard và Mobile** (2 secret khác nhau) — nếu 1 secret bị lộ, không ảnh hưởng kênh còn lại.
-4. **Gateway/Device Secret giữ nguyên nguyên lý HMAC hiện có** (đã đúng chuẩn) nhưng chuyển từ lưu plaintext (`devices.secret_key` hiện tại) sang **mã hoá tại rest** bằng KMS/Vault — backend cần giải mã tạm thời trong RAM để tính lại HMAC, không bao giờ ghi log giá trị đã giải mã.
+1. **Ba loại JWT, kiểm `typ`**: token `portal` đưa vào kênh `dashboard` bị từ chối dù chữ ký đúng
+   (`identity/domain/session-tokens.ts`). Thuật toán ghim `HS256` khi verify (chặn đổi `alg`).
+2. **Khoá ký tách theo kênh**: Mobile dùng `MOBILE_JWT_SECRET` (mặc định dẫn xuất riêng từ `JWT_SECRET`), lộ khoá
+   một kênh không giả được token kênh kia.
+3. **`tv` (token version) trong JWT + guard nạp lại user mỗi request** (`loadSessionUser`): user bị xoá, đổi role, lệch
+   `token_version` → 401 `INVALID_TOKEN`; bị khoá → 403 `ACCOUNT_LOCKED`. Đổi mật khẩu/đăng xuất mọi nơi tăng
+   `token_version` → mọi phiên cũ chết ngay, dù JWT là stateless.
+4. **Chống dò tài khoản**: luôn chạy bcrypt (so với `DUMMY_HASH` cost 12 khi không có user); kiểm mật khẩu trước khi tiết
+   lộ khoá/vai trò; audit lần sai không chứa chuỗi người dùng gõ.
+5. **Chống CSRF kênh cookie**: SameSite=Strict + header `X-Portal` bắt buộc cho request ghi (thiếu → 403
+   `CSRF_CHECK_FAILED`). `X-Portal` còn chọn đúng cookie khi 3 app dev chạy chung `localhost`.
+6. **Chặn nhầm cổng**: khách cầm phiên dashboard → 403 `USE_MOBILE_APP`; nhân viên vào portal/mobile → 403
+   `USE_DASHBOARD`; Admin đăng nhập cổng Operator → 403 `WRONG_PORTAL`.
+7. **Refresh đơn luồng**: quyết định thu hồi cả họ nằm trong transaction nhưng `throw` sau commit (nếu ném trong
+   transaction thì việc thu hồi bị rollback). Client phải refresh single-flight.
+8. **Mật khẩu**: bcrypt cost 12, tối thiểu 8 ký tự (V2). Không log mật khẩu/token ở bất kỳ tầng nào (bất biến 2);
+   `requestLogger` bỏ query string khỏi URL.
 
----
-
-## 8. RBAC & PERMISSION MATRIX
-
-### 8.1. 3 role hệ thống
-
-| Role | Kênh đăng nhập | Sở hữu Smart Home |
-|---|---|---|
-| **ADMIN** | Dashboard | Không — quản trị toàn nền tảng |
-| **OPERATOR** | Dashboard | Không — chỉ truy cập tạm thời qua `operator_home_access` (có `reason`+`expires_at`) |
-| **USER** | Mobile | Có (Owner/Controller/Viewer/Guest trong từng Home — RBAC 2 tầng, xem `SMART_HOME_PRODUCT_ARCHITECTURE.md` Phần 7) |
-
-### 8.2. Permission Matrix (rút gọn theo module — ma trận hợp nhất 2 tầng ở `SECURITY_ARCHITECTURE.md` mục 8.2)
-
-| Permission | ADMIN | OPERATOR (có access) | USER (Owner) |
-|---|:---:|:---:|:---:|
-| `customer:manage` | ✅ | 👁 view-only | ❌ |
-| `smart_home:create` (provisioning) | ✅ | ✅ | ❌ (chỉ Claim, không tự tạo mới) |
-| `smart_home:update/delete` | ✅ | ❌ | ✅ (nhà mình) |
-| `room:manage` | ✅ | ❌ | ✅ (nhà mình) |
-| `device:register` | ✅ | ✅ (khi provisioning) | ✅ (nhà mình, gán vào room) |
-| `device:control` | ✅ (debug, có audit) | ❌ | ✅ (nhà mình) |
-| `gateway:factory_reset/replace` | ✅ | ✅ (được cấp quyền, cần Owner xác nhận) | ✅ (xác nhận) |
-| `automation:manage` | ✅ (đọc mọi rule) | ❌ | ✅ (nhà mình) |
-| `ota:upload_firmware` | ✅ | ❌ | ❌ |
-| `ota:deploy` | ✅ (toàn hệ thống) | ✅ (phạm vi được cấp quyền) | ❌ |
-| `log:security/authentication/activity` | ✅ | ❌ | ❌ |
-| `log:gateway/device/provision/automation/ota` | ✅ | ✅ (phạm vi được cấp quyền) | ❌ |
-| `notification:manage_own` | ✅ | ✅ | ✅ |
-| `operator_access:grant/revoke` | ✅ | ❌ | ❌ |
-
-### 8.3. Cơ chế thực thi mới — thay thế `requireRole()` tĩnh
+### 7.4. Kênh dịch vụ `/api/service` — "thay mặt người dùng"
 
 ```mermaid
-flowchart LR
-    REQ["Request (userId, role, resourceHomeId?)"] --> P1{"Role hệ thống\ncó permission code này?"}
-    P1 -- Không --> DENY["403 FORBIDDEN"]
-    P1 -- Có --> P2{"Permission có\nràng buộc theo Home?"}
-    P2 -- Không --> ALLOW["Cho phép"]
-    P2 -- Có --> P3{"role=OPERATOR?"}
-    P3 -- Không (ADMIN) --> ALLOW
-    P3 -- Có --> P4{"operator_home_access\ncòn hiệu lực cho home này?\n(expires_at > now, chưa revoked)"}
-    P4 -- Không --> DENY
-    P4 -- Có --> ALLOW
+sequenceDiagram
+  participant U as Web/App
+  participant NG as nginx
+  participant AG as Agent
+  participant BE as Backend
+  U->>NG: POST /api/agent/v1/... (cookie sh_user hoặc Bearer)
+  NG->>AG: chuyển tiếp (Bearer: bỏ Cookie)
+  AG->>BE: /api/service/agent/homes/:id/... + Bearer SERVICE_API_TOKEN + credential của U
+  BE->>BE: requireServiceToken → requireActingUser (xác thực U như guard portal/mobile)
+  BE-->>AG: chỉ dữ liệu/quyền của U
 ```
 
-Đây là khác biệt cốt lõi so với `middleware/rbac.ts` của Prototype (nay `modules/legacy/middleware/require-role.ts`, chỉ cho route cũ): **permission check không dừng lại ở role tĩnh**, mà tiếp tục kiểm tra phạm vi tài nguyên (`home_id`) đối với Operator — giải quyết đúng vấn đề #3 ở Phần 2.
+Agent không có tài khoản và không có "siêu quyền": mọi thứ nó làm bị giới hạn đúng bằng quyền của người đang chat.
+`SERVICE_API_TOKEN` trống → kênh tắt (503). Lỗi token bị đếm 30 lần/15 phút/IP → 429.
 
 ---
 
-## 9. API DESIGN
+## 8. PHÂN QUYỀN (RBAC 2 TẦNG)
 
-### 9.1. Nguyên tắc phân nhóm
+### 8.1. Tầng 1 — role hệ thống quyết định kênh
 
-Theo đúng yêu cầu, phân nhóm namespace (thay thế hoàn toàn `routes/index.ts` của Prototype — 1 router phẳng cho mọi kênh; đã hiện thực bằng `app.module.ts` + móc `device`/`dashboard`/`customer` của từng `<m>.module.ts`):
-
-```
-/api/auth/**            – Public (login/refresh/logout) — tách route con theo dashboard|mobile
-/api/dashboard/**        – Session cookie, ADMIN|OPERATOR only
-/api/mobile/**           – JWT Bearer, USER only
-/api/device/**           – HMAC, firmware only (không phải user)
-```
-
-### 9.2. `/api/dashboard/**` (Admin/Operator)
-
-| Method | Endpoint | Role | Service |
+| Role (`users.role`) | Kênh | Sở hữu nhà | Phạm vi dữ liệu khách |
 |---|---|---|---|
-| GET/POST | `/dashboard/customers` | ADMIN, OPERATOR (view) | Customer Service |
-| GET | `/dashboard/customers/:id` | ADMIN, OPERATOR | Customer Service |
-| GET/POST | `/dashboard/smart-homes` | ADMIN, OPERATOR | Smart Home Service |
-| GET | `/dashboard/smart-homes/:id` | ADMIN, OPERATOR (có access) | Smart Home Service |
-| POST | `/dashboard/smart-homes/:id/generate-activation` | ADMIN, OPERATOR | Activation Service |
-| GET/POST | `/dashboard/rooms`, `/dashboard/smart-homes/:id/rooms` | ADMIN, OPERATOR | Room Service |
-| GET | `/dashboard/gateways`, `/dashboard/gateways/:id` | ADMIN, OPERATOR | Gateway Service, Monitoring Service |
-| POST | `/dashboard/gateways/:id/provision` | OPERATOR | Provision Service |
-| POST | `/dashboard/gateways/:id/replace` | OPERATOR (ticket), ADMIN | Activation Service |
-| POST | `/dashboard/gateways/:id/restart`, `/factory-reset` | ADMIN, OPERATOR (access) | Gateway Service |
-| GET/PATCH/DELETE | `/dashboard/devices`, `/dashboard/devices/:id` | ADMIN, OPERATOR (access) | Device Service |
-| GET | `/dashboard/automation` | ADMIN, OPERATOR (read) | Automation Service |
-| GET/POST | `/dashboard/firmware` | ADMIN | Firmware Service |
-| POST | `/dashboard/ota/deploy`, `/dashboard/ota/:jobId/rollback` | ADMIN, OPERATOR (access) | OTA Service |
-| GET | `/dashboard/logs/{gateway,device,provision,mqtt,security,auth,activity,automation,ota,error}` | ADMIN (toàn bộ), OPERATOR (5 loại vận hành) | Log Service |
-| GET | `/dashboard/monitoring/overview`, `/dashboard/monitoring/mqtt-status` | ADMIN, OPERATOR | Monitoring Service |
-| GET/POST | `/dashboard/notifications` | ADMIN, OPERATOR | Notification Service |
-| GET/POST/DELETE | `/dashboard/team`, `/dashboard/team/access` (operator_home_access) | ADMIN | RBAC Service |
-| GET | `/dashboard/stats` | ADMIN, OPERATOR (biến thể khác nhau) | tổng hợp nhiều service |
-
-### 9.3. `/api/mobile/**` (User) — tóm tắt, chi tiết đầy đủ ở `SMART_HOME_PRODUCT_ARCHITECTURE.md` mục 9.1
-
-| Method | Endpoint | Service |
-|---|---|---|
-| POST | `/mobile/auth/register`, `/login`, `/refresh`, `/logout` | Auth Service |
-| POST | `/mobile/claim-home` | Activation Service |
-| GET | `/mobile/my-homes`, `/mobile/homes/:id` | Smart Home Service |
-| GET/PATCH | `/mobile/homes/:id/rooms`, `/mobile/rooms/:id` | Room Service |
-| GET/PATCH | `/mobile/homes/:id/devices`, `/mobile/devices/:id` | Device Service |
-| POST | `/mobile/devices/:id/commands` | Device Service (publish MQTT command) |
-| GET | `/mobile/devices/:id/telemetry` | Telemetry Service |
-| GET/POST/PATCH/DELETE | `/mobile/homes/:id/automations`, `/mobile/homes/:id/scenes` | Automation Service, Scene Service |
-| GET/PATCH | `/mobile/notifications` | Notification Service |
-| POST/DELETE | `/mobile/homes/:id/members` | Smart Home Service |
-| POST | `/mobile/homes/:id/replace-gateway`, `/transfer-ownership` | Activation Service |
-| POST/GET | `/mobile/provision/**`, `/mobile/pair-node/**` | Provision Service, Pairing Service |
-
-### 9.4. `/api/device/**` (HMAC — Firmware)
-
-| Method | Endpoint | Thay đổi so với hiện tại |
-|---|---|---|
-| POST | `/device/telemetry` | Thay `POST /api/device/data` — payload chuẩn hoá theo `sensor_type`, không còn field `data` tự do |
-| GET | `/device/gateways/:gateway_uuid/whitelist` | **Thay thế** `GET /api/device/sensors` đang rò rỉ toàn hệ thống — chỉ trả node thuộc đúng `home_id` của gateway đó (vá vấn đề #1) |
-| POST | `/device/commands/:id/ack` | Mới — Node xác nhận đã thực thi lệnh |
-| GET/POST | `/device/ota/**` | Mới — Node kiểm tra bản firmware mới, báo cáo tiến trình |
-| POST | `/device/heartbeat` | Mới — tách khỏi telemetry, gửi định kỳ dù không có dữ liệu cảm biến mới |
-
-### 9.5. Response Envelope chuẩn hoá
-
-Tất cả API mới tuân theo 1 envelope thống nhất (thay vì mỗi route tự định hình dạng như hiện tại):
-
-```
-Thành công: { "data": <object|array>, "meta"?: { pagination... } }
-Lỗi:        { "error": { "code": "SNAKE_CASE", "message": "..." } }
-```
-
----
-
-## 10. MQTT TOPIC DESIGN
-
-### 10.1. Nguyên tắc naming convention
-
-```
-home/{home_id}/gateway/{gateway_uuid}/...
-```
-
-Mọi topic đều bắt đầu bằng `home_id` — đây là thay đổi quan trọng nhất so với hiện tại (`gateway/+/data` không có `home_id`) để broker có thể áp **ACL theo khách hàng** (mỗi gateway chỉ được publish/subscribe đúng namespace nhà của nó).
-
-### 10.2. Bảng Topic đầy đủ
-
-| Nhóm | Topic pattern | Chiều | QoS | Retained | Ghi chú |
-|---|---|---|---|---|---|
-| **Telemetry** | `home/{home_id}/gateway/{gw}/device/{dev}/telemetry` | Device → Cloud | 1 | Không | Payload chuẩn hoá `{sensor_type, value, ts}` |
-| **Command** | `home/{home_id}/gateway/{gw}/device/{dev}/command` | Cloud → Device | 1 | Không | `{command_id, action, payload}` |
-| **Command Ack** | `home/{home_id}/gateway/{gw}/device/{dev}/command/ack` | Device → Cloud | 1 | Không | `{command_id, status, ts}` |
-| **Status** | `home/{home_id}/gateway/{gw}/device/{dev}/status` | Device → Cloud | 1 | **Có** | Trạng thái cuối cùng biết được (online/offline/relay state) — retained để subscriber mới join thấy ngay trạng thái hiện tại |
-| **Heartbeat** | `home/{home_id}/gateway/{gw}/heartbeat` | Gateway → Cloud | 0 | Không | Định kỳ 15-30s, payload nhẹ `{rssi, uptime, node_count}` — thay thế cơ chế suy luận online từ `last_seen` hiện tại |
-| **Provision** | `home/{home_id}/gateway/{gw}/provision/{event}` | 2 chiều | 1 | Không | `event ∈ {wifi_status, node_pair_request, node_pair_result}` |
-| **OTA** | `home/{home_id}/gateway/{gw}/ota/{command\|progress\|result}` và `.../device/{dev}/ota/{...}` | 2 chiều | 1 (command/result), 0 (progress) | Không | Progress tần suất cao nên QoS0 chấp nhận mất gói |
-| **Notification (local)** | `home/{home_id}/gateway/{gw}/notification` | Cloud → Gateway | 1 | Không | Dùng cho cảnh báo cục bộ (còi báo động), không thay thế Push Notification cho Mobile |
-| **Camera** | `home/{home_id}/gateway/{gw}/device/{dev}/camera/{snapshot\|event}` | Device → Cloud | 1 | Không | `event` cho motion detection, `snapshot` cho ảnh đính kèm (metadata, ảnh thật lưu Object Storage) |
-| **Pairing** | `home/{home_id}/gateway/{gw}/pairing/{request\|response}` | 2 chiều nội bộ (chủ yếu ESP-NOW, không qua MQTT cloud) | — | — | Ghi ở đây để đối chiếu — pairing thật diễn ra local (Phần 9 `SMART_HOME_WIFI_PROVISIONING.md`), MQTT chỉ nhận **kết quả** pairing báo cáo lên (`provision/node_pair_result`) |
-| **System** | `$SYS/broker/#` | Broker → nội bộ | 0 | — | Chỉ dùng cho Monitoring Service theo dõi health broker, **không dùng để suy luận IP thiết bị bằng regex** như `mqttTracker.ts` của Prototype (nay `modules/devices/features/track-device-ip/`) (thay bằng field `ip` tự báo trong Heartbeat payload) |
-
-### 10.3. QoS & Retain — nguyên tắc chọn
-
-| Loại dữ liệu | QoS | Lý do |
-|---|---|---|
-| Telemetry, Command, Ack, Status, OTA command/result | QoS 1 | Cần đảm bảo "at least once" — mất lệnh điều khiển hay mất xác nhận OTA gây hậu quả nghiệp vụ |
-| Heartbeat, OTA progress | QoS 0 | Tần suất cao, mất 1 gói không quan trọng vì gói kế tiếp sẽ đến ngay |
-| Status | Retained | Subscriber mới (Dashboard vừa mở, Mobile vừa mở app) cần biết ngay trạng thái hiện tại mà không phải chờ sự kiện tiếp theo |
-
-### 10.4. Migration từ topic hiện tại
-
-| Hiện tại | Mới | Ghi chú |
-|---|---|---|
-| `local/sensors/+/data` (Broker 1) | Giữ nguyên tầng vật lý Sensor↔Gateway (ESP-NOW nội bộ, không qua MQTT cloud theo `SMART_HOME_WIFI_PROVISIONING.md`) | Không đổi — đây là giao tiếp cục bộ, không phải MQTT cloud |
-| `gateway/+/data` (Broker MQTT) | `home/{home_id}/gateway/{gw}/device/{dev}/telemetry` | Cần script migrate: gateway cũ phải update firmware để publish theo topic mới có `home_id` |
-
----
-
-## 11. OTA DESIGN
-
-### 11.1. Domain Model tóm tắt (chi tiết bảng ở `DATABASE_REFACTOR_SMARTHOME.md` mục 7.9)
-
-- **Firmware**: `id, device_type_id, version (semver), binary_url, checksum_sha256, release_notes, is_stable`.
-- **OTA Job**: 1 lần rollout, phạm vi (toàn hệ thống / theo home / theo gateway/device cụ thể), trạng thái tổng (`pending/running/completed/failed_partial`).
-- **OTA History**: 1 dòng / thiết bị / job — trạng thái riêng từng thiết bị (`pending/downloading/applied/failed/rolled_back`).
-
-### 11.2. Flow rollout
-
-```mermaid
-sequenceDiagram
-    actor Admin
-    participant OTASVC as OTA Service
-    participant FWSVC as Firmware Service
-    participant QUEUE as Job Queue
-    participant MQTT as MQTT Broker
-    participant DEV as Device/Gateway
-
-    Admin->>FWSVC: Upload firmware (binary + checksum SHA-256)
-    FWSVC->>FWSVC: Lưu Object Storage, tính lại checksum để đối chiếu
-    Admin->>OTASVC: Tạo OTA Job (phạm vi: home/gateway/device, version)
-    OTASVC->>QUEUE: Enqueue job (tránh block HTTP request khi rollout hàng nghìn thiết bị)
-    QUEUE->>MQTT: Publish command OTA cho từng device (topic ota/command)
-    MQTT->>DEV: {version, binary_url, checksum}
-    DEV->>DEV: Tải binary, so khớp checksum SHA-256
-    alt Checksum khớp
-        DEV->>DEV: Flash + reboot
-        DEV->>MQTT: Publish ota/result = applied
-    else Checksum sai / lỗi tải
-        DEV->>MQTT: Publish ota/result = failed
-        DEV->>DEV: Giữ nguyên firmware cũ (không flash khi checksum sai)
-    end
-    MQTT->>OTASVC: Cập nhật ota_history theo từng thiết bị
-    OTASVC-->>Admin: Progress bar realtime (% completed/failed)
-    opt Rollback
-        Admin->>OTASVC: Rollback Job → tạo OTA Job mới với version cũ hơn (is_stable trước đó)
-    end
-```
-
-### 11.3. Nguyên tắc
-
-1. **Checksum SHA-256 là điều kiện bắt buộc trước khi flash** — thiết bị tự verify, không tin tưởng backend đã verify hộ (defense-in-depth).
-2. **Rollback không "undo" — luôn tạo OTA Job mới trỏ về version ổn định trước đó** — giữ lịch sử đầy đủ, không xoá `ota_history` cũ.
-3. **Rollout hàng loạt luôn qua Job Queue (async)**, không xử lý đồng bộ trong 1 HTTP request — tránh timeout khi target hàng nghìn thiết bị.
-4. **`is_stable` là cờ thủ công do Admin gắn sau khi rollout thử nghiệm ổn định** — không tự động đánh dấu ngay khi upload.
-
----
-
-## 12. AUTOMATION & SCENE DESIGN
-
-### 12.1. Rule Engine — mô hình IF/Condition/Action
-
-```mermaid
-flowchart LR
-    TRIGGER["Trigger\n(schedule | sensor_threshold | device_event)"] --> COND{"Evaluate Conditions\n(AND/OR nhiều điều kiện)"}
-    COND -- "Đúng" --> ACT["Thực thi Actions\n(1..N lệnh thiết bị hoặc kích hoạt Scene)"]
-    COND -- "Sai" --> SKIP["Bỏ qua, ghi automation_history(result=skipped)"]
-    ACT --> HIST["Ghi automation_history(result=success|failed)"]
-```
-
-- **Condition**: tách bảng riêng `automation_conditions` (không nhét JSON tự do như thiết kế sơ bộ ban đầu) để hỗ trợ nhiều điều kiện AND/OR, mỗi dòng `{sensor_type, operator, value, room_id?}`.
-- **Action**: tách bảng riêng `automation_actions`, mỗi dòng `{device_id hoặc scene_id, command, payload}` — 1 rule có thể có nhiều action tuần tự.
-- **Schedule**: trigger loại `schedule` tham chiếu bảng `schedules` riêng (cron expression hoặc `{days_of_week, time}`), được `Schedule Service` đánh thức Automation Service đúng giờ.
-- **Scene**: nhóm nhiều lệnh thiết bị chạy 1 lần khi kích hoạt thủ công (không cần Condition) — bảng `scenes` + `scene_devices` (device + lệnh cố định), có thể được gọi làm **Action** của 1 Automation Rule (ví dụ "Rule: 22h → kích hoạt Scene Ngủ").
-
-### 12.2. Engine thực thi ở đâu
-
-- **MVP:** đánh giá rule tại Backend (Automation Service subscribe Telemetry Service qua event nội bộ, đánh giá điều kiện, publish Command qua MQTT) — đơn giản, đủ dùng khi số rule/nhà còn ít.
-- **Khi scale lớn (roadmap dài hạn):** cân nhắc đẩy rule engine đơn giản (ngưỡng nhiệt độ, lịch giờ cố định) **xuống chính Gateway** để giảm độ trễ và giảm tải Cloud — Cloud chỉ đồng bộ rule definition xuống Gateway, Gateway tự đánh giá cục bộ khi mất kết nối Internet tạm thời (tăng khả năng chịu lỗi — nhà vẫn tự động hoá được dù mất mạng).
-
----
-
-## 13. NOTIFICATION DESIGN
-
-### 13.1. Kênh gửi
-
-| Kênh | Dùng cho | Nhà cung cấp gợi ý |
-|---|---|---|
-| **Push (Mobile)** | Cảnh báo thiết bị, automation kích hoạt, mời thành viên | FCM (Android) / APNs (iOS) |
-| **Email** | Kích hoạt tài khoản, cảnh báo bảo mật nghiêm trọng, báo cáo bảo hành | SMTP/SendGrid/SES |
-| **In-app (System)** | Toàn bộ thông báo hiển thị trong Notification Center (Dashboard) và Mobile | Lưu bảng `notifications`, đọc qua polling/WebSocket |
-| **Local (MQTT notification topic)** | Còi báo động cục bộ tại nhà (không cần Internet để kêu) | Xem Phần 10.2 |
-
-### 13.2. Phân loại Severity (thống nhất với thiết kế Notification Center ở `FRONTEND_REFACTOR_SMARTHOME.md` mục 9.10)
-
-| Severity | Ví dụ sự kiện | Kênh mặc định |
-|---|---|---|
-| **Critical** | Gateway mất kết nối > 30 phút, cảnh báo khói/gas, OTA fleet thất bại hàng loạt | Push + Email + In-app |
-| **Warning** | 1 thiết bị OTA thất bại, RSSI yếu kéo dài, refresh token reuse phát hiện | Push + In-app |
-| **Info** | Home mới kích hoạt, thành viên mới tham gia | In-app |
-| **Success** | OTA hoàn tất, provisioning hoàn tất | In-app |
-
-### 13.3. Nguyên tắc kiến trúc
-
-- **Notification Service không tự quyết định "khi nào gửi"** — mọi service khác (Automation, OTA, Monitoring, Activation) **publish event nội bộ** (`event bus` đơn giản trong process hoặc Redis Pub/Sub khi nhiều instance), Notification Service subscribe và quyết định kênh/nội dung theo `severity` + tuỳ chọn nhận thông báo của user.
-- **Bỏ hoàn toàn `target_role='admin'` hard-code** (vấn đề #12) — thay bằng `user_id` cụ thể; với thông báo cấp hệ thống gửi mọi Admin, publish tới **danh sách user_id có role=ADMIN tại thời điểm gửi** (query động), không hard-code chuỗi role.
-
----
-
-## 14. LOGGING DESIGN
-
-### 14.1. Tách bảng theo mục đích & vòng đời (thay thế 1 bảng `audit_log` hiện tại)
-
-| Loại Log | Mục đích | Nguồn ghi | Retention đề xuất |
-|---|---|---|---|
-| **Gateway Log** | Sự kiện vòng đời Gateway (online/offline, restart, factory reset, replace) | Gateway Service, Monitoring Service | 90 ngày |
-| **Device Log** | Sự kiện vòng đời Device (đăng ký, đổi trạng thái, xoá, đổi room) | Device Service | 90 ngày |
-| **Provision Log** | Toàn bộ bước Provisioning/Pairing/WiFi setup | Provision Service, Pairing Service | 180 ngày (trùng thời hạn Activation Token) |
-| **MQTT Log** | Kết nối/ngắt kết nối broker, lỗi publish/subscribe, ACL violation | MQTT Client Wrapper, Monitoring Service | 30 ngày (tần suất cao) |
-| **Security Log** | HMAC auth fail, replay attack, privilege escalation, refresh token reuse | Auth Service, RBAC Service, Device Ingest (qua HMAC) | 365 ngày (yêu cầu điều tra dài hạn) |
-| **Authentication Log** | Đăng nhập/đăng xuất thành công & thất bại (Dashboard + Mobile) | Auth Service | 365 ngày |
-| **User Activity Log** | Hành động nghiệp vụ của user/admin/operator (CRUD Home/Room/Device...) | Mọi Application Service (ghi qua Audit Service) | 365 ngày |
-| **Automation Log** | Rule được đánh giá, kết quả thực thi | Automation Service | 90 ngày |
-| **OTA Log** | Từng bước rollout, lỗi tải/flash | OTA Service | 180 ngày |
-| **API Log** | Request/response cấp hệ thống (status code, latency) — phục vụ vận hành, không phải audit | Middleware logging tập trung (thay `morgan("dev")` hiện tại bằng structured logger) | 14-30 ngày |
-| **Error Log** | Exception không mong đợi ở mọi tầng | Global error handler (`app.ts` error middleware hiện tại — mở rộng structured) | 30-90 ngày |
-
-### 14.2. Nguyên tắc
-
-1. **Log ghi-only, append-only** — không service nghiệp vụ nào được `UPDATE`/`DELETE` log ngoài Log Service (qua API xoá có kiểm soát dành cho Admin, kế thừa pattern `DELETE /api/audit-log/by-type` hiện tại nhưng áp dụng đúng bảng tương ứng).
-2. **Log không được chặn luồng chính (fire-and-forget với timeout)** — kế thừa đúng nguyên tắc `try/catch` nuốt lỗi đã có ở `auditLogger.ts`, nhưng bổ sung **metric đếm số lần ghi log thất bại** (Phần 15) để không mất khả năng giám sát khi chính logging gặp sự cố.
-3. **Log tần suất cao (MQTT, API) nên ghi vào hệ thống chuyên dụng** (ví dụ Loki/ELK) thay vì PostgreSQL — PostgreSQL chỉ giữ các loại log cần truy vấn có cấu trúc/join với domain data (Security, Activity, Provision).
-4. **`DATA_RECV`/Telemetry log tách hẳn khỏi Audit** — không còn là 1 loại "log" mà là dữ liệu nghiệp vụ chính (Telemetry Service, Phần 6.11), tránh lặp lại vấn đề bảng `audit_log` hiện tại đang gánh cả vai trò lưu trữ time-series.
-
----
-
-## 15. MONITORING DESIGN
-
-### 15.1. Chỉ số cần theo dõi
-
-| Nhóm | Chỉ số | Nguồn dữ liệu |
-|---|---|---|
-| **Gateway Status** | online/offline, thời điểm last heartbeat | Heartbeat topic (Phần 10.2) → Redis cache → fallback PostgreSQL snapshot |
-| **RSSI** | Cường độ tín hiệu WiFi Gateway, tín hiệu ESP-NOW từng Node | Heartbeat payload / Provision Log |
-| **CPU/Memory** | Tải phần cứng ESP32 (nếu firmware hỗ trợ báo cáo) | Heartbeat payload mở rộng (tuỳ chọn, không bắt buộc MVP) |
-| **WiFi** | SSID (đã mask 1 phần), trạng thái kết nối Station | Heartbeat / Provision Log |
-| **MQTT** | Trạng thái kết nối broker của từng Gateway, tổng số client đang connect (từ `$SYS`) | MQTT Client Wrapper + `$SYS/broker/clients/connected` |
-| **Heartbeat** | Tần suất, độ trễ giữa các lần heartbeat (phát hiện gateway "chập chờn") | Time-series nhỏ trong Redis (sorted set theo timestamp) |
-
-### 15.2. Kiến trúc — thay thế `deviceStatus.ts` + `mqttTracker.ts` hiện tại
-
-> Hai file này là của Prototype; nay là `modules/devices/domain/online-cache.ts` và `modules/devices/features/track-device-ip/`.
-
-```mermaid
-flowchart LR
-    HB["Heartbeat Topic\n(mỗi gateway, 15-30s)"] --> MONSVC["Monitoring Service"]
-    SYS["$SYS/broker/#"] --> MONSVC
-    MONSVC --> REDIS[("Redis\nStatus cache — dùng chung nhiều instance backend,\nkhắc phục vấn đề #14 (in-memory 1-instance)")]
-    MONSVC --> WS["WebSocket/SSE Gateway\n(tận dụng lại dependency 'ws' hiện đang unused)"]
-    WS --> DASH["Dashboard — Live status\nkhông cần polling SWR mỗi 10s như hiện tại"]
-    MONSVC -.->|"cảnh báo offline > ngưỡng"| NOTI["Notification Service"]
-```
-
-**Điểm cải tiến cốt lõi:** tận dụng đúng dependency `ws` hiện đang khai báo nhưng chết trong `package.json` (vấn đề #16) để mở kênh real-time thật cho Dashboard thay vì polling SWR mỗi 10 giây như hiện tại (`useDashboardStats.ts` phía frontend) — giảm tải API, giảm độ trễ hiển thị trạng thái Gateway/Device.
-
----
-
-## 16. EVENT FLOW / SEQUENCE DIAGRAMS
-
-### 16.1. Provision Flow (tóm tắt — chi tiết đầy đủ ở `SMART_HOME_PRODUCT_ARCHITECTURE.md` Phần 5)
-
-```mermaid
-sequenceDiagram
-    actor OP as Operator
-    participant PROVSVC as Provision Service
-    participant HOMESVC as Smart Home Service
-    participant ACTSVC as Activation Service
-    OP->>PROVSVC: Tạo Smart Home (package, location)
-    PROVSVC->>HOMESVC: Sinh smart_homes(status=unclaimed) + rooms + devices theo template
-    PROVSVC->>ACTSVC: Sinh Gateway UUID/Secret + Activation Token + QR
-    ACTSVC-->>OP: QR + Activation Code để in tem
-```
-
-### 16.2. Claim/Activation Flow — tham chiếu nguyên vẹn `SMART_HOME_PRODUCT_ARCHITECTURE.md` mục 6.1 (không lặp lại ở đây).
-
-### 16.3. Telemetry Ingest Flow — hợp nhất HTTP + MQTT qua 1 Service duy nhất (vá vấn đề #5)
-
-```mermaid
-sequenceDiagram
-    participant DEV as Device/Gateway
-    participant MQTTC as MQTT Client Wrapper
-    participant HTTPC as HTTP Fallback Controller
-    participant INGEST as Device Ingest Service (dùng chung)
-    participant TELSVC as Telemetry Service
-    participant MONSVC as Monitoring Service
-    participant AUTOSVC as Automation Service
-
-    alt Qua MQTT (đường chính)
-        DEV->>MQTTC: publish telemetry topic
-        MQTTC->>INGEST: forward payload
-    else Qua HTTP (đường dự phòng)
-        DEV->>HTTPC: POST /api/device/telemetry
-        HTTPC->>INGEST: forward payload
-    end
-    INGEST->>INGEST: Verify HMAC 2 lớp (Gateway + Device) — 1 nơi duy nhất
-    alt Xác thực thất bại
-        INGEST->>INGEST: increment fail_count, auto-block nếu ≥ ngưỡng
-        INGEST-->>DEV: 401 / drop
-    else Xác thực thành công
-        INGEST->>TELSVC: Lưu Telemetry chuẩn hoá theo sensor_type
-        INGEST->>MONSVC: Cập nhật last_seen/heartbeat cache
-        TELSVC->>AUTOSVC: Publish event "telemetry.received" (để Rule Engine đánh giá condition)
-    end
-```
-
-**Đây là thay đổi kiến trúc quan trọng nhất ở tầng ingest:** cả 2 đường vào (MQTT/HTTP) đều gọi chung `Device Ingest Service` — xoá bỏ hoàn toàn code trùng lặp giữa `validateDevice.ts` và `mqttDataService.ts` của Prototype. Hiện trạng: hai đường là `modules/telemetry/features/ingest-http/` và `ingest-mqtt/`, đã dùng chung hàm HMAC của `modules/devices` và `telemetry/domain/ingest-common.ts`, nhưng pipeline vẫn ở 2 nơi — hợp nhất còn là bước tiếp theo.
-
-### 16.4. OTA Flow — xem Phần 11.2 (đã có sequence diagram riêng).
-
-### 16.5. Monitoring/Alert Flow
-
-```mermaid
-sequenceDiagram
-    participant MONSVC as Monitoring Service
-    participant REDIS as Redis
-    participant NOTISVC as Notification Service
-    participant AUDSVC as Audit/Log Service
-
-    loop Mỗi 15-30s
-        MONSVC->>REDIS: Cập nhật last_heartbeat theo gateway_id
-    end
-    loop Job định kỳ (mỗi 1 phút)
-        MONSVC->>REDIS: Quét gateway có last_heartbeat quá ngưỡng
-        alt Phát hiện offline mới
-            MONSVC->>NOTISVC: publish event "gateway.offline" (severity=critical)
-            MONSVC->>AUDSVC: ghi Gateway Log
-        end
-    end
-```
-
----
-
-## 17. SECURITY DESIGN
-
-| Hạng mục | Thiết kế |
-|---|---|
-| **TLS cho MQTT** | Broker MQTT (Gateway↔Backend) bắt buộc TLS 1.2+ trong production — vá vấn đề #9 (Prototype `allow_anonymous true`, không TLS; *đã xử lý 2026-11-16*: mTLS + `allow_anonymous false` + ACL theo CN, xem [MQTT TLS](../guides/MQTT_TLS.md)). Broker 1 (Sensor↔Gateway nội bộ qua ESP-NOW) không bắt buộc TLS vì không phải giao thức IP/MQTT thật theo `SMART_HOME_WIFI_PROVISIONING.md`. |
-| **HTTPS** | Toàn bộ API (`/api/dashboard`, `/api/mobile`, `/api/device`) bắt buộc TLS ở tầng Nginx/Load Balancer, không có ngoại lệ. |
-| **JWT** | 2 secret riêng biệt cho Dashboard/Mobile (Phần 7.3), thời hạn ngắn cho Mobile Access Token (15 phút). |
-| **Refresh Token** | Random 256-bit, chỉ lưu hash trong DB, rotate mỗi lần dùng, phát hiện reuse → thu hồi toàn bộ session (Phần 7.3). |
-| **Gateway Secret / Device Secret** | Mã hoá tại rest (KMS/Vault) — vá vấn đề #6 (hiện đang lưu plaintext ở cột `devices.secret_key`). |
-| **Activation Token** | Chỉ lưu hash SHA-256, 1 lần dùng, hết hạn, rate-limit theo mã & theo tài khoản (đầy đủ ở `SMART_HOME_PRODUCT_ARCHITECTURE.md` mục 5.2). |
-| **Audit Log** | Ghi 100% hành động nhạy cảm (đăng nhập, đổi quyền, cấp `operator_home_access`, xoá thiết bị) — không thể xoá bởi chính actor đã thực hiện hành động đó (chỉ Admin khác mới xoá được, và bản thân hành động xoá log cũng phải được ghi lại — "log của việc xoá log"). |
-| **Rate Limiting** | Chuyển từ in-memory (`express-rate-limit` hiện tại — vấn đề #14) sang Redis-backed store để đúng khi scale ngang nhiều instance. |
-| **Input Validation** | Chuẩn hoá bằng schema validation library (zod/joi) ở tầng Controller — thay thế các hàm `sanitize()` tự viết rải rác (`devices.ts:9-12`) bằng 1 lớp validation nhất quán cho toàn bộ 22 module. |
-
----
-
-## 18. AI-READY DESIGN
-
-> Thiết kế Backend theo hướng **AI-Ready** — không phải Chatbot, mà là hệ thống học thói quen sử dụng Smart Home và đề xuất/tự tạo Automation. **Nguyên tắc bất biến:** AI **không bao giờ tự động điều khiển thiết bị** — chỉ quan sát → phát hiện mẫu hành vi → dự đoán thói quen → đề xuất → chờ người dùng xác nhận → khi đó mới tạo `automation_rules`. Bảng dữ liệu đầy đủ (17 bảng) đặc tả ở `DATABASE_REFACTOR_SMARTHOME.md` Phần 7.12 — phần dưới đây là thiết kế **Service/Pipeline/Event Flow** tương ứng.
-
-### 18.1. Dữ liệu còn thiếu để phục vụ AI
-
-| Nhóm | Dữ liệu cần bổ sung | Phụ thuộc |
-|---|---|---|
-| **1. Device Command Data** | Ghi mọi lệnh điều khiển (bật/tắt, brightness, fan_speed, target_temperature) kèm `previous_state`/`new_state` | Cần `device_commands` (đã có ở DB doc) + firmware hỗ trợ relay/actuator (ngoài phạm vi Backend/DB) |
-| **2. Source Attribution** | Mọi hành động phải gắn `source ∈ {manual, automation, voice, mobile, dashboard, ai_suggested}` | Không phụ thuộc phần cứng — chỉ cần Backend ghi đúng ngay từ đầu |
-| **3. Temporal Context** | `weekday`, `is_weekend`, `is_holiday`, `season` tính sẵn tại thời điểm ghi log, không suy luận lúc truy vấn | Cần bảng `calendar_holidays` (danh mục ngày lễ theo địa phương) |
-| **4. Environmental Context** | `ambient_light`, `motion`, `humidity` đi kèm mỗi hành vi điều khiển (không chỉ lưu riêng lẻ) | Phụ thuộc cảm biến môi trường mở rộng — DB có chỗ chứa sẵn (nullable) dù chưa có phần cứng |
-| **5. Presence/Occupancy Data** | Thời điểm về nhà/rời nhà, phòng nào đang có người | Phụ thuộc cảm biến chuyển động/camera hoặc suy luận gián tiếp từ device usage pattern |
-| **6. Outcome/Feedback Data** | Người dùng có chấp nhận đề xuất Automation của AI hay không, có sửa lại ngưỡng AI đề xuất hay không | Không phụ thuộc phần cứng — chỉ cần UI xác nhận |
-
-**Nguyên tắc đáp ứng "không sửa Database trong tương lai":** mọi cột phụ thuộc phần cứng chưa có ở giai đoạn hiện tại (`ambient_light`, `motion`, `door_status`, `camera_status`) đều được thiết kế **nullable ngay từ ngày đầu** trong `user_behavior_logs` — khi phần cứng mới được thêm vào, Backend chỉ cần bắt đầu điền giá trị vào đúng cột đã có sẵn, không cần `ALTER TABLE`.
-
-### 18.2. Event Sourcing — CQRS-lite
-
-Hệ thống dùng mô hình **lai (hybrid)**, không phải Event Sourcing thuần (tái tạo state hoàn toàn từ replay — quá phức tạp cho hệ thống vận hành thiết bị vật lý thời gian thực):
-
-- **Bảng trạng thái hiện tại** (`device_status`, `smart_homes`, `devices`...) vẫn là nguồn sự thật cho state hiện tại — API đọc trạng thái luôn đọc từ đây, nhanh, không cần replay event.
-- **Event Store** (bảng `events` — `DATABASE_REFACTOR_SMARTHOME.md` mục 7.12) là nguồn sự thật bổ sung, bất biến (append-only), đầy đủ lịch sử — phục vụ (a) audit/replay khi điều tra, (b) nguồn nguyên liệu thô duy nhất cho toàn bộ pipeline AI.
-- Mọi thay đổi state đều **ghi đồng thời** vào bảng trạng thái (đọc nhanh) **và** Event Store (AI/audit) trong cùng 1 transaction ở tầng Service — không có trường hợp nào state đổi mà không sinh event.
-
-```mermaid
-flowchart LR
-    CMD["Command\n(User bấm nút / Automation trigger / API)"] --> SVC["Application Service"]
-    SVC -->|"1. Cập nhật"| STATE[("Bảng trạng thái hiện tại\n(device_status, devices...)")]
-    SVC -->|"2. Ghi (cùng transaction)"| EVT[("Event Store\nbảng events — append-only")]
-    EVT -->|"3. Publish"| BUS["Event Bus (in-process → Redis Streams/Kafka)"]
-    BUS --> SUB1["Notification Service"]
-    BUS --> SUB2["Automation Service"]
-    BUS --> SUB3["Behavior Log Projector\n(dành riêng cho AI)"]
-```
-
-**Event Envelope chuẩn** (mọi event đều có cấu trúc chung): `event_id, event_type, schema_version, occurred_at, recorded_at, home_id, room_id, device_id, actor_type (user|system|automation_rule|ai_recommendation|device), actor_id, source (manual|automation|voice|mobile|dashboard|ai_suggested), payload`.
-
-**Danh mục Event (Event Catalog):**
-
-| Domain | Event | Actor điển hình | Ghi chú payload chính |
-|---|---|---|---|
-| **Auth** | `UserLoginEvent`, `UserLogoutEvent` | user | `channel` (dashboard/mobile), `ip_address` |
-| **Gateway** | `GatewayConnectedEvent`, `GatewayDisconnectedEvent` | device | `rssi`, `firmware_version` |
-| **Device — điều khiển** | `DeviceTurnOnEvent`, `DeviceTurnOffEvent`, `BrightnessChangedEvent`, `FanSpeedChangedEvent`, `TemperatureChangedEvent` | user, automation_rule | `previous_state`, `new_state`, `device_type` |
-| **Device — cảm biến/an ninh** | `DoorOpenedEvent`, `DoorClosedEvent`, `MotionDetectedEvent`, `CameraViewedEvent` | device, user | `duration` (cho CameraViewedEvent) |
-| **Automation** | `RuleCreatedEvent`, `AutomationExecutedEvent` | user, ai_recommendation | `rule_id`, `result` |
-| **Notification** | `NotificationOpenedEvent` | user | `notification_id`, `latency` |
-| **OTA** | `OTAStartedEvent`, `OTACompletedEvent` | system | `firmware_version`, `status` |
-| **Provisioning** | `WiFiChangedEvent`, `ProvisionCompletedEvent`, `ClaimHomeCompletedEvent` | user, device | Tham chiếu `gateway_id`/`activation_token_id` |
-| **AI** | `RecommendationGeneratedEvent`, `RecommendationConfirmedEvent`, `RecommendationRejectedEvent` | ai_recommendation, user | `recommendation_id`, `predicted_habit` |
-
-> Danh mục mở rộng được bằng cách thêm giá trị `event_type` mới — không cần `ALTER TABLE` vì `events.event_type` là `VARCHAR`, không phải ENUM cứng.
-
-**Event Bus — lộ trình:** MVP dùng in-process event emitter (đủ dùng 1 instance); khi scale nhiều instance chuyển sang **Redis Streams** (tận dụng lại Redis đã dùng cho cache/rate-limit ở Phần 15) — Kafka chỉ cân nhắc khi khối lượng event thật sự lớn (hàng triệu/ngày) và cần replay/partition phức tạp hơn.
-
-### 18.3. Behavior Logging
-
-**Nguyên tắc:** Event Store lưu sự kiện thô, tối giản. **Behavior Log Projector** (1 subscriber của Event Bus) nhận event thô, **làm giàu thêm ngữ cảnh** (tra `weekday`/`is_holiday`/`season`, tra `ambient_light`/`motion` gần nhất nếu có cảm biến, tính `latency` cho notification...) rồi ghi vào `user_behavior_logs` (bảng trung tâm — đặc tả đầy đủ ở `DATABASE_REFACTOR_SMARTHOME.md` mục 7.12) — 1 bảng phẳng, tối ưu cho feature engineering đọc trực tiếp mà không cần join/parse JSON lồng nhau.
-
-```mermaid
-flowchart LR
-    EVT[("events\n(thô, tối giản)")] --> PROJ["Behavior Log Projector"]
-    PROJ -->|"tra cứu"| CAL[("calendar_holidays")]
-    PROJ -->|"tra cứu"| ENV["Environmental context\n(ambient_light/motion gần nhất nếu có)"]
-    PROJ --> BLOG[("user_behavior_logs\nphẳng, đầy đủ ngữ cảnh")]
-    BLOG --> SPEC["Specialized Usage Logs\n(device/room/lighting/automation/scene/presence/motion)"]
-```
-
-Ví dụ ghi thực tế theo kịch bản "20:00 bật đèn phòng khách 90% → giảm dần → tắt lúc 05:00": mỗi lần đổi độ sáng sinh 1 dòng `user_behavior_logs` với `previous_state`/`new_state` tham chiếu đúng giá trị dòng trước — lặp lại qua nhiều ngày cho phép Feature Engineering (18.4) tính trực tiếp "đường cong độ sáng theo giờ trong ngày".
-
-Song song `user_behavior_logs`, hệ thống chiếu tiếp sang các bảng **hẹp, chuyên biệt** (cùng ghi từ Behavior Log Projector, không thay thế bảng trung tâm): `device_usage_logs` (thời lượng ON→OFF), `room_usage_logs` (hoạt động theo phòng), `lighting_usage_logs` (độ sáng theo giờ), `automation_execution_logs`, `scene_execution_logs`, `presence_logs` (arrived/left, `detection_method` phân biệt độ tin cậy — suy luận gián tiếp khi chưa có motion sensor thật), `motion_logs` (nullable tới khi có phần cứng).
-
-### 18.4. AI Feature Store & Dataset
-
-**Feature Store — Generic Entity-Attribute-Value (EAV), không phải bảng cột cứng:** nếu mỗi feature là 1 cột riêng (`preferred_brightness`, `average_sleep_time`...), thêm feature mới sẽ phải `ALTER TABLE`. Do đó `feature_store` thiết kế dạng EAV mở rộng `(entity_type, entity_id, feature_name, feature_value, value_type, computed_at)` — thêm feature mới chỉ là thêm dòng dữ liệu. Tách `feature_definitions` (catalog, đọc bởi Data Scientist, thay đổi hiếm) khỏi `feature_store` (giá trị đã tính, ghi bởi batch job, đổi liên tục) để versioning độc lập.
-
-Danh mục feature chính (tính batch hàng ngày, xem đầy đủ ở `DATABASE_REFACTOR_SMARTHOME.md` mục 7.12): `daily_usage`, `room_usage`, `device_usage`, `preferred_brightness`/`preferred_temperature` (theo khung giờ, rolling 30 ngày), `average_sleep_time`/`average_wakeup_time`, `average_home_arrival`/`average_home_leave`, `night_mode_usage`, `energy_usage`, `automation_usage`, `scene_usage`.
-
-**Dataset — "view export", không phải nguồn dữ liệu gốc:** `training_dataset` chỉ lưu metadata (khoảng thời gian, phiên bản feature set, loại model, `storage_uri` trỏ Object Storage dạng Parquet) — dữ liệu thật do ETL job xuất từ `user_behavior_logs` + `feature_store`, tách khỏi PostgreSQL để không tải OLTP bằng truy vấn phân tích nặng. Hai hình dạng xuất, cùng 1 nguồn, không cần đổi schema khi đổi loại model:
-
-| Hình dạng | Dùng cho |
-|---|---|
-| Tabular phẳng (1 dòng = 1 sự kiện, feature tổng hợp theo cửa sổ cố định) | Random Forest, XGBoost, LightGBM |
-| Sequential theo cửa sổ thời gian (nhóm theo `home_id, device_id, ngày`, sắp xếp theo `time`) | LSTM, Transformer |
-
-Cột nhãn quan trọng nhất trong dataset là `source` — lọc "chỉ học từ hành vi thủ công thật, bỏ qua kết quả do chính automation cũ gây ra" (tránh AI học lại chính rule cũ như thể đó là thói quen mới).
-
-### 18.5. Data Pipeline
-
-```mermaid
-flowchart LR
-    DEV["Device\n(Sensor/Relay/Camera)"] --> MQTT["MQTT\n(topic telemetry/command/status)"]
-    MQTT --> BE["Backend\nDevice Ingest Service"]
-    BE --> BUS["Event Bus"]
-    BUS --> STORE[("Event Store\nevents — append-only")]
-    STORE --> PROJ["Behavior Log Projector"]
-    PROJ --> BLOG[("user_behavior_logs\n+ Specialized Usage Logs")]
-    BLOG --> FE["Feature Engineering Job\n(batch, hàng ngày/hàng giờ)"]
-    FE --> FSTORE[("Feature Store")]
-    FSTORE --> DSEXPORT["Dataset Export Job"]
-    BLOG --> DSEXPORT
-    DSEXPORT --> TDS[("training_dataset\n(metadata) + Object Storage (Parquet)")]
-    TDS --> TRAIN["Model Training\n(offline, ngoài phạm vi Backend runtime)"]
-    TRAIN --> REGISTRY[("model_versions\n(reserved)")]
-    REGISTRY --> INFER["Inference Service"]
-    FSTORE -.->|"feature realtime tại thời điểm dự đoán"| INFER
-    INFER --> PRED[("prediction_history")]
-    PRED --> REC["Recommendation Engine\n(18.6)"]
-    REC --> RECHIST[("recommendation_history")]
-    RECHIST -->|"User Confirm"| AUTOMATION[("automation_rules")]
-    RECHIST -->|"User Reject/Feedback"| FEEDBACK[("user_feedback")]
-    FEEDBACK -.->|"vòng lặp cải thiện model"| TRAIN
-```
-
-**Ranh giới batch vs realtime:** Realtime (Device→MQTT→Backend→Event Bus→Event Store→Behavior Log, độ trễ mili-giây tới giây); Batch (Feature Engineering/Dataset Export/Model Training, chạy định kỳ, không chặn luồng ingest chính); Inference đọc `feature_store` đã tính sẵn kết hợp state hiện tại, không tính lại feature mỗi lần dự đoán.
-
-### 18.6. Recommendation Engine — an toàn tuyệt đối, AI không bao giờ tự điều khiển
-
-```mermaid
-flowchart LR
-    A["Observe\n(Behavior Log liên tục)"] --> B["Collect Data\n(đủ ngưỡng tối thiểu, VD ≥14 ngày)"]
-    B --> C["Detect Pattern\n(Feature Engineering + thống kê/model)"]
-    C --> D["Predict Habit\n(Inference Service)"]
-    D --> E["Generate Recommendation\n(recommendation_history, status=pending)"]
-    E --> F{"User xem đề xuất\ntrên Mobile App"}
-    F -- "Confirm" --> G["Automation Rule Created\n(automation_rules, origin='ai_suggested')"]
-    F -- "Reject" --> H["user_feedback\n(lý do từ chối)"]
-    F -- "Bỏ qua quá hạn" --> I["recommendation_history.status='expired'"]
-    H -.->|"vòng lặp cải thiện"| C
-```
-
-Không nhánh nào đi thẳng từ "Predict Habit" tới thực thi lệnh thiết bị — **mọi con đường phải qua User Confirm**. Ràng buộc kiến trúc cứng: Recommendation Service **không có quyền ghi `device_commands`**, chỉ có quyền ghi `recommendation_history`; chỉ hành động của chính người dùng mới có quyền ghi `automation_rules`.
-
-`recommendation_history` có vòng đời `pending → confirmed | rejected | expired`, tham chiếu `prediction_history` để truy vết ngược **acceptance rate** (% đề xuất được chấp nhận) — thước đo chất lượng quan trọng nhất cho sản phẩm dạng gợi ý, quan trọng hơn độ chính xác thống kê thuần tuý. Khi user từ chối/chỉnh sửa trước khi xác nhận, giá trị chỉnh sửa (`user_feedback.modified_value`) có giá trị làm nhãn tốt hơn cả dữ liệu hành vi thô cho chu kỳ huấn luyện tiếp theo (active learning).
-
-**Ngưỡng an toàn:** không sinh đề xuất nếu chưa đủ ví dụ lặp lại (VD ≥10-14 lần trong 14-30 ngày); chỉ sinh khi `confidence_score` vượt ngưỡng cấu hình được; giới hạn số đề xuất/tuần cho 1 nhà để tránh spam.
-
-### 18.7. Sequence Diagram
-
-**Ingest + Behavior Logging (realtime):**
-
-```mermaid
-sequenceDiagram
-    actor U as User
-    participant APP as Mobile App
-    participant DEVSVC as Device Service
-    participant MQTT as MQTT Broker
-    participant DEV as Device
-    participant INGEST as Device Ingest Service
-    participant BUS as Event Bus
-    participant STORE as Event Store
-    participant PROJ as Behavior Log Projector
-    participant BLOG as user_behavior_logs
-
-    U->>APP: Kéo thanh độ sáng → 50%
-    APP->>DEVSVC: POST /devices/:id/commands
-    DEVSVC->>MQTT: publish command topic
-    MQTT->>DEV: {action: BRIGHTNESS_SET, value: 50}
-    DEV->>DEV: Thực thi
-    DEV->>MQTT: publish command/ack + status(retained)
-    MQTT->>INGEST: ack + status
-    INGEST->>BUS: publish BrightnessChangedEvent
-    BUS->>STORE: append event (immutable)
-    BUS->>PROJ: notify subscriber
-    PROJ->>PROJ: tra weekday/holiday/season
-    PROJ->>BLOG: INSERT (đầy đủ ngữ cảnh)
-```
-
-**Recommendation Generation + Confirm:**
-
-```mermaid
-sequenceDiagram
-    participant FE as Feature Engineering Job
-    participant FSTORE as feature_store
-    participant INFER as Inference Service
-    participant PRED as prediction_history
-    participant REC as Recommendation Engine
-    participant RECHIST as recommendation_history
-    actor U as User
-    participant APP as Mobile App
-    participant AUTOSVC as Automation Service
-
-    FE->>FSTORE: Cập nhật preferred_brightness (batch đêm)
-    INFER->>FSTORE: Đọc feature mới nhất
-    INFER->>INFER: Chạy model → dự đoán + confidence_score
-    INFER->>PRED: INSERT prediction
-    alt confidence_score >= ngưỡng
-        REC->>RECHIST: INSERT recommendation (status=pending)
-        REC->>APP: Push Notification "Bạn có đề xuất Automation mới"
-        U->>APP: Xem đề xuất
-        alt User xác nhận
-            APP->>AUTOSVC: Confirm recommendation
-            AUTOSVC->>AUTOSVC: INSERT automation_rules (origin=ai_suggested)
-            AUTOSVC->>RECHIST: UPDATE status=confirmed, created_rule_id
-        else User từ chối
-            APP->>RECHIST: UPDATE status=rejected
-            APP->>APP: INSERT user_feedback (reason)
-        end
-    else Dưới ngưỡng
-        REC->>REC: Không sinh đề xuất, chỉ lưu prediction_history để theo dõi xu hướng
-    end
-```
-
-### 18.8. Mermaid Architecture tổng thể
+| `admin` | `/api/dashboard` (cổng admin) | Không | Mọi nhà |
+| `operator` | `/api/dashboard` (cổng operator) | Không | Nhà **chưa claim** + nhà có grant còn hạn (`operator_home_access`: `reason`, `expires_at`, `revoked_at`) |
+| `user` | `/api/portal`, `/api/mobile` | Có (qua `smart_home_members`) | Nhà mình là thành viên, theo role trong nhà |
+
+Kiểm ở: `requireDashboard(...roles)` (kênh), `requireAdmin(auth)` (route chỉ Admin: nhân viên, bật/tắt luật, upload
+firmware, ghi bảng giá AI, chạy job gợi ý), `loadStaffScope` + `canSeeCustomerData` (phạm vi Operator),
+`requireOperatorHomeAccess` (thao tác trên nhà đã claim).
+
+Operator lấy grant theo 2 cách: Admin cấp (`POST /operator-access`) hoặc Operator tự xin "break-glass" 1–24 h
+(`POST /smart-homes/:id/access-requests`, có hiệu lực ngay, audit warning + báo Admin — xem V-03 ở §17).
+
+### 8.2. Tầng 2 — role trong nhà quyết định hành động (`homes/domain/permissions.ts`)
+
+| Quyền | OWNER | CONTROLLER | VIEWER | GUEST |
+|---|:-:|:-:|:-:|:-:|
+| `view` — xem nhà, phòng, thiết bị, số đo, thông báo | ✓ | ✓ | ✓ | ✓ (chỉ thiết bị được cấp) |
+| `control_device` — điều khiển, hẹn giờ | ✓ | ✓ | | ✓ (chỉ thiết bị được cấp) |
+| `rename` — đổi tên nhà/phòng/thiết bị | ✓ | ✓ | | |
+| `view_automation` | ✓ | ✓ | ✓ | |
+| `create_automation` | ✓ | ✓ | | |
+| `manage_any_rule` — sửa luật người khác tạo | ✓ | | | |
+| `manage_members` — mời, đổi role, xoá | ✓ | | | |
+| `leave` — rời nhà | | ✓ | ✓ | ✓ |
+
+- GUEST bắt buộc có hạn ≤ 30 ngày và danh sách thiết bị (`member_device_access`); CONTROLLER chỉ sửa luật do mình tạo.
+- Xem camera trực tiếp: OWNER/CONTROLLER/VIEWER (GUEST không).
+- Web/mobile có bản sao ma trận chỉ để **ẩn nút**; backend mới cưỡng chế.
+
+### 8.3. Cơ chế thực thi
 
 ```mermaid
 flowchart TB
-    subgraph CLIENTS["Client"]
-        MOB["Mobile App"]
-        WEB["Web Dashboard"]
-    end
-    subgraph EDGE["Edge"]
-        NGX["Nginx/API Gateway"]
-    end
-    subgraph CORE["22 Service Module (Phần 6)"]
-        DEVSVC["Device Service"]
-        AUTOSVC["Automation Service"]
-        NOTISVC["Notification Service"]
-        AISVC_RESERVED["AI Service\n(hiện thực hoá thành 4 service dưới)"]
-    end
-    subgraph AILAYER["AI-Ready Layer (Phần 18)"]
-        BUS["Event Bus"]
-        PROJ["Behavior Log Projector"]
-        FE["Feature Engineering Service\n(batch job)"]
-        DSEXPORT["Dataset Export Service\n(batch job)"]
-        INFER["Inference Service"]
-        RECSVC["Recommendation Service"]
-    end
-    subgraph DATA["Data Layer"]
-        OLTP[("PostgreSQL — OLTP\nevents, user_behavior_logs,\nspecialized usage logs, feature_store,\nprediction/recommendation_history")]
-        OBJSTORE[("Object Storage\ntraining_dataset (Parquet)")]
-        REGISTRY[("model_versions")]
-    end
-    subgraph OFFLINE["Offline (ngoài phạm vi Backend runtime)"]
-        TRAIN["Model Training Job\n(RF/XGBoost/LightGBM/LSTM/Transformer)"]
-    end
-
-    MOB & WEB --> NGX --> CORE
-    DEVSVC -->|"mọi thay đổi state"| BUS
-    AUTOSVC -->|"AutomationExecutedEvent"| BUS
-    NOTISVC -->|"NotificationOpenedEvent"| BUS
-    BUS --> OLTP
-    BUS --> PROJ --> OLTP
-    OLTP --> FE --> OLTP
-    OLTP --> DSEXPORT --> OBJSTORE
-    OBJSTORE --> TRAIN --> REGISTRY
-    REGISTRY --> INFER
-    OLTP -->|"feature realtime"| INFER
-    INFER --> OLTP
-    OLTP --> RECSVC
-    RECSVC -->|"Push"| MOB
-    MOB -->|"Confirm"| AUTOSVC
+  R["Request khách: deviceId / homeId"] --> D{"Thiết bị tồn tại, có nhà,<br/>không phải gateway?"}
+  D -- "không" --> N404["404"]
+  D -- "có" --> M{"Là thành viên nhà?<br/>(requireHomeMember)"}
+  M -- "không" --> N404
+  M -- "có" --> P{"Role có quyền cần?"}
+  P -- "không" --> F403["403"]
+  P -- "có" --> G{"GUEST: thiết bị trong danh sách?"}
+  G -- "không" --> N404
+  G -- "có / không phải GUEST" --> W{"Thao tác ghi và nhà suspended?"}
+  W -- "có" --> C409["409 HOME_SUSPENDED"]
+  W -- "không" --> OK["Cho phép"]
 ```
 
-### 18.9. Roadmap tích hợp AI-Ready (V2 → V3)
+- **404 khi không thuộc quyền, 403 khi đúng thành viên nhưng thiếu quyền** (bất biến 6) — kẻ đoán id không phân biệt được
+  "không tồn tại" với "của người khác" (chống IDOR, chống dò số lượng nhà).
+- GUEST xem thiết bị ngoài danh sách → 404 (không lộ thiết bị đó tồn tại).
+- Mọi đường điều khiển — bấm tay, automation, hẹn giờ, Trợ lý AI — đều gọi `requireDeviceAccess(..., "control_device")`
+  trước `sendDeviceCommand`. Lịch hẹn kiểm lại quyền **người tạo** lúc chạy (mất quyền → `cancelled ACCESS_REVOKED`).
+- Hàm: `homes/domain/access-policy.ts` (`requireHomeMember`, `requireRoomAccess`, `assertHomeWritable`),
+  `devices/domain/device-access.ts` (`requireDeviceAccess`, `canViewDevice`), `homes/domain/staff-scope.ts`.
 
-| Version | Phạm vi | Điều kiện AI |
-|---|---|---|
-| **V1 (hiện tại)** | Đo lường thuần, không có điều khiển, không có automation | Baseline đang review |
-| **V2 — Rule Engine (Phần 12)** | IF/Condition/Action thủ công; **bắt đầu triển khai Event Sourcing + Behavior Logging ngay từ phase này** dù chưa có AI nào chạy | Chưa có model — nhưng bắt buộc bật `events`/`user_behavior_logs` **từ ngày đầu vận hành thương mại**, vì dữ liệu lịch sử không "bật hồi tố" được |
-| **V2.5 — Feature Store & Dataset khởi động** | Feature Engineering Job chạy nền, Dataset Export Job xuất thử để khảo sát chất lượng dữ liệu | Phát hiện sớm dữ liệu thiếu/lệch trước khi đầu tư train model thật |
-| **V3 — AI Behavior Learning** | Inference Service + Recommendation Engine đầy đủ; model đầu tiên nên chọn phạm vi hẹp (VD `preferred_brightness` 1 loại phòng) trước khi mở rộng | Yêu cầu tối thiểu ≥30-60 ngày dữ liệu behavior log liên tục của 1 nhà |
-| **V3.1 — Mở rộng loại habit** | Thêm dần feature còn lại (giờ ngủ/thức dậy, giờ về/rời nhà, energy_usage) theo thứ tự phần cứng sẵn sàng | DB đã có sẵn chỗ chứa (nullable) từ V2 |
-| **V3.2 — Active Learning & Model Registry** | Vòng lặp `user_feedback` → retrain định kỳ; `model_versions` mở rộng (A/B test, rollback model) | Yêu cầu đủ khối lượng `recommendation_history`/`user_feedback` để acceptance rate có ý nghĩa thống kê |
+### 8.4. Ma trận nhân viên (console)
 
-**Nguyên tắc xuyên suốt:** Event Sourcing, Behavior Logging, và Feature Store phải được triển khai từ **V2 (Rule Engine)**, không chờ tới V3 (AI) — giá trị dữ liệu hành vi tăng theo độ dài lịch sử tích luỹ được.
+| Thao tác | ADMIN | OPERATOR |
+|---|:-:|:-:|
+| Xem khách, nhà chưa claim, gateway, thiết bị | ✓ | ✓ (nhà đã claim cần grant) |
+| Tạo nhà (KIT), phát/thu hồi mã kích hoạt, gán chủ | ✓ | ✓ (chỉ sửa nhà chưa claim) |
+| Đăng ký Gateway thật cho khách | ✓ (kể cả chuyển thiết bị giữa nhà) | ✓ (nhà mới; nhà đã có cần grant; không chuyển) |
+| Khoá/mở thiết bị, sửa, xoá thiết bị | ✓ | theo phạm vi |
+| Restart gateway | ✓ | theo phạm vi |
+| Nhân viên (team), cấp/thu hồi grant | ✓ | ✗ |
+| Bật/tắt luật tự động hoá của khách | ✓ | chỉ xem |
+| Upload firmware | ✓ | ✗ |
+| Triển khai OTA | ✓ mọi phạm vi | phạm vi `home` nhà chưa claim hoặc có grant |
+| Log Center | ✓ | ✓ (**chưa lọc theo grant** — V-04) |
+| AI Usage: xem / sửa giá, ngân sách | ✓ / ✓ | ✓ / ✗ |
 
 ---
 
-## 19. ROADMAP REFACTOR
+## 9. API
 
-| Phase | Nội dung | Vì sao ưu tiên |
+Hợp đồng chi tiết (body, response, mã lỗi) ở [API_DESIGN](../API_DESIGN.md) §4–§8; mục này là **bản đồ route theo
+module**, sinh từ các file `*.module.ts`.
+
+### 9.1. Nguyên tắc phân nhóm
+
+```
+/api/health                      liveness, không xác thực
+/api/device/**                   firmware (HMAC v2, không phiên)                         móc `device`
+/api/dashboard/auth/**           đăng nhập nhân viên (TRƯỚC guard)
+/api/dashboard/**                requireDashboard("admin","operator") + X-Portal          móc `dashboard`
+/api/portal/auth/**              đăng ký/đăng nhập khách web (TRƯỚC guard, csrfGuard)
+/api/portal/**                   requirePortalUser (cookie sh_user + X-Portal: user)      móc `customer` (channel "web")
+/api/mobile/auth/**              đăng ký/đăng nhập/refresh app (TRƯỚC guard, không CSRF vì Bearer)
+/api/mobile/**                   requireMobileUser (Bearer)                               móc `customer` (channel "mobile")
+/api/service/**                  requireServiceToken (+ requireActingUser theo route)     móc `service`
+/api/{auth,devices,audit-log,users,notifications}   legacy Prototype (cookie `token`)  móc `api`
+```
+
+Router `/auth` của mỗi kênh luôn mount **trước** guard của kênh (nếu không đăng nhập sẽ bị chặn 401). Module không bao giờ
+`router.use(mw)` không kèm path trên router của kênh.
+
+### 9.2. `/api/dashboard/**` (Admin, Operator)
+
+| Method | Đường dẫn | Module · feature | Ghi chú quyền |
+|---|---|---|---|
+| POST | `/auth/login`, `/auth/logout` | identity · login, logout | Trước guard; role phải khớp cổng (`X-Portal`) |
+| GET | `/auth/me` | identity · get-me | |
+| GET | `/customers`, `/customers/:id` | identity · search-customers, get-customer-detail | Operator: che dữ liệu nhà không grant |
+| GET · POST · PATCH · DELETE | `/team`, `/team/:id` | identity · list/create/update/delete-staff | Chỉ ADMIN |
+| GET · POST | `/smart-homes` | homes · list/create-smart-home | |
+| POST | `/smart-homes/register-gateway` | homes · register-gateway | Trả secret 0 lần (secret do người đăng ký nhập); 1 transaction |
+| GET · PATCH | `/smart-homes/:id` | homes · get/update-smart-home | Operator chỉ sửa nhà chưa claim |
+| POST | `/smart-homes/:id/assign-owner` | homes · assign-owner | |
+| POST | `/smart-homes/:id/activation-codes`, `/activation-codes/revoke` | homes · issue/revoke-activation-code | Mã bản rõ chỉ trong response tạo |
+| POST | `/smart-homes/:id/access-requests` | homes · request-home-access | Operator tự xin grant 1–24 h |
+| GET · POST | `/operator-access` · POST `/operator-access/:id/revoke` | homes · list/grant/revoke-operator-grant | Cấp/thu hồi: ADMIN |
+| GET | `/gateways`, `/gateways/:id` | devices · list-gateways, get-gateway-detail | |
+| POST | `/gateways/:id/restart`, `/gateways/:id/factory-reset` | control · send-gateway-command | 202 `{command_id}`; `factory_reset` firmware chưa làm |
+| GET · PATCH · DELETE | `/devices`, `/devices/:id` | devices · list-console-devices, get-console-device-detail, update-device, remove-device | |
+| PATCH | `/devices/:id/status` | devices · set-device-status | Khoá/mở (reset `fail_count`) |
+| GET | `/devices/:id/telemetry` | telemetry · get-device-telemetry | |
+| GET · PATCH | `/automation`, `/automation/:id` | automation · list-console-automations, toggle-automation | Bật/tắt: ADMIN |
+| POST | `/ai/suggestions/run` | recommendations · run-habit-suggestions | ADMIN; chỉ tạo gợi ý `pending` |
+| GET · PATCH | `/notifications`, `/notifications/read-all`, `/notifications/:id/read` | notifications · staff | |
+| GET · POST · PATCH | `/firmware`, `/firmware/:id` | ota · list/upload/update-firmware | Upload: ADMIN, `application/octet-stream` ≤ 4 MB (kiểm role trước khi đọc body) |
+| GET · POST | `/ota/deployments`, `/ota/deployments/:id/rollback` | ota · list/create/rollback-deployment | Operator: phạm vi `home` |
+| GET · DELETE | `/logs/:category` | audit · list-logs, delete-logs | 10 category (§14) |
+| GET | `/stats/badges`, `/stats/operator`, `/stats/admin` | stats | |
+| GET · POST | `/simulator/status`, `/simulator/devices/:id/power`, `/simulator/devices/:id/door` | simulator | Chỉ thiết bị `is_simulated = 1` |
+| GET | `/ai-usage/summary?range=`, `/ai-usage/calls`, `/ai-usage/prices` | ai-usage | Admin + Operator |
+| POST · PUT · DELETE | `/ai-usage/prices[/sync]`, `/ai-usage/prices/:id`, `/ai-usage/settings` | ai-usage | Chỉ ADMIN |
+
+### 9.3. `/api/portal/**` và `/api/mobile/**` (khách hàng, cùng handler)
+
+| Method | Đường dẫn | Module · feature | Quyền trong nhà |
+|---|---|---|---|
+| POST | `/auth/register`, `/auth/login`, `/auth/logout` | identity | — |
+| POST | `/auth/refresh` (chỉ mobile) | identity · refresh-session | — |
+| GET | `/auth/me` | identity · get-me | — |
+| GET · PATCH | `/me/profile` · POST `/me/password` | identity · get/update-profile, change-password | — |
+| GET | `/homes` | homes · list-my-homes | thành viên |
+| GET | `/homes/:homeId/overview` | homes · get-home-overview (phòng, thiết bị, trạng thái) | `view` |
+| PATCH | `/homes/:homeId` · GET/PATCH `/rooms/:roomId` | homes · update-home, get-room, rename-room | `rename` (ghi) |
+| GET · POST | `/homes/:homeId/members`, `/homes/:homeId/members/invite` | homes · list/invite-member | `manage_members` (mời) |
+| PATCH · DELETE | `/members/:memberId` | homes · update/remove-member | `manage_members` |
+| POST | `/homes/:homeId/leave` | homes · leave-home | `leave` |
+| GET · POST | `/invitations`, `/invitations/:id/accept`, `/invitations/:id/decline` | homes | người được mời |
+| POST | `/claim` | homes · claim-home | khách bất kỳ (giới hạn sai) |
+| GET · PATCH | `/devices/:deviceId` | devices · get-device-detail, rename-device | `view` / `rename` |
+| GET | `/devices/:deviceId/telemetry` | telemetry · get-device-telemetry | `view` |
+| POST | `/devices/:deviceId/commands` | control · send-device-command | `control_device` |
+| GET | `/devices/:deviceId/snapshots` · `/snapshots/:snapshotId/image` | camera | `view` |
+| GET · POST | `/homes/:homeId/automations` · PATCH/DELETE `/automations/:ruleId` · GET `/automations/:ruleId/history` | automation | `view_automation` / `create_automation` / `manage_any_rule` |
+| GET · POST | `/homes/:homeId/schedules` · POST `/schedules/:scheduleId/cancel` | schedules | `view` / `control_device` |
+| GET · POST | `/homes/:homeId/suggestions` · `/suggestions/:id/accept` · `/suggestions/:id/dismiss` | recommendations | `view_automation` / `create_automation` |
+| GET · PATCH | `/notifications`, `/notifications/read-all`, `/notifications/:id/read` | notifications | của chính user |
+| GET · POST | `/agent/requests/:requestId`, `/confirm`, `/reject` | agent | chỉ **người tạo** yêu cầu |
+
+### 9.4. `/api/device/**` (firmware)
+
+| Method | Đường dẫn | Xác thực | Ghi chú |
+|---|---|---|---|
+| POST | `/data` | Envelope v2: chữ ký gateway + chữ ký node + `sn_ctr` | Đường dự phòng khi MQTT rớt; cùng `authenticateTelemetry` với MQTT; lỗi ở đây **không khoá** thiết bị, chỉ giới hạn `ip|gateway_id` 20 lỗi/15 phút |
+| POST | `/camera/snapshot` | Header `X-Gateway-Id`, `X-Device-Id`, `X-Timestamp`, `X-Trigger`, `X-Command-Id`, `X-Signature` = HMAC(secret gw, `<gw>:<ts>:<cam>:<trigger>:<command_id>:<sha256 ảnh>`) | `image/jpeg` ≤ 200 KB; kiểm rẻ trước (gateway tồn tại, ts, loại, camera thuộc gateway) rồi mới đọc body |
+| WS | `/camera/live` | Header ký HMAC(secret gw, `<gw>:<ts>:<cam>:<session_id>`) | Uplink khung JPEG cho phiên đang mở |
+
+### 9.5. `/api/service/**` (AI Agent, chặn ở nginx)
+
+| Method | Đường dẫn | Module | Ghi chú |
+|---|---|---|---|
+| POST | `/ai-usage` | ai-usage · ingest-usage | Số liệu token/độ trễ/lỗi, không có nội dung prompt |
+| GET | `/agent/homes/:homeId/context` | agent · get-agent-context | + `requireActingUser`; thiết bị người dùng được điều khiển, phòng, giờ nhà |
+| POST | `/agent/homes/:homeId/requests` | agent · create-agent-request | + `requireActingUser`; JSON ≤ 32 KB; luật §18.7 |
+
+### 9.6. WebSocket
+
+| Đường | Ai | Xác thực | Nội dung |
+|---|---|---|---|
+| `/api/mobile/ws` | App | Khung đầu tiên `{"type":"auth","token":…}` trong 10 s; token hết hạn giữa chừng → đóng 4401 | `device_state`, `telemetry`, `notification`, `camera_snapshot`, `home_changed`; ping 30 s; lọc theo nhà/thiết bị được phép |
+| `/api/portal/cameras/:deviceId/live` | Web khách | Cookie `sh_user` + kiểm `Origin` (chống CSWSH) | Khung JPEG nhị phân + trạng thái JSON |
+| `/api/mobile/cameras/:deviceId/live` | App | Khung `auth` đầu tiên (Bearer) | Như web |
+| `/api/device/camera/live` | Gateway | Header HMAC | Uplink khung |
+
+Mã đóng camera: 4401 (xác thực), 4403 (không quyền), 4404 (không có camera), 4408 (camera không phản hồi 20 s), 4409,
+4429 (quá giới hạn), 4501.
+
+### 9.7. Quy ước response và lỗi
+
+- Thành công: object JSON riêng của từng route (vd `{device}`, `{homes: […]}`, `{command, device}`); danh sách có
+  `limit`/`page` khi cần. **Chưa thống nhất** envelope `{data, meta}` như thiết kế 2026-10.
+- Lỗi: luôn `{"error": "UPPER_SNAKE", "detail"?: "…", …extra}`; mã thường gặp: `MISSING_FIELDS`, `INVALID_INPUT` (400),
+  `NO_TOKEN`, `INVALID_TOKEN` (401), `CSRF_CHECK_FAILED`, `USE_DASHBOARD`, `USE_MOBILE_APP`, `ACCOUNT_LOCKED` (403),
+  `NOT_FOUND` (404), `DEVICE_BLOCKED`, `DEVICE_OFFLINE`, `HOME_SUSPENDED` (409), `PAYLOAD_TOO_LARGE` (413),
+  `TOO_MANY_REQUESTS`/`RATE_LIMITED` (429), `TIMEOUT` (504, thiết bị không ack). Danh sách đầy đủ: [API_DESIGN](../API_DESIGN.md) §2.3.
+
+### 9.8. Route legacy (Prototype)
+
+| Method | Đường dẫn | Ghi chú |
 |---|---|---|
-| **Phase 0 — Kiến trúc nền tảng** | Thiết lập Layered Architecture (Controller/Service/Repository/Domain); tách `Device Ingest Service` dùng chung cho HTTP+MQTT (vá vấn đề #5); chuẩn hoá response envelope; validation schema tập trung | Mọi domain mới đều build trên nền tảng này — làm sai ở đây sẽ nhân nợ kỹ thuật lên 22 module |
-| **Phase 1 — Vá lỗ hổng bảo mật khẩn cấp** | Vá `GET /api/device/sensors` rò rỉ secret toàn hệ thống (#1); mã hoá secret tại rest (#6); tách JWT secret Dashboard/Mobile | Rủi ro cao nhất, phải xong **trước khi có khách hàng thứ hai** dù các phase khác chưa xong |
-| **Phase 2 — Domain Customer/Home/Room** | Customer Service, Smart Home Service, Room Service, Device Service tổng quát hoá khỏi ENUM cứng | Nền tảng nghiệp vụ cốt lõi — mọi API/MQTT/Automation sau này đều tham chiếu `home_id`/`room_id` |
-| **Phase 3 — Provisioning & Activation** | Provision Service, Activation Service, Pairing Service, RBAC Service (`operator_home_access`) | Điều kiện để bắt đầu bán hàng loạt theo mô hình Claim đã thiết kế |
-| **Phase 4 — MQTT redesign** | Topic mới có `home_id`, TLS Broker MQTT, tách Heartbeat khỏi Telemetry, bỏ regex giòn lấy IP từ log broker (Prototype: `mqttTracker.ts`; nay `devices/features/track-device-ip/`) | Cần thiết trước khi scale số lượng gateway lớn |
-| **Phase 5 — Gateway/Monitoring/Auth Mobile** | Gateway Service đầy đủ, Monitoring Service (Redis + WebSocket thật, tận dụng `ws`), Auth Service Mobile (Refresh Token) | Đáp ứng yêu cầu Dashboard mới (`FRONTEND_REFACTOR_SMARTHOME.md`) và Mobile App bắt đầu nối API thật |
-| **Phase 6 — OTA & Firmware** | OTA Service, Firmware Service, Job Queue (BullMQ/Redis) | Cần thiết khi fleet đủ lớn để phải cập nhật hàng loạt |
-| **Phase 7 — Logging tách bảng** | Log Service với 9+ loại log riêng, retention riêng, tách khỏi `audit_log` gộp hiện tại | Dọn nợ kỹ thuật logging, đáp ứng yêu cầu Logs Center mới ở Dashboard |
-| **Phase 8 — Automation/Scene/Schedule** | Automation Service (MVP rule engine đơn giản), Scene Service, Schedule Service | Tính năng giá trị cao, nhưng phụ thuộc Phase 2 (Device/Room) đã ổn định |
-| **Phase 9 — Notification nâng cấp** | Bỏ `target_role='admin'` hard-code, thêm Push (FCM/APNs), severity chuẩn hoá | Song song Phase 8, không chặn phase khác |
-| **Phase 10 — Camera & AI-Ready hạ tầng (Phần 18)** | Camera Service (metadata + snapshot); Event Bus + Event Store + Behavior Log Projector (Phần 18.2-18.3) — **bắt đầu ngay khi Phase 2 (Domain Home/Room) xong**, không chờ tới Phase 10 mới bật ghi dữ liệu hành vi | Camera không MVP bắt buộc, nhưng Event Sourcing/Behavior Logging nên bật sớm nhất có thể (ngay sau Phase 2) vì dữ liệu lịch sử không "bật hồi tố" được — xem Phần 18.9 |
-| **Phase 11 — Scalability hardening** | Redis-backed rate limiter, connection pool theo tải thực tế, partition/rollup Telemetry (xem tài liệu Database riêng) | Chỉ cấp thiết khi lưu lượng thực tế tiệm cận giới hạn hiện tại — không chặn các phase nghiệp vụ |
-| **Phase 12 — AI Behavior Learning (Phần 18.6, V3)** | Feature Engineering Job, Inference Service, Recommendation Engine chạy model thật | Yêu cầu tối thiểu 30-60 ngày dữ liệu Behavior Log liên tục — chỉ khả thi sau khi Phase 10 đã chạy đủ lâu |
+| POST · GET | `/api/auth/login`, `/logout`, `/me` | Cookie `token`, JWT không có `tv`, rate limit 10/15 phút |
+| GET · POST · PATCH · DELETE | `/api/devices`, `/api/devices/:id`, `/:id/data`, `/:id/status` | Chỉ kiểm "là nhân viên", **không** kiểm grant Operator (V-01) |
+| GET · DELETE | `/api/audit-log`, `/by-type`, `/bulk`, `/data-recv` | Xoá log thủ công (V-05) |
+| GET · POST · PATCH · DELETE | `/api/users`, `/api/users/:id/password` | Mật khẩu ≥ 6 ký tự |
+| GET · PATCH | `/api/notifications`, `/read-all`, `/:id/read` | |
 
-**Nguyên tắc xuyên suốt:** Phase 0–2 là nền tảng bắt buộc đi trước; Phase 1 (vá bảo mật) có thể chạy song song Phase 0 vì mức độ khẩn cấp; các phase từ 4 trở đi có thể triển khai song song bởi các nhóm khác nhau một khi ranh giới module (Phần 6) đã rõ ràng; phần Event Sourcing/Behavior Logging của Phase 10 nên tách ra chạy sớm song song Phase 2-3 thay vì chờ đúng thứ tự số — đây là ngoại lệ có chủ đích vì chi phí trì hoãn ghi dữ liệu hành vi cao hơn nhiều so với trì hoãn Camera Service.
+Giữ lại cho `tests/security/attack_demo*.sh`; không phát triển thêm. Việc cần làm: chỉ mount khi bật cờ dev rồi gỡ (§19).
+
+---
+
+## 10. MQTT
+
+Cách chạy, cấp/thu hồi chứng chỉ và kiểm thử: [MQTT_TLS](../guides/MQTT_TLS.md), `infra/pki/README.md`.
+
+### 10.1. Nguyên tắc
+
+| Nguyên tắc | Hiện thực (`infra/mosquitto/mosquitto.conf`, `acl`) |
+|---|---|
+| Một broker, chỉ TLS | `listener 8883`, `tls_version tlsv1.2`; không có cổng 1883 |
+| Danh tính = chứng chỉ | `require_certificate true`, `use_identity_as_username true`, `use_username_as_clientid true` → CN chứng chỉ = username = client id; `allow_anonymous false` |
+| Quyền theo topic | `acl_file`: gateway dùng `pattern … %u` (chỉ topic mang đúng id của mình); backend 4 user riêng; không dòng nào cho `$SYS/#` |
+| Thu hồi | `crlfile ca.crl` (đọc lúc khởi động broker); `gen_mqtt_client.sh <gw> --revoke` |
+| Backend không tin topic một mình | Kiểm thêm `gateway_id` trong payload = id trên topic, `home_id` trên topic = nhà của gateway, chữ ký HMAC từng gói |
+| Đặt tên | Topic mới đều theo `home/<home_id>/gateway/<gateway_id>/…`; riêng số đo còn `gateway/<gateway_id>/data` (§10.4) |
+
+### 10.2. Bảng topic
+
+**Đang chạy:**
+
+| Topic | Hướng | QoS | Payload | Chữ ký (secret gateway trừ khi ghi khác) | Backend xử lý |
+|---|---|:-:|---|---|---|
+| `gateway/<gw>/data` | GW → S | 1 | Envelope v2 `{v:2, gateway_id, gw_timestamp, gateway_ip, gw_hmac, sensor_payload:{sensor_id, sn_timestamp, sn_ctr, sn_hmac, data_raw}}` | `v2|gw|<gw>|<ts>|<gateway_ip>|<sensor_id>|<ctr>|<sn_hmac>` + của Node (secret node) `v2|sn|<sensor_id>|<ts>|<ctr>|<sha256_hex(data_raw)>` | `telemetry/features/ingest-mqtt` |
+| `home/<h>/gateway/<gw>/heartbeat` | GW → S | 0 | `{v:2, ts, ctr, hmac, body_raw}`; `body_raw` = JSON `{uptime, ip, fw_version, nodes:[{device_id, online, fw_version?}]}`, 30 s/lần | `v2|hb|<gw>|<ts>|<ctr>|<sha256_hex(body_raw)>` | `devices/features/gateway-heartbeat` |
+| `home/<h>/gateway/<gw>/device/<dev>/command` | S → GW | 1 | `{command_id, action, ts, hmac}`; `action` ∈ `turn_on`, `turn_off`, `set_temp_16..30`, `set_pos_<0..100>`, `learn_t16..30`, `learn_off`; phiên camera `live_start`/`live_stop` (kèm `session_id`, không ghi `device_commands`) | `<command_id>:<device_id>:<action>:<ts>` (dạng cũ, ngoại lệ có chủ đích của bất biến 5) | `control/features/send-device-command`, `publish-session-command` |
+| `home/<h>/gateway/<gw>/device/<dev>/command/ack` | GW → S | 1 | `{v:2, command_id, status, power?, ts, hmac}` | `v2|ack|<gw>|<device_uid>|<command_id>|<status>|<power>|<ts>` | `control/features/command-ack` |
+| `home/<h>/gateway/<gw>/device/<cam>/camera/event` | GW → S | 1 | `{v:2, type:"motion", ts, snapshot_id?, hmac}` | `v2|evt|<gw>|<cam>|<type>|<ts>|<snapshot_id>` | `camera/features/camera-event` |
+| `home/<h>/gateway/<gw>/command` | S → GW | 1 | `{command_id, action:"restart"|"factory_reset", ts, hmac}` | như lệnh thiết bị | `control/features/send-gateway-command` |
+| `home/<h>/gateway/<gw>/ota/command` | S → GW | 1 | `{job_id, version, target_type, checksum_sha256, ts, hmac}` | `<job_id>:<version>:<ts>` | `control/features/publish-ota-command` |
+
+Mọi chữ ký: HMAC-SHA256, hex thường, cửa sổ ±300 s, mọi trường đã kiểm không chứa `|`. Chuỗi `v2|…` phải khớp từng byte
+giữa `backend/src/modules/devices/domain/signature-v2.ts` ↔ `firmware/common/security_manager` ↔ `tests/security/lib_v2.sh`
+(bất biến 5). Dạng v1 chỉ được nhận khi `DEVICE_HMAC_V1=true`.
+
+**Chưa làm** (thiết kế đích, rút gọn cho V2):
+
+| Topic | Hướng | QoS / retain | Mục đích |
+|---|---|---|---|
+| `home/<h>/gateway/<gw>/device/<dev>/status` | GW → S | 1, **retain** | Trạng thái cuối của tải (gồm thao tác tại chỗ) — hiện suy ra từ số đo của Node (`devices/domain/appliance-sync.ts`) |
+| `home/<h>/gateway/<gw>/ota/progress` · `ota/result` | GW → S | 0 · 1 | Tiến độ/kết quả OTA (cần ký `v2|ota|…`) |
+| `home/<h>/gateway/<gw>/provision/<event>` | GW → S | 1 | `wifi_status`, `node_pair_result` |
+| `home/<h>/gateway/<gw>/device/<dev>/telemetry` | GW → S | 1 | Thay `gateway/<gw>/data` khi chuyển topic số đo sang dạng có `home_id` |
+
+### 10.3. QoS & retain
+
+| Loại | QoS | Lý do |
+|---|:-:|---|
+| Số đo, lệnh, ack, sự kiện camera, OTA | 1 | Mất lệnh/ack gây hậu quả nghiệp vụ; gateway gửi bằng `esp_mqtt_client_enqueue` (outbox giữ tới khi broker xác nhận) |
+| Heartbeat | 0 | 30 s/lần, mất một gói không sao (cửa sổ online 90 s = 3 heartbeat) |
+| Retain | không dùng | Backend publish `retain: false`; topic `status` retained là việc **chưa làm** |
+
+Gateway: `keepalive` 30 s, subscribe QoS 1 cho 3 topic lệnh của mình (wildcard `home/+`). Backend: `clean: true`,
+`reconnectPeriod` 5 s. Lệnh không xếp hàng khi gateway offline — `sendDeviceCommand` từ chối 409 `DEVICE_OFFLINE` trước khi
+publish.
+
+### 10.4. Chuyển đổi topic và phiên bản chữ ký
+
+| Đã có | Đích | Cách chuyển |
+|---|---|---|
+| `gateway/<gw>/data` (không `home_id`) | `home/<h>/gateway/<gw>/device/<dev>/telemetry` | Backend subscribe **cả hai** trong giai đoạn chuyển, firmware đổi sau, rồi bỏ topic cũ. Hiện chưa cần gấp: ACL `pattern write gateway/%u/data` đã cô lập theo gateway, backend kiểm `gateway_id` = topic |
+| Chữ ký v1 `"<id>:<ts>"` | v2 `v2|<loại>|…` + bộ đếm | Đã chuyển 2026-11-16 (telemetry, heartbeat, ack, sự kiện camera). `DEVICE_HMAC_V1=true` nhận lại dạng cũ khi cần (cảnh báo log 1 lần/10 phút/gateway); mặc định tắt |
+| Chuỗi lệnh `<command_id>:<device_id>:<action>:<ts>` | Có thể chuyển `v2|cmd|…` | Chưa đổi: lệnh đã có `command_id` dùng một lần + gateway nhớ 16 `command_id` gần nhất |
+
+Từ 2026-11-13 chỉ còn 1 broker (bỏ "Broker 1" `local/sensors/+/data` của Prototype — Node nói với Gateway bằng ESP-NOW).
+
+### 10.5. Bốn kết nối MQTT của backend
+
+| Client (CN = username) | Quyền (ACL) | Module dùng |
+|---|---|---|
+| `iot-backend-data` | read `gateway/+/data` | telemetry |
+| `iot-backend-heartbeat` | read `home/+/gateway/+/heartbeat` | devices |
+| `iot-backend-camera` | read `home/+/gateway/+/device/+/camera/event` | camera |
+| `iot-backend-commands` | read `…/device/+/command/ack`; write `…/device/+/command`, `…/gateway/+/command`, `…/ota/command` | control |
+
+`connectBroker(name)` (`infrastructure/mqtt/broker.ts`): `mqtts://`, CA nội bộ + cert/key riêng của kết nối,
+`rejectUnauthorized: true` (bất biến 3), tên kết nối kiểm regex `^iot-backend-[a-z]+$` trước khi ghép đường dẫn file. Lộ
+khoá của kết nối đọc số đo không gửi được lệnh.
+
+---
+
+## 11. OTA
+
+### 11.1. Mô hình dữ liệu
+
+| Bảng | Cột chính | Ghi chú |
+|---|---|---|
+| `firmware` | `target_type` (`gateway`/`node`), `version` (unique theo loại), `file_name`, `size_bytes`, `checksum_sha256` (backend tính lúc upload), `storage_path`, `release_notes`, `is_stable`, `uploaded_by` | File lưu `FIRMWARE_STORAGE_DIR` (volume `firmware_data` ở prod) |
+| `ota_jobs` | `firmware_id`, `scope_type` (`system`/`home`), `scope_id`, `status` (`running`/`completed`/`failed_partial`/`rolled_back`) | API trả `scope` = `fleet`/`home` |
+| `ota_history` | `ota_job_id`, `device_id` (unique cặp), `status` (`pending`/`downloading`/`applied`/`failed`/`rolled_back`), `progress_percent`, `error_message` | Một dòng/thiết bị/đợt |
+
+### 11.2. Luồng hiện tại
+
+```mermaid
+sequenceDiagram
+  actor A as Admin
+  participant O as ota module
+  participant C as control.publishOtaCommand
+  participant GW as Gateway
+  participant SIM as simulator
+  A->>O: POST /firmware (octet-stream ≤ 4 MB)
+  O->>O: lưu file, ghi firmware (kiểm trùng version)
+  A->>O: POST /ota/deployments {firmware_id, scope}
+  O->>O: INSERT ota_jobs + ota_history theo thiết bị trong phạm vi
+  alt Gateway thật
+    O->>C: publishOtaCommand(job, version, target, sha256)
+    C->>GW: home/<h>/gateway/<gw>/ota/command (HMAC job:version:ts)
+    GW->>GW: kiểm chữ ký + ts + job chưa gặp → chỉ ghi log (chưa tải/flash)
+  else Thiết bị mô phỏng
+    SIM->>O: tiến độ 5 s/lần → applied
+  end
+  A->>O: POST /ota/deployments/:id/rollback
+```
+
+### 11.3. Chưa làm (bắt buộc trước khi gọi là "có OTA")
+
+1. Firmware tải ảnh qua HTTPS (`esp_https_ota`) với CA nhúng, kiểm `sha256` + kích thước trước khi ghi phân vùng `ota_1`.
+2. Ký mã ảnh bằng ECDSA (khoá ký offline, thiết bị giữ public key) độc lập với HMAC; khi bật Secure Boot v2 thì dùng chữ ký
+   của Secure Boot.
+3. Chữ ký lệnh phủ **toàn bộ manifest**: `v2|ota|<gw>|<job>|<version>|<target>|<sha256>|<size>|<ts>` (lỗ hổng V-06: hiện chỉ
+   phủ `job:version:ts`).
+4. Chống hạ cấp: `version > current`, kết hợp `CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK`.
+5. Topic `ota/progress` (QoS 0) và `ota/result` (QoS 1, có chữ ký) để cập nhật `ota_history` từ thiết bị thật.
+6. Rollback tự động khi ảnh mới không tự xác nhận (`esp_ota_mark_app_valid_cancel_rollback`).
+
+---
+
+## 12. TỰ ĐỘNG HOÁ, HẸN GIỜ, SCENE
+
+Ba cơ chế, cùng thực thi qua `sendDeviceCommand` (không có đường vòng quanh kiểm quyền/online/khoá):
+
+| | Automation | Hẹn giờ một lần | Gợi ý thói quen |
+|---|---|---|---|
+| Module | `automation` | `schedules` | `recommendations` |
+| Là gì | Luật lặp: theo giờ + thứ, hoặc theo ngưỡng cảm biến | "lúc 20:00" / "sau 30 phút" / `day_offset` 0–6, tối đa 7 ngày | Hệ thống thấy thói quen → **đề xuất** tạo luật |
+| Worker | 30 s (luật giờ) + sự kiện `telemetry` (luật ngưỡng) | 5 s | 6 h |
+| Bảng | `automation_rules`, `automation_history` | `scheduled_actions` | `recommendation_history`, `user_feedback` |
+| Ai tạo | OWNER/CONTROLLER | OWNER/CONTROLLER/GUEST (thiết bị được cấp); Trợ lý AI (origin `ai_agent`) | Job; người dùng chấp nhận → thành luật `origin = ai_suggested` |
+
+### 12.1. Luật tự động hoá
+
+- Một luật = **một điều kiện + một hành động**: `trigger_type` ∈ `sensor_threshold` (phòng + `TEMPERATURE`/`HUMIDITY` +
+  `>`/`<`/`=` + ngưỡng) hoặc `schedule` (`HH:MM` + thứ trong tuần); hành động `turn_on`/`turn_off` trên một thiết bị.
+- Luật ngưỡng đánh giá theo **cạnh**: chỉ chạy khi điều kiện chuyển sai → đúng (`last_condition_state`), cooldown 60 s.
+- Luật giờ so `HH:MM` + thứ theo **múi giờ của nhà** (`smart_homes.timezone`); tối đa một lần mỗi phút dù mỗi phút có 2 tick.
+- "Giành quyền chạy" bằng UPDATE có điều kiện → hai số đo đến cùng lúc chỉ kích hoạt một lần.
+- Kết quả ghi `automation_history` (`success`/`failed`/`skipped`) + thông báo `AUTOMATION_TRIGGERED`/`AUTOMATION_FAILED`.
+- Hạn chế đã biết: luật của thành viên đã rời nhà vẫn chạy (V-13).
+
+### 12.2. Engine thực thi ở đâu
+
+- **Hiện tại:** ở backend (một tiến trình). Ưu điểm: một chỗ kiểm quyền, có lịch sử. Nhược: nhà mất Internet thì luật không
+  chạy.
+- **Chưa làm:** đẩy luật đơn giản (ngưỡng, giờ cố định) xuống Gateway — cloud đồng bộ định nghĩa luật, Gateway tự đánh giá
+  khi mất mạng.
+
+### 12.3. Hẹn giờ một lần (`schedules`)
+
+- `scheduled_actions.status`: `scheduled` → `running` → `done` / `skipped` / `failed` / `cancelled` / `missed`.
+  `origin` ∈ `user`, `ai_agent` (có `agent_request_id`). Trần 50 lịch đang chờ mỗi nhà; huỷ được tới lúc chạy.
+- Thực thi (`schedules/domain/execute-schedule.ts`, dùng chung cho worker và Trợ lý):
+
+| Tình huống | Kết quả |
+|---|---|
+| Quá hạn > 5 phút (backend tắt qua giờ) | `missed` — **không chạy bù**, báo người tạo |
+| Thiết bị đã xoá / không còn thuộc nhà | `failed NO_DEVICE` |
+| Người tạo mất quyền (bị gỡ, khoá, GUEST hết hạn) | `cancelled ACCESS_REVOKED` (kiểm lại bằng `requireDeviceAccess`) |
+| Thiết bị đã ở trạng thái đích | `skipped ALREADY_IN_STATE` |
+| Còn lại | `sendDeviceCommand` → `done` / `failed` |
+
+- Không giữ transaction khi chờ ack (5 s). Thông báo `SCHEDULE_DONE/SKIPPED/MISSED/FAILED`.
+
+### 12.4. Scene — **Chưa làm**
+
+Thiết kế giữ nguyên: bảng `scenes` + `scene_devices` (thiết bị + lệnh cố định), kích hoạt một chạm hoặc làm hành động của
+luật; thực thi tuần tự qua `sendDeviceCommand` (song song giữa thiết bị khác nhau như Trợ lý đang làm).
+
+---
+
+## 13. THÔNG BÁO
+
+| Kênh | Hiện trạng |
+|---|---|
+| In-app (bảng `notifications`) | **Có**: `notifyUser(user_id)`, `notifyHomeMembers(home_id, roles?)`, `notifyStaff(role)`; `severity` ∈ `critical`/`warning`/`info`/`success` |
+| Realtime | **Có** cho Mobile: sự kiện `notification` qua `/api/mobile/ws`, chỉ tới đúng `user_id`. Web poll SWR |
+| Push FCM/APNs | **Chưa làm** |
+| Email (mời thành viên, cảnh báo bảo mật) | **Chưa làm** (lời mời hiện là lời mời trong app theo email/mã người dùng) |
+| Còi/đèn tại nhà qua MQTT | **Chưa làm** |
+
+Loại thông báo đang phát (`type`): `HOME_CLAIMED`, `HOME_STATUS`, `MEMBER_INVITED/JOINED/LEFT/REMOVED/ROLE_CHANGED`,
+`INVITE_DECLINED`, `DEVICE_REGISTER`, `DEVICE_REMOVED`, `DOOR_OPENED`, `TEMPERATURE`, `CAMERA_MOTION`,
+`AUTOMATION_TRIGGERED/FAILED`, `SCHEDULE_DONE/SKIPPED/MISSED/FAILED`, `SUGGESTION_NEW`, `AGENT_SCHEDULED`,
+`OPERATOR_ACCESS_GRANTED`, `OTA_DEPLOYED/COMPLETED`, `GATEWAY_DUPLICATE_SUSPECTED`, `LOGIN` (Operator đăng nhập → Admin).
+
+Nguyên tắc: module nghiệp vụ gọi facade `notify*` sau khi commit; `notifications` phát sự kiện bus `notification` để
+`realtime` đẩy; văn bản tiếng Việt. Cột `target_role` còn để phục vụ thông báo nhân viên theo role.
+
+---
+
+## 14. NHẬT KÝ (AUDIT LOG)
+
+### 14.1. Một bảng, phân loại bằng danh mục
+
+`audit_log` (`event_type`, `category`, `severity`, `device_id`, `home_id`, `actor_user_id`, `message`, `ip_address`,
+`user_agent`, `details` JSONB). `logEvent({...})` tra `audit/domain/event-catalog.ts` để gán category/severity:
+
+| Category | Ví dụ sự kiện |
+|---|---|
+| `security` | `GATEWAY_AUTH_FAIL`, `SENSOR_AUTH_FAIL`, `REPLAY_ATTACK`, `PRIVILEGE_ESCALATION`, `SENSOR_GATEWAY_MISMATCH`, `REFRESH_TOKEN_REUSED` (critical), `DEVICE_BLOCKED` (critical), `CLAIM_RATE_LIMITED`, `LOGIN_WRONG_CHANNEL`, `GATEWAY_DUPLICATE_SUSPECTED` |
+| `device` | `DEVICE_REGISTER`, `DEVICE_STATUS_CHANGE`, `DEVICE_DELETE`, `DEVICE_COMMAND`, `DEVICE_COMMAND_FAILED`, `DEVICE_RENAMED`, `DEVICE_ONLINE/OFFLINE` |
+| `gateway` | `GATEWAY_ONLINE` (success), `GATEWAY_OFFLINE` (critical), `GATEWAY_RESTART` |
+| `auth` | đăng nhập thành công/thất bại, đăng xuất, đổi mật khẩu |
+| `activity` | thao tác nghiệp vụ của người dùng/nhân viên (nhà, thành viên, grant…) |
+| `provision` | claim, mã kích hoạt, đăng ký gateway |
+| `automation` | luật tạo/sửa/chạy; yêu cầu Trợ lý `AGENT_REQUEST_*` |
+| `ota` | firmware, đợt triển khai |
+| `mqtt` | `DATA_RECV` (giữ 150 dòng mới nhất/thiết bị) |
+| `error` | `UNHANDLED_ERROR` (lỗi 500) |
+
+Xem/xoá ở Log Center: `GET|DELETE /api/dashboard/logs/:category`.
+
+### 14.2. Nguyên tắc đang áp dụng
+
+1. Không đưa password/token/secret/mã kích hoạt bản rõ vào `message`/`details`; `logEvent` che khoá nhạy cảm như lưới an toàn.
+2. Ghi log không chặn luồng chính (lỗi ghi log chỉ `console.error`); log claim thất bại ghi bằng kết nối riêng để rollback
+   không xoá.
+3. Không log query string (`requestLogger` bỏ phần `?…`); request log dạng morgan `dev` ra stdout.
+
+### 14.3. Chưa làm
+
+- Tách bảng theo vòng đời (security 365 ngày, mqtt 30 ngày…) và job retention cho `audit_log`.
+- Chống chối bỏ (V-05): bỏ xoá thủ công, role DB chỉ `INSERT/SELECT` trên `audit_log`, tuỳ chọn hash chain hoặc đẩy ra
+  syslog/WORM.
+- Log Center của Operator chưa lọc theo grant (V-04).
+- Log tần suất cao đưa ra hệ thống chuyên dụng (Loki/ELK).
+
+---
+
+## 15. GIÁM SÁT THIẾT BỊ
+
+| Chỉ số | Nguồn | Hiện trạng |
+|---|---|---|
+| Online/offline gateway, node, tải | `last_seen` cập nhật bởi số đo + heartbeat; `presence-monitor` 15 s, cửa sổ 90 s (`shared/time.ts`) | **Có**; phát `device_state`, audit `DEVICE_ONLINE/OFFLINE`, `GATEWAY_ONLINE/OFFLINE` |
+| Node online theo Gateway | `nodes[]` trong heartbeat | **Có** |
+| IP gateway | `gateway_ip` (số đo), `ip` (heartbeat) → `devices.last_ip` | **Có** |
+| Phiên bản firmware | Gateway gửi `fw_version` của mình và của từng node trong `body_raw` heartbeat | Gửi rồi nhưng backend **chưa lưu** (parser chỉ lấy `ip`, `uptime`, node online); cột `devices.firmware_version` hiện chỉ simulator cập nhật |
+| Uptime | heartbeat | **Có** (dùng cho dò nhân bản) |
+| Nhân bản gateway | `devices/domain/gateway-clone-detector.ts`: uptime lùi xen kẽ, IP nhảy qua lại, heartbeat đúng chữ ký nhưng `ctr` bị phát lại | **Có**, cảnh báo `GATEWAY_DUPLICATE_SUSPECTED` tối đa 1 lần/giờ (warning — có thể báo giả khi khởi động lại liên tục) |
+| RSSI, Wi-Fi SSID | cột `devices.rssi`, `wifi_ssid` | Cột có, firmware **chưa gửi** đều đặn |
+| Heap, CPU, trạng thái ESP-NOW từng node | — | **Chưa làm** |
+| Sức khoẻ broker (`$SYS`) | — | Không dùng (ACL chặn `$SYS`) |
+| Số liệu console | `stats` (badges, thống kê Admin/Operator) | **Có** |
+| Metrics hệ thống (Prometheus/Grafana), cảnh báo offline cho khách | — | **Chưa làm** |
+
+---
+
+## 16. LUỒNG SỰ KIỆN (SEQUENCE)
+
+### 16.1. Tạo nhà và claim
+
+Hai cách đưa một nhà về tay khách:
+
+1. **Nhà KIT + mã kích hoạt** (luồng thương mại): nhân viên `POST /smart-homes` (KIT_A/KIT_B, trạng thái `unclaimed`) →
+   `POST /smart-homes/:id/activation-codes` (mã bản rõ chỉ trả lần này, DB lưu hash) → in tem/QR → khách `POST /claim`.
+2. **Đăng ký Gateway thật cho khách** (luồng demo phần cứng): `POST /smart-homes/register-gateway` — tạo/dùng lại nhà của
+   khách, thêm OWNER, phòng, gateway + node + 4 tải + camera trong **một transaction**; secret do người đăng ký nhập (đã nạp
+   vào NVS), không trả lại.
+
+```mermaid
+sequenceDiagram
+  actor K as Khách
+  participant H as homes · claim-home
+  participant DB
+  K->>H: POST /claim {code}
+  H->>H: giới hạn sai (tài khoản 5/15 phút, 20/ngày; mã 5/giờ)
+  H->>DB: tìm token theo hash(code)
+  H->>DB: BEGIN · SELECT nhà FOR UPDATE
+  H->>DB: UPDATE activation_tokens SET used_at… WHERE used_at IS NULL AND revoked_at IS NULL
+  H->>DB: UPDATE smart_homes SET status='active', owner… WHERE status='unclaimed'
+  H->>DB: thu hồi mã còn lại · INSERT member OWNER · COMMIT
+  H-->>K: 200 {home} (0 dòng ở bước UPDATE → 409; hết hạn/thu hồi → 410)
+  H->>DB: activation_logs + audit (mọi lần thử, lần lỗi ghi ngoài transaction)
+```
+
+### 16.2. Số đo: Node → Gateway → MQTT → DB
+
+```mermaid
+sequenceDiagram
+  participant N as Node
+  participant GW as Gateway
+  participant BR as Broker
+  participant C as ingest-mqtt
+  participant A as ingest-auth
+  participant DB
+  N->>GW: ESP-NOW TELEMETRY_V2 (ký v2|sn, ctr)
+  GW->>GW: kiểm MAC/ts/ctr, ký lớp v2|gw (không có secret Node)
+  GW->>BR: gateway/<gw>/data (mTLS, ACL theo CN)
+  BR->>C: kết nối iot-backend-data
+  C->>A: authenticateTelemetry(body, source=mqtt, topic gw)
+  A->>A: 1 dạng envelope · 2 gw trên payload = topic · 3 v1? · 4 chữ ký gw · 5 chữ ký node · 6 quan hệ gw-node
+  A->>DB: 7 data_raw hợp lệ · 8 UPDATE devices SET last_ctr WHERE last_ctr < ctr
+  C->>DB: INSERT sensor_data
+  C->>C: bus: telemetry, device_state (+ appliance_changed nếu tải đổi)
+  C->>DB: last_seen, last_ip, audit DATA_RECV
+```
+
+HTTP `POST /api/device/data` đi cùng `authenticateTelemetry` với `source = http` — khác duy nhất: lỗi chữ ký qua HTTP
+**không** tính vào ngưỡng khoá 5 lần (ai cũng POST được, tránh bị khoá thiết bị nhà khác), thay bằng giới hạn theo
+`ip|gateway_id`.
+
+### 16.3. Lệnh điều khiển và ack
+
+```mermaid
+sequenceDiagram
+  participant U as Web/App/Lịch/Trợ lý
+  participant S as sendDeviceCommand
+  participant P as pending-acks (RAM)
+  participant BR as Broker
+  participant GW as Gateway
+  participant N as Node
+  participant K as command-ack
+  U->>S: (đã qua requireDeviceAccess control_device)
+  S->>S: relay? đúng loại lệnh? không khoá? nhà không suspended? online 90 s?
+  S->>S: INSERT device_commands (pending)
+  S->>P: registerPending(command_id, signer, 5 s / học IR 15 s)
+  S->>BR: …/device/<dev>/command {command_id, action, ts, hmac}
+  BR->>GW: (ACL: chỉ topic của gw)
+  GW->>N: ESP-NOW CMD (0x20)
+  N-->>GW: CMD_ACK (0x21)
+  GW->>BR: …/command/ack {v:2, …, hmac v2|ack}
+  BR->>K: kết nối iot-backend-commands
+  K->>P: đúng topic + chữ ký + ts → resolve
+  P-->>S: ack ok / error / timeout
+  S->>S: power_state, device_commands=acked, user_behavior_logs, audit, bus device_state
+  S-->>U: 200 {command, device} hoặc 504 TIMEOUT
+```
+
+Sổ chờ đăng ký **trước** khi publish (ack về quá nhanh không bị mất); ack hợp lệ đầu tiên xoá mục nên ack phát lại không
+còn gì để resolve. Thiết bị `is_simulated = 1` đi `control/domain/simulated-command.ts`, không qua MQTT.
+
+### 16.4. Heartbeat và online/offline
+
+```mermaid
+sequenceDiagram
+  participant GW as Gateway
+  participant H as gateway-heartbeat
+  participant M as presence-monitor
+  participant R as realtime
+  loop 30 s
+    GW->>H: home/<h>/gateway/<gw>/heartbeat (v2|hb, ctr)
+    H->>H: chữ ký, giành ctr trên dòng gateway, home_id trên topic = nhà của gateway
+    H->>H: last_seen gateway + node online, dò nhân bản (uptime/IP/ctr)
+  end
+  loop 15 s
+    M->>M: last_seen > 90 s → offline
+    M->>R: device_state (online/offline)
+  end
+```
+
+### 16.5. Camera: chuyển động, ảnh, xem trực tiếp
+
+```mermaid
+sequenceDiagram
+  participant CAM as ESP32-CAM
+  participant GW as Gateway
+  participant BE as Backend
+  participant V as Người xem
+  CAM->>GW: PIR → POST /local/camera/snapshot (Local AP, ký v2|cam-up)
+  GW->>BE: POST /api/device/camera/snapshot (X-Signature phủ sha256 ảnh)
+  GW->>BE: MQTT …/camera/event {type:motion, snapshot_id} (v2|evt)
+  BE->>V: thông báo CAMERA_MOTION (chống lặp 60 s) + bus camera_snapshot
+  V->>BE: WS /api/portal|mobile/cameras/:id/live
+  BE->>GW: MQTT live_start {session_id}
+  GW->>CAM: GET /stream (ký v2|cam-stream)
+  GW->>BE: WS /api/device/camera/live (header HMAC) đẩy khung JPEG
+  BE->>V: chuyển khung (chỉ RAM; người xem chậm > 256 KB đệm → bỏ khung)
+  V-->>BE: người xem cuối rời → 10 s → live_stop
+```
+
+Mốc thời gian: chưa có uplink sau 10 s → gửi lại `live_start`; 20 s → `camera_unavailable` (4408); uplink rớt → người xem
+thấy `reconnecting`, chờ 15 s. Một ticker 1 s quản lý mọi phiên và kiểm lại quyền người xem mỗi 30 s.
+
+### 16.6. Trợ lý AI
+
+```mermaid
+sequenceDiagram
+  actor U as Người dùng
+  participant AG as Agent (Python)
+  participant BE as Backend · agent
+  participant SC as schedules
+  U->>AG: giọng nói / chữ (qua nginx /api/agent)
+  AG->>BE: GET /api/service/agent/homes/:id/context (thay mặt U)
+  AG->>AG: STT → LLM (tool propose_plan / ask_clarification) → guard
+  AG->>BE: POST /api/service/agent/homes/:id/requests {utterance, steps[], evidence_span}
+  BE->>BE: requireHomeMember · evaluateSteps (quyền, loại, giờ, isExplicitStep từ câu gốc)
+  BE->>SC: 1 transaction: agent_requests (bước chờ) + scheduled_actions (origin ai_agent)
+  BE->>SC: sau commit: executeScheduleNow cho bước "chạy ngay" (chờ ≤ 6 s)
+  BE-->>AG: executed / scheduled / pending (request_hash)
+  AG-->>U: câu trả lời; bước chờ → U xác nhận POST /agent/requests/:id/confirm
+```
+
+---
+
+## 17. BẢO MẬT
+
+### 17.1. Các lớp đang có
+
+| Lớp | Biện pháp | Nơi hiện thực |
+|---|---|---|
+| Vận chuyển | nginx chỉ HTTPS (80 → 301), cert `web.crt` riêng; MQTT chỉ TLS 8883 + mTLS bắt buộc + CRL | `infra/nginx/nginx.conf`, `infra/mosquitto/` |
+| Định danh thiết bị | CN chứng chỉ = `gateway_id`; ACL theo CN; backend kiểm lại `gateway_id` payload = topic, `home_id` topic = nhà của gateway | `acl`, `ingest-auth.ts`, `gateway-heartbeat` |
+| Toàn vẹn số đo | Chữ ký v2 hai lớp (Node phủ nội dung + `ctr`; Gateway phủ chữ ký Node), so thời gian hằng, tách miền bằng tiền tố `v2|<loại>|` | `devices/domain/signature-v2.ts` |
+| Chống phát lại | ±300 s + `last_ctr` tăng ngặt (UPDATE có điều kiện), chặn `ctr` > giờ + 1 ngày; lệnh: `command_id` dùng một lần | `device.repository.ts` `claimDeviceCounter` |
+| Khoá thiết bị | 5 lần sai chữ ký **quy được trách nhiệm** (chỉ qua MQTT) → `blocked`; lệch giờ/phát lại/v1 tắt không khoá | `devices/domain/auth-failure.ts` |
+| Secret lưu trữ | AES-256-GCM, khoá ngoài DB, AAD = `device-secret|<device_id>`; chỉ 1 repository SELECT; module khác nhận closure | `secret-box.ts`, `device-secret.repository.ts`, `gateway-signer.ts` |
+| Phiên người dùng | JWT `typ` + `tv`, HS256 ghim, nạp lại user mỗi request; refresh xoay vòng + phát hiện dùng lại | `identity/domain/session-tokens.ts`, `guards/auth.guards.ts` |
+| CSRF / CSWSH | SameSite=Strict + `X-Portal`; WebSocket cookie kiểm `Origin` | `checkPortalHeader`, `live-viewer.controller.ts` |
+| Cô lập theo nhà | 404/403 tập trung; grant Operator có hạn | §8 |
+| Giới hạn tần suất | `/api/**` 6000/5 phút/IP; đăng nhập 20–30/15 phút theo IP và theo định danh; legacy login 10/15 phút; `/api/device/data` 60/phút + 20 lỗi/15 phút theo `ip|gateway_id`; ảnh camera 30/phút + 20 lỗi/15 phút; `/api/service` 30 lỗi/15 phút; claim theo tài khoản/mã; nginx `/api/agent/` 30 req/phút/IP | `core/http/rate-limit.ts`, `claim-home.handler.ts`, `nginx.conf` |
+| IP thật sau proxy | `TRUST_PROXY` chỉ nhận số hop/subnet | `config/env.ts` |
+| Đầu vào | Validate tập trung; SQL luôn tham số hoá; UID không chứa `|`; `data_raw` không NUL; giới hạn kích thước body | `shared/validation`, `infrastructure/database/db.ts` |
+| Header | `helmet` (nosniff, frame-options…) trên API — nginx đang ẩn HSTS và trang web chưa có CSP (V-08); CORS theo `FRONTEND_URL` | `app.ts`, `nginx.conf` |
+| Kênh nội bộ | `/api/service` 404 từ ngoài (regex không phân biệt hoa thường); token so thời gian hằng | `nginx.conf`, `core/auth/service-token.ts` |
+| AI | Agent không có tool thực thi; backend quyết định từ câu gốc; không lưu câu nói/audio | `agent/domain/*` |
+| Không log bí mật | Bỏ query string khỏi log; `logEvent` che khoá nhạy cảm; secret chỉ trả 1 lần | `request-logger.ts`, `audit` |
+
+### 17.2. Lỗ hổng còn mở chạm backend (theo audit 2026-11-22)
+
+| Mã | Mức | Vấn đề | Hướng sửa |
+|---|---|---|---|
+| V-01 | High | Route legacy bỏ qua phạm vi Operator và `tv` (Operator không grant đọc/khoá thiết bị mọi nhà) | Chỉ mount khi `LEGACY_ROUTES=true` ở dev; chuyển `attack_demo*.sh` sang route V2 rồi gỡ |
+| V-03 | Medium | Operator tự cấp grant tức thì; register-gateway đặt lại được secret thiết bị đang chạy | Grant tự xin cần duyệt/báo OWNER; chỉ ADMIN đặt lại secret, audit `DEVICE_SECRET_RESET` |
+| V-04 | Medium | Log Center và danh sách gateway lộ dữ liệu chéo nhà cho Operator | Lọc `home_id` theo grant; che trường khách |
+| V-05 | Medium | Audit xoá được (admin, route legacy), role DB là owner | Bỏ xoá thủ công, tách role DB, hash chain |
+| V-06 | Medium (tiềm ẩn) | Hợp đồng OTA chỉ ký `job:version:ts` | §11.3 |
+| V-07 | Medium (demo) | Dev compose publish 5000/3001–3003 ra LAN | Bind `127.0.0.1` hoặc demo bằng `compose.prod.yaml` |
+| V-11 | Low | Khoá gateway không thu hồi cert; CRL chỉ nạp lúc khởi động | Khoá → `--revoke` + SIGHUP broker |
+| V-12 | Low | Ack, sự kiện camera, ảnh không có bộ đếm | Thêm `ctr` vào `v2|evt` và chuỗi ảnh |
+| V-13 | Low | Luật của thành viên đã rời vẫn chạy | Engine kiểm thành viên như lịch hẹn |
+| V-16 | Low | Không MFA cho Admin | TOTP, giới hạn IP console |
+
+Lỗ hổng phía thiết bị (V-02 secret trong flash, V-09 ESP-NOW, V-10 Local AP, V-14 SNTP): [Firmware](../firmware/EMBEDDED_ARCHITECTURE_ESP_IDF.md) §19.
+
+---
+
+## 18. AI — DỮ LIỆU HÀNH VI, GỢI Ý, TRỢ LÝ
+
+Nguyên tắc bất biến (bất biến 8): **AI không tự điều khiển thiết bị khi lệnh chưa rõ**. Gợi ý thói quen và việc AI tự suy
+ra luôn chờ người dùng xác nhận; chỉ lệnh người dùng nói/gõ rõ ràng (có động từ, đúng một thiết bị, có giờ nếu hẹn giờ,
+không phủ định — backend kiểm từ câu gốc) mới chạy ngay hoặc tự hẹn giờ, và mọi việc Trợ lý làm đều đi qua
+`scheduled_actions` + `sendDeviceCommand`, có lưu vết.
+
+### 18.1. Dữ liệu phục vụ AI — đã có gì
+
+| Nhóm | Hiện trạng | Nơi lưu |
+|---|---|---|
+| Lệnh điều khiển + trạng thái trước/sau | **Có** — mọi lần bật/tắt/đặt mức (bấm web/app, lịch, automation, Trợ lý, **bấm tại chỗ** trên Gateway/Node) | `user_behavior_logs` (`action`, `previous_state`, `new_state`, `level_before`, `level_after`, `device_command_id`) + `device_commands` |
+| Nguồn hành động | **Có** — `source` ∈ `manual` (web), `mobile`, `dashboard`, `local` (tại chỗ), `schedule`, `automation`, `ai_agent` (+ `voice`, `ai_suggested` để dành) | `user_behavior_logs.source` |
+| Ngữ cảnh thời gian | **Có** — `weekday`, `minute_of_day`, `is_weekend` tính theo múi giờ nhà lúc ghi; `is_holiday` luôn `false` (**chưa có** bảng ngày lễ) | cùng bảng |
+| Ngữ cảnh môi trường | **Có một phần** — `temperature`, `humidity` của phòng tại thời điểm thao tác (`telemetry.getRoomClimate`); khí hậu theo giờ ở `telemetry_history`. Ánh sáng/chuyển động **chưa** | `user_behavior_logs`, `telemetry_history` |
+| Hiện diện (về/rời nhà) | **Chưa làm** (chưa có cảm biến; PIR camera chỉ dùng cho ảnh) | — |
+| Phản hồi người dùng | **Có** — chấp nhận/từ chối gợi ý | `recommendation_history`, `user_feedback` |
+| Thiết bị mô phỏng | Đánh dấu `is_simulated` để loại khỏi dữ liệu huấn luyện | `user_behavior_logs.is_simulated` |
+
+### 18.2. Event bus (đã có) và event store (chưa làm)
+
+`shared/events/event-bus.ts` là `EventEmitter` có kiểu, trong tiến trình; listener lỗi được bọc:
+
+| Sự kiện | Phát bởi | Nghe bởi |
+|---|---|---|
+| `telemetry` | telemetry ingest, simulator | automation engine (luật ngưỡng), realtime |
+| `device_state` | control (sau ack), heartbeat, presence monitor, telemetry | realtime |
+| `appliance_changed` | `devices/domain/appliance-sync.ts` (số đo cho thấy tải đổi, vd bấm tại chỗ) | `control/record-behavior` → `user_behavior_logs` (`source = local`) |
+| `notification` | notifications | realtime (đúng user) |
+| `home_changed` | homes | realtime (client tải lại) |
+| `camera_snapshot` | camera ingest | realtime |
+
+**Chưa làm:** event store append-only (bảng `events` với envelope `event_id, event_type, occurred_at, home_id, device_id,
+actor, source, payload`), chuyển bus sang Redis Streams khi chạy nhiều instance. Hiện `user_behavior_logs` (có `event_id`
+UUID unique) đóng vai nguồn dữ liệu thô cho AI.
+
+### 18.3. Ghi dữ liệu hành vi
+
+```mermaid
+flowchart LR
+  A["Lệnh qua sendDeviceCommand<br/>(web, app, lịch, automation, Trợ lý)"] -- "ack ok" --> R["record behavior"]
+  B["Bấm tại chỗ trên Node/Gateway"] -- "số đo cho thấy tải đổi<br/>appliance_changed" --> R
+  R --> C["getRoomClimate<br/>(nhiệt độ, độ ẩm phòng)"]
+  R --> L[("user_behavior_logs")]
+  T["sensor_data"] -- "rollup 1 h" --> H[("telemetry_history")]
+```
+
+- Nguồn được suy từ `device_commands.source` + `channel` (`control/domain/behavior-derive.ts`).
+- Tải điều chỉnh mức (rèm `curtain_pos`, điều hoà `ac_setpoint`) ghi `level_before`/`level_after`.
+- Ghi **ngoài** transaction của lệnh (lỗi ghi hành vi không làm hỏng lệnh).
+
+### 18.4. Dataset
+
+- View `v_behavior_training` (`001_schema.sql`): các cột của `user_behavior_logs` + `seconds_since_prev_change` (khoảng
+  cách tới lần đổi trước của cùng thiết bị).
+- `npm run export:behavior -- --home <id> [--from] [--to] [--include-simulated]` → 2 file CSV (hành vi + khí hậu theo giờ)
+  trong `backend/storage/exports/`; mặc định 30 ngày, bỏ thiết bị mô phỏng; chỉ có `user_id` số, không tên/email.
+- **Chưa làm:** feature store, `training_dataset`, `prediction_history`, `model_versions` (thiết kế ở
+  [Database](DATABASE_REFACTOR_SMARTHOME.md) §7.12).
+
+### 18.5. Đường đi dữ liệu hiện tại
+
+```mermaid
+flowchart LR
+  DEV["Thiết bị"] --> ING["ingest + command-ack"]
+  ING --> UBL[("user_behavior_logs")]
+  ING --> SD[("sensor_data")] --> TH[("telemetry_history")]
+  UBL --> HAB["habit suggestions (6 h)"] --> REC[("recommendation_history")]
+  REC -- "người dùng chấp nhận" --> AR[("automation_rules<br/>origin ai_suggested")]
+  REC -- "từ chối" --> FB[("user_feedback")]
+  UBL --> EXP["export:behavior CSV"] --> OFF["Huấn luyện offline (chưa làm)"]
+```
+
+### 18.6. Gợi ý thói quen (`recommendations/domain/habit-pattern.ts`)
+
+Thống kê giải thích được, không phải mô hình học máy:
+
+1. Lấy `user_behavior_logs` **7 ngày** gần nhất, chỉ thao tác do người (`source` ∈ `mobile`, `manual`, `local`; bỏ
+   automation, lịch, Trợ lý để gợi ý không tự nuôi chính nó).
+2. Với mỗi cặp (thiết bị, `turn_on`/`turn_off`): tìm mốc phút `t` có thao tác trong ±15 phút quanh `t` ở **≥ 5 ngày khác
+   nhau** (giờ địa phương của nhà).
+3. Giờ gợi ý = trung vị các phút khớp, làm tròn 5 phút (độ lệch có dấu → đúng cả khi thói quen vắt qua nửa đêm).
+4. Bỏ nếu đã có gợi ý/luật tương tự (±15 phút), bị từ chối trong 30 ngày, hoặc nhà đã nhận gợi ý trong 24 giờ.
+5. Ghi `recommendation_history` (`pending`, kèm `suggested_rule_config`, `days_matched`/`window_days`) + thông báo
+   `SUGGESTION_NEW`. **Không có đường nào từ job tới `sendDeviceCommand`**; chấp nhận mới tạo `automation_rules`
+   (`origin = ai_suggested`, `source_recommendation_id`).
+
+### 18.7. Trợ lý AI (module `agent` + dịch vụ `agent/`)
+
+| Phần | Ở đâu | Làm gì |
+|---|---|---|
+| Dịch vụ Python | `agent/` (FastAPI, OpenAI SDK) | `POST /v1/homes/{id}/voice|messages`: STT → LLM (Responses API, 2 tool `ask_clarification`/`propose_plan`, effort thấp) → guard → gọi backend; hội thoại ngắn trong RAM; rate limit + giới hạn ngày/nhà; gửi số liệu `POST /api/service/ai-usage` |
+| Luật tất định | `backend/src/modules/agent/domain/` | `step-rules.ts` (quyền, loại thiết bị/thao tác, giờ 30 s – 7 ngày), `explicit-step.ts` (nói rõ chưa: C1 evidence nguyên văn trong câu, C2 đúng loại tải, C3 động từ/giá trị đúng hướng, C5 đúng một thiết bị; R1 điều kiện, R2 câu hỏi/kể, R3 phủ định/quá khứ/ý định, R4 dấu hiệu hoãn/lặp, R5 giờ khớp câu nói) |
+| Kết quả mỗi bước | `create-agent-request` | Rõ + không giờ → **chạy ngay**; rõ + có giờ → **tự hẹn giờ**; còn lại → **chờ xác nhận** 5 phút (`request_hash`); sai → `rejected` |
+| Lưu trữ | `agent_requests` (`summary`, `pending_steps`, `confirmed_steps`, `request_hash`, `status`), `scheduled_actions` (origin `ai_agent`) | **Không lưu** câu nói/transcript/audio |
+| Xác nhận | `POST /api/portal|mobile/agent/requests/:id/confirm` | Chỉ người tạo; mang `request_hash` nguyên văn + danh sách bước chọn; nội dung đổi → từ chối |
+
+Chi tiết từng luật, ví dụ câu, giới hạn: [AI_AGENT](../AI_AGENT.md), [docs/code/AGENT.md](../code/AGENT.md).
+
+### 18.8. Đo chi phí LLM (`ai-usage`)
+
+`ai_usage_logs` (mỗi lần gọi: model, token vào/ra, độ trễ, lỗi, chi phí tính theo bảng giá), `ai_model_prices` (giá chính
+thức + đồng bộ kho giá LiteLLM), `ai_usage_settings` (ngân sách ngày, tỷ giá VNĐ). Không lưu prompt/câu trả lời. Console:
+tab AI Usage.
+
+### 18.9. Lộ trình AI
+
+| Giai đoạn | Phạm vi | Trạng thái |
+|---|---|---|
+| V2 — dữ liệu | Ghi hành vi (mọi nguồn, kể cả tại chỗ) + khí hậu theo giờ + dataset CSV | **Xong** |
+| V2 — gợi ý thống kê | Thói quen giờ cố định, chấp nhận → luật | **Xong** |
+| V2 — Trợ lý giọng nói/chữ | Agent + luật tất định + hẹn giờ + xác nhận | **Xong** (đã chạy với OpenAI thật) |
+| V2.5 | Bảng ngày lễ (`is_holiday`), cảm biến ánh sáng/hiện diện, event store | Chưa làm |
+| V3 | Feature store, mô hình học thói quen (cần ≥ 30–60 ngày dữ liệu liên tục của một nhà), `prediction_history` | Chưa làm |
+| V3.x | STT cục bộ, luật dự phòng khi LLM lỗi, active learning từ `user_feedback` | Chưa làm |
+
+---
+
+## 19. VIỆC CÒN LẠI
+
+| Ưu tiên | Việc | Lý do / tham chiếu |
+|---|---|---|
+| P0 | Chỉ mount `legacyModule` khi bật cờ dev; chuyển `tests/security/attack_demo*.sh` sang route V2 rồi gỡ | V-01 (High) |
+| P0 (demo) | Bind cổng dev `5000`, `3001–3003` vào `127.0.0.1`, demo qua nginx HTTPS | V-07 |
+| P1 | Lọc Log Center/danh sách gateway theo grant Operator; grant tự xin cần duyệt; chỉ ADMIN đặt lại secret | V-03, V-04 |
+| P1 | Audit chống chối bỏ: bỏ xoá thủ công, tách role DB, retention theo category | V-05, §14.3 |
+| P1 | Lưu `fw_version` từ heartbeat; cảnh báo gateway offline cho chủ nhà | §15 |
+| P2 | OTA thật theo §11.3 (manifest ký đầy đủ, HTTPS, ECDSA, anti-rollback, progress/result) | V-06 |
+| P2 | Scene (§12.4); luật nhiều điều kiện/hành động | Thiết kế 2026-10 |
+| P2 | Push FCM/APNs, email mời thành viên | §13 |
+| P2 | Bộ đếm cho ack/sự kiện camera/ảnh; thu hồi cert khi khoá gateway (SIGHUP) | V-11, V-12 |
+| P2 | Test tích hợp với DB (Testcontainers/Postgres tạm) cho claim, ingest, lệnh | §1.7 |
+| P3 | Chạy nhiều instance: Redis cho rate limit, sổ ack (hoặc ack qua pub/sub), phiên camera, đăng ký WS; pool DB theo cấu hình | §2 #14, #17 |
+| P3 | Event store + Redis Streams; feature store; mô hình học thói quen | §18.9 |
+| P3 | Danh mục thành bảng (loại thiết bị, loại tải, hành động); envelope response thống nhất | §3 |
+| P3 | Topic `status` retained, telemetry có `home_id`, provision/pairing qua app | §10.2, [WiFi Provisioning](../firmware/SMART_HOME_WIFI_PROVISIONING.md) |
+

@@ -7,63 +7,132 @@ File nay duoc viet dua tren cac script hien co:
 
 - `scripts/setup.sh`
 - `scripts/setup.bat`
-- `tests/security/attack_demo.sh`          – 5 kich ban tan cong quan trong nhat
-- `tests/security/attack_demo_extended.sh` – 6 kich ban nang cao bo sung
+- `tests/security/attack_demo.sh`          – S0-S8: telemetry chu ky v2 + duong anh camera
+- `tests/security/attack_demo_extended.sh` – S5-S10: thiet bi bi chiem/khong hop le + RBAC 2 tang qua API V2
+- `tests/security/check_mqtt_tls.sh`, `tests/security/check_mqtt_acl.sh` – mTLS, ACL, thu hoi chung chi cua broker
+- `tests/security/lib_v2.sh` (ky goi v2, `--selftest`), `tests/security/lib_demo.sh` (goi HTTP, cham PASS/FAIL)
 
 > Luu y: Cac kich ban tan cong chi dung cho moi truong lab/local cua du an nay.
 > Khong chay vao he thong khong thuoc quyen so huu cua ban.
 
 ---
 
-## 0. Cap nhat 2026-11-16: kich ban telemetry chu ky v2 va kiem mTLS/ACL
+## 0. Cap nhat 2026-11-28: kich ban theo API V2, cham PASS/FAIL theo ket qua that
 
-> Phan huong dan nap firmware Arduino (config_gw.h, MQTT 1883) o cac muc sau la ban cu. Firmware hien tai la ESP-IDF
-> (xem `docs/guides/LEN_SERVER.md`), broker chi con mTLS cong 8883. Cac script duoi day da viet lai theo giao thuc v2
-> ([API_DESIGN](../../docs/API_DESIGN.md) muc 3).
+> Cac muc 1-13 ben duoi la ban cu (firmware Arduino, config_gw.h, MQTT 1883, output mau cua kich ban truoc khi chuyen sang
+> API V2 — vd S7 "gateway dang blocked", S10 "viewer") — ky vong hien hanh la cac bang o muc nay. Firmware hien tai la ESP-IDF
+> (xem `docs/guides/LEN_SERVER.md`), broker chi con mTLS cong 8883. Cac script duoi day theo giao thuc v2
+> ([API_DESIGN](../../docs/API_DESIGN.md) muc 3) va CHI goi API V2: `/api/device/*`, `/api/dashboard/*`, `/api/portal/*`
+> (khong con dung route Prototype `/api/auth`, `/api/devices`, `/api/users`, `/api/audit-log` — xem V-01).
 
-**`attack_demo.sh`** (S0-S8, gui goi v2 do script tu ky bang openssl vao `POST /api/device/data`; S8 vao `POST /api/device/camera/snapshot`):
+**Chung cho `attack_demo.sh` va `attack_demo_extended.sh`** (ham dung chung: `lib_v2.sh` ky goi, `lib_demo.sh` goi HTTP + cham diem):
+
+- Moi buoc so ma HTTP + ma loi (`error` / `reason`) THUC TE voi ky vong → `[PASS]` / `[FAIL]` / `[WARN]` / `[SKIP]`;
+  bang TONG KET in ket qua that (ban truoc in bang ky vong viet san, ket qua sai van "dat"). Ma thoat: `0` dat het,
+  `1` co buoc khong dat, `2` khong chay duoc — backend khong toi duoc, hoac goi doi chung (hop le) bi tu choi: script
+  giai thich nguyen nhan (sai secret, chua dang ky, node chua gan gateway, lech gio > 300 s, thiet bi dang khoa, 429…).
+- Secret qua bien moi truong de khong nam trong lich su shell:
+  `GW_ID=… GW_SECRET=… SN_ID=… SN_SECRET=… bash tests/security/attack_demo.sh http://localhost:5000`
+  (van nhan tham so vi tri nhu cu).
+- Luu bang chung: `… 2>&1 | tee tests/security/results/attack_demo_$(date +%F_%H%M).txt` — tu tat mau khi khong phai
+  terminal (hoac `NO_COLOR=1`); dau ra co thoi diem + commit. Khong in secret, mat khau, cookie, token.
+- Yeu cau: bash ≥ 4.4, curl, openssl (Git Bash/Linux) — khong can python3/jq.
+- **Thu tu chay:** `attack_demo_extended.sh` TRUOC `attack_demo.sh`, hoac `docker compose restart backend` giua 2 script.
+  S7/S8 cua core lam day xo gioi han loi `<IP>|<GW_ID>` (20 lan bi tu choi / 15 phut, bo dem trong RAM) nen trong 15 phut
+  moi goi HTTP mang gateway_id do tu cung IP deu 429, ke ca goi hop le — script phat hien o buoc doi chung, in so giay con
+  lai va dung. Qua nginx o dev (compose.yaml khong bat `TRUST_PROXY`) moi client chung IP cua nginx, nen sau S8 anh camera
+  that cua gateway do cung bi 429 toi 15 phut → demo nen goi thang `http://localhost:5000`.
+
+**`attack_demo.sh`** (S0-S8: goi v2 do script tu ky bang openssl vao `POST /api/device/data`; S8 vao `POST /api/device/camera/snapshot`):
 
 ```bash
-bash tests/security/attack_demo.sh [BACKEND_URL] [GW_ID] [GW_SECRET] [SN_ID] [SN_SECRET] [CAM_ID]
-# qua nginx HTTPS: BACKEND_URL=https://localhost (script tu dung infra/mosquitto/certs/ca.crt lam --cacert)
-# CAM_ID (tham so 6 hoac bien moi truong CAM_ID) tuy chon: camera that thuoc GW_ID, de S8 gui them 1 anh hop le sau chuoi rac
+bash tests/security/attack_demo.sh <BACKEND_URL> <GW_ID> <GW_SECRET> <SN_ID> <SN_SECRET> [CAM_ID]
+# qua nginx HTTPS: BACKEND_URL=https://localhost (tu dung infra/mosquitto/certs/ca.crt lam --cacert; doi bang CURL_CA_FILE)
+# CAM_ID (tuy chon): camera that thuoc GW_ID → S8a gui 1 anh hop le sau chuoi rac (anh gia 8 byte, LUU thanh 1 snapshot)
+# ADMIN_USER/ADMIN_PASS (tuy chon, env): tu kiem gateway van active + fail_count khong tang sau S7/S8 (buoc S7-8)
 ```
 
 | # | Kich ban | Ky vong |
 |---|---|---|
-| S0 | Goi v2 hop le | 200 |
+| S0 | Goi v2 hop le (doi chung — khong dat thi script dung va giai thich) | 200 |
 | S1 | Gia mao: `gw_hmac` bia | 401 `GATEWAY_AUTH_FAIL` / `HMAC_MISMATCH` |
 | S2 | Sua `data_raw`, giu nguyen 2 chu ky (chu ky Node phu noi dung) | 401 `SENSOR_AUTH_FAIL` / `HMAC_MISMATCH` |
 | S3 | Replay nguyen goi S0 trong cua so 300 s (chong bang `sn_ctr` / `last_ctr`) | 401 `SENSOR_AUTH_FAIL` / `REPLAYED` |
-| S4 | Replay qua han: timestamp -700 s, chu ky dung | 401 `TIMESTAMP_EXPIRED` (audit `REPLAY_ATTACK`) |
-| S5 | Node doi vai Gateway | 403 `INVALID_DEVICE_TYPE` |
-| S6 | Ha cap ve chu ky v1 `<id>:<ts>` | 401 `PROTOCOL_V1_DISABLED` (khi `DEVICE_HMAC_V1=false`) |
-| S7 | Brute force 20 goi chu ky ngau nhien qua HTTP | 401 roi 429; thiet bi **khong** bi khoa (chong DoS khoa gateway that) |
-| S8 | Khoa-DoS duong camera: 25 request rac (ts cu, chu ky bua) vao `POST /api/device/camera/snapshot` voi `gateway_id` THAT | 401 ... roi 429 (IP vuot 20 loi/15 phut); gateway van `active`, **khong** tang `fail_count`; neu co CAM_ID thi anh hop le gui ngay sau 6 request rac khong bi `403 DEVICE_BLOCKED`. Audit co `GATEWAY_AUTH_FAIL`/`REPLAY_ATTACK` |
+| S4 | Replay qua han: timestamp -700 s, chu ky dung | 401 `GATEWAY_AUTH_FAIL` / `TIMESTAMP_EXPIRED` (audit `REPLAY_ATTACK`) |
+| S5 | Node doi vai Gateway | 403 `INVALID_DEVICE_TYPE` (audit `PRIVILEGE_ESCALATION`) |
+| S6 | Ha cap ve chu ky v1 `<id>:<ts>` | 401 `GATEWAY_AUTH_FAIL` / `PROTOCOL_V1_DISABLED` (200 = backend dang bat `DEVICE_HMAC_V1=true` → FAIL) |
+| S7 | Brute force 20 goi chu ky ngau nhien qua HTTP | 401 `HMAC_MISMATCH` … roi 429 (xo sach: 15× 401 roi 5× 429 vi S1-S4, S6 da tinh 5 lan) |
+| S8 | Khoa-DoS duong camera: 25 request rac (ts cu, chu ky bua) voi `gateway_id` THAT | 401 `TIMESTAMP_EXPIRED` … roi 429 (20× 401 roi 5× 429) |
+| S8a | (co CAM_ID) anh hop le ngay sau 6 request rac | 201 (409 `CAMERA_NOT_ASSIGNED` neu camera chua gan nha), khong bao gio 403 `DEVICE_BLOCKED` |
+| S7-8 | (co ADMIN_USER/ADMIN_PASS) trang thai gateway sau S7/S8 | `active`, `fail_count` khong tang (loi qua HTTP khong khoa thiet bi) |
 
-Sau S8, IP cua may chay script bi gioi han duong camera 15 phut (429) - cho het cua so hoac khoi dong lai backend truoc khi thu lai duong anh that tu cung IP.
-
-**Tu kiem chu ky v2 cua script** (khong can backend/DB): `bash tests/security/lib_v2.sh --selftest` - so chu ky heartbeat (`v2|hb`), ack (`v2|ack`) va su kien camera (`v2|evt`) do `lib_v2.sh` ky bang openssl voi vector co dinh ma `backend/src/modules/devices/domain/signature-v2.test.ts` cung khang dinh (in PASS/FAIL tung dong, exit 1 neu lech). Chay khi doi chuoi ky de bash va backend khong lech nhau; ham `build_heartbeat_v2`/`build_ack_v2`/`build_camera_event_v2` trong `lib_v2.sh` dung de publish bang `mosquitto_pub` thu heartbeat/ack/su kien camera v2.
-
-Luu y: chay voi secret that thi cac goi hop le day `last_ctr` cua node len ~ gio hien tai (ms); node that van gui tiep binh thuong vi bo dem cua no cung bam theo gio. SN_ID phai la node da gan vao GW_ID (sau `npm run hw:register`).
-
-**`attack_demo_extended.sh`** (S5-S10): quan trong nhat la **S5 - Gateway bi chiem** (ke tan cong co secret gateway) bia so do cua Node: chu ky Node la lop doc lap, Gateway khong giu secret Node nen khong tao duoc chu ky Node hop le -> bi chan 401 `SENSOR_AUTH_FAIL`. Cac kich ban con lai: replay timestamp tuong lai, thiet bi da khoa, thiet bi chua dang ky, thiet bi inactive, vi pham RBAC REST (S9, S10 can `ADMIN_USER`/`ADMIN_PASS`).
-
-**`check_mqtt_tls.sh`** (5 phep thu mTLS: bat tay dung CA + cert client, khong cert client -> khong CONNACK, TLS 1.1 bi tu choi, client khong tin CA bi loai, MQTT plaintext vao cong TLS bi loai):
+**`attack_demo_extended.sh`** (S5-S10; S7, S9, S10 can tai khoan admin de tra id thiet bi/nha va doi trang thai gateway):
 
 ```bash
-bash tests/security/check_mqtt_tls.sh 192.168.1.100      # ky vong: 5 dat, 0 khong dat
+bash tests/security/attack_demo_extended.sh <BACKEND_URL> <GW_ID> <GW_SECRET> <SN_ID> <SN_SECRET> [ADMIN_USER] [ADMIN_PASS]
+# mac dinh admin / admin123 (seed dev). Env tuy chon: OPERATOR_USER/OPERATOR_PASS (operator01 / operator123),
+# ATTACKER_EMAIL/ATTACKER_PASS = khach "B" khong thuoc nha cua GW_ID (mac dinh attacker.demo@example.com — chua co thi
+# script DANG KY qua /api/portal/auth/register va giu lai cho lan sau; tai khoan nay khong co nha nao)
 ```
 
-**`check_mqtt_acl.sh <gateway_id>`** (kiem ACL + thu hoi tren broker dang chay trong Docker; can da cap cert gateway bang `infra/pki/gen_mqtt_client.sh <gateway_id>`; chay `mosquitto_sub/pub` trong container tam):
+| # | Kich ban | Ky vong |
+|---|---|---|
+| S5 | Gateway bi chiem (co secret gateway) bia so do Node — Gateway khong giu secret Node | 401 `SENSOR_AUTH_FAIL` / `HMAC_MISMATCH` |
+| S6 | Goi ky san de dung sau: timestamp tuong lai +700 s | 401 `GATEWAY_AUTH_FAIL` / `TIMESTAMP_EXPIRED` |
+| S7a/b/c | Admin khoa / vo hieu hoa gateway (`PATCH /api/dashboard/devices/:id/status`) roi gui goi hop le; mo lai | 403 `DEVICE_BLOCKED` / 403 `DEVICE_NOT_ACTIVE`; sau khi mo → 200. Gateway luon duoc tra ve `active`, ke ca khi Ctrl+C |
+| S8 | Gateway chua dang ky | 401 `GATEWAY_AUTH_FAIL` / `NOT_FOUND` |
+| S9a | Khach hang dang nhap Dashboard nhan vien | 403 `USE_MOBILE_APP` |
+| S9b | Dan cookie phien khach `sh_user` vao cookie `sh_admin` | 401 `INVALID_TOKEN` (token kenh nay khong dung o kenh khac) |
+| S9c | Operator doc nhat ky nhom `security` (doi chung: nhom `device` → 200) | 403 `FORBIDDEN` |
+| S9d / S9e | Operator doc `/team`; Operator xoa nhat ky (id khong ton tai — kiem quyen co hong cung khong xoa gi) | 403 `FORBIDDEN` |
+| S9f | Operator CHUA co grant doc telemetry thiet bi nha khach | 403 `ACCESS_GRANT_REQUIRED` (SKIP neu Operator dang co grant con han) |
+| S9g | Route Prototype `GET /api/devices` | 404 khi da go; hien tai 401 → `[WARN]` (V-01, can go/khoa truoc khi bao ve) |
+| S10a-f | Khach B doc tong quan / thanh vien / node / lich su so do / anh camera, gui lenh toi node cua nha A | 404 `NOT_FOUND` o moi duong (bat bien 6). Lenh gui toi NODE (khong phai relay) nen du co lo hong cung chi nhan 400, khong bat tai nao |
+
+**Tu kiem chu ky v2 cua script** (khong can backend/DB): `bash tests/security/lib_v2.sh --selftest` - 10 vector: telemetry
+Node (`v2|sn`), Gateway (`v2|gw`, co/khong co `gateway_ip`), ca goi JSON do `build_v2` dung, heartbeat (`v2|hb`), ack (`v2|ack` ×3)
+va su kien camera (`v2|evt` ×2) — so voi vector co dinh ma `backend/src/modules/devices/domain/signature-v2.test.ts` cung
+khang dinh (in PASS/FAIL tung dong, exit 1 neu lech). Chay khi doi chuoi ky de bash va backend khong lech nhau; ham
+`build_heartbeat_v2`/`build_ack_v2`/`build_camera_event_v2` dung de publish bang `mosquitto_pub` thu heartbeat/ack/su kien camera v2.
+
+Luu y: chay voi secret that thi S0 ghi 1 so do gia (28.5 °C / 65 %) vao lich su node (luat tu dong hoa theo nhiet do co the
+chay) va cac goi hop le day `last_ctr` cua node len ~ gio hien tai (ms); node that van gui tiep binh thuong vi bo dem cua no
+cung bam theo gio. SN_ID phai la node da gan vao GW_ID (sau `npm run hw:register`).
+
+**`check_mqtt_tls.sh`** (6 phep thu mTLS: bat tay dung CA + ten host + cert client, khong cert client -> khong CONNACK,
+TLS 1.1 bi tu choi, client khong tin CA bi loai, MQTT plaintext vao cong TLS bi loai, cert client do CA KHAC ky voi CN
+gia `iot-backend-commands` -> khong CONNACK):
+
+```bash
+bash tests/security/check_mqtt_tls.sh 192.168.1.100      # ky vong: 6 dat, 0 khong dat
+```
+
+**`check_mqtt_acl.sh <gateway_id>`** (kiem ACL tren broker dang chay trong Docker; can da cap cert gateway bang
+`infra/pki/gen_mqtt_client.sh <gateway_id>`; chay `mosquitto_sub/pub` trong container tam):
 
 ```bash
 bash tests/security/check_mqtt_acl.sh <gateway_id>       # hoac: make test-mqtt-acl GW=<gateway_id>
 ```
 
-Kiem: khong co chung chi client -> bi tu choi; gateway publish `gateway/<id khac>/data` -> `Not authorized`; gateway nghe `#`, `$SYS/#`, lenh gateway khac -> khong nhan gi (chi nhan lenh cua chinh no); gia client id cua backend -> client id bi ep ve CN chung chi. Luu y: dung cert cua gateway that thi gateway do bi broker ngat vai giay roi tu noi lai.
+Kiem: khong co chung chi client -> bi tu choi; gateway publish `gateway/<id khac>/data` -> `Not authorized`; gateway nghe `#`,
+`$SYS/#`, lenh gateway khac -> khong nhan gi (chi nhan lenh cua chinh no); gia client id cua backend -> client id bi ep ve CN
+chung chi. Luu y: dung cert cua gateway that thi gateway do bi broker ngat vai giay roi tu noi lai.
+
+**Thu hoi chung chi (phep thu R cua `check_mqtt_acl.sh`):** neu `mqtt_client.crt` nam trong `ca.crl`, script chi kiem broker
+tu choi no. Thu bang danh tinh tam, khong dung gateway that:
+
+```bash
+PKI_GW_DIR=/tmp/acl-probe bash infra/pki/gen_mqtt_client.sh acl-probe-revoked
+bash infra/pki/gen_mqtt_client.sh --revoke acl-probe-revoked && docker compose restart mqtt-broker
+bash tests/security/check_mqtt_acl.sh acl-probe-revoked /tmp/acl-probe   # ky vong: R dat (quen restart broker -> R khong dat)
+```
 
 Ca hai script check can broker/backend dang chay (Docker). Backend can `npm test` (node:test) rieng cho phan chu ky/envelope: `cd backend && npm test`.
+
+Hien trang kiem tra (2026-11-28): da chay ca 5 script tren mock (backend gia dung nguyen ham that cua backend: rate limit,
+chu ky v2, parse envelope; broker gia TLS bang Node + PKI tam sinh bang `infra/pki`) va phep thu nguoc (co tinh lam hong
+replay, v1, khoa-DoS, rate limit, tenant, grant, typ token, trang thai thiet bi, mTLS, CRL — script deu bao FAIL, thoat 1).
+**Chua chay lai tren stack Docker + phan cung that** — lam truoc khi bao ve va luu output vao `tests/security/results/`.
 
 ---
 
@@ -80,9 +149,9 @@ Ca hai script check can broker/backend dang chay (Docker). Backend can `npm test
 8. Nap firmware Gateway
 9. Nap firmware Sensor
 10. Xac nhan Sensor -> MQTT -> Gateway -> Backend co data
-11a. Chay tests/security/attack_demo.sh de mo phong 5 kich ban quan trong nhat
-11b. Chay tests/security/attack_demo_extended.sh de mo phong 6 kich ban nang cao
-12. Xem Audit Log va reset thiet bi neu bi blocked
+11a. Chay tests/security/attack_demo_extended.sh (S5-S10) - chay TRUOC, xem muc 0
+11b. Chay tests/security/attack_demo.sh (S0-S8); muon chay lai trong 15 phut: docker compose restart backend
+12. Xem Audit Log (Admin → Logs → Security Log); script tu tra gateway ve active, khong can reset tay
 ```
 
 ---
@@ -97,7 +166,7 @@ Can co:
 - Git Bash, WSL, hoac terminal co Bash de chay `attack_demo.sh`
 - `curl`
 - `openssl`
-- `python3` (de parse JSON response trong Scenario 9 va 10)
+- (khong can `python3`/`jq` — script tu doc JSON bang grep/sed)
 - PlatformIO IDE trong VS Code hoac PlatformIO CLI
 - Driver USB cho ESP32 neu Windows chua nhan cong COM
 
@@ -854,7 +923,7 @@ ORDER BY created_at DESC;
 
 ## 13. Reset sau khi demo
 
-Scenario 3 (attack_demo.sh) se lam Gateway bi `blocked`. Script extended chay NGAY SAU do khong can reset giua 2 script — Scenario 7 can Gateway dang blocked. Chi reset sau khi ca 2 script chay xong. Scenario 9 tu dong reactivate thiet bi, Scenario 10 tu dong xoa viewer tam thoi.
+Cap nhat 2026-11-28: khong kich ban nao con lam Gateway bi `blocked` qua HTTP (loi chu ky qua HTTP chi bi gioi han theo IP, khong tang `fail_count`). `attack_demo_extended.sh` S7 tu khoa / vo hieu hoa gateway qua Dashboard API roi tu tra ve `active` (ca khi Ctrl+C). Chi can reset tay neu script bi dung giua chung ma khong in dong "Đã trả … về 'active'", hoac khi gateway bi khoa vi 5 lan sai chu ky qua MQTT. Tai khoan khach thu nghiem `attacker.demo@example.com` duoc giu lai de dung cho lan sau. Muon chay lai ngay (xo gioi han loi `<IP>|<GW_ID>` con day): `docker compose restart backend`.
 
 ### 13.1 Reset bang Dashboard
 

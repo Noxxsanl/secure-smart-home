@@ -20,12 +20,20 @@ menu "Node S3: ứng dụng"
 
     config NODE_AUDIO_BEEP_ON_ACTION
         bool "Bíp khi bật/tắt đèn, quạt, rèm"
-        depends on NODE_AUDIO_ENABLE
+        depends on NODE_SPK_ENABLE
         default y
+
+    config NODE_AUDIO_BOOT_CHIME
+        bool "Phát âm báo khi khởi động xong"
+        depends on NODE_SPK_ENABLE
+        default y
+        help
+            3 nốt đi lên, 1 lần mỗi lần cấp điện / reset, sau khi màn hình, ESP-NOW và khôi phục đèn/quạt đã xong
+            (không chờ nối Gateway).
 
     config NODE_AUDIO_MIC_SELFTEST
         bool "[Thử mic] In mức âm (dBFS) ra log mỗi 5 giây"
-        depends on NODE_AUDIO_ENABLE
+        depends on NODE_MIC_ENABLE
         default n
         help
             Chỉ để kiểm mic sau khi lắp: task âm thanh đọc mic liên tục. Tắt khi một tính năng khác cần đọc mic.

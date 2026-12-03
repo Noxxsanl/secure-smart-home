@@ -1,691 +1,768 @@
 
-# EMBEDDED_ARCHITECTURE_ESP_IDF.md
+# EMBEDDED_ARCHITECTURE_ESP_IDF.md — Kiến trúc Firmware (ESP-IDF 5.4)
 
-> Thiết kế lại Firmware — từ **PlatformIO + Arduino Framework (prototype)** sang **ESP-IDF + CMake + FreeRTOS (Commercial Smart Home Firmware)**.
-> Vai trò biên soạn: Principal Embedded Architect / IoT Firmware Architect / ESP-IDF Expert / RTOS Expert / Solution Architect.
-> Tài liệu **chỉ thiết kế kiến trúc — không viết code, không migrate code**. Ràng buộc chặt với các tài liệu đã có, không lặp lại logic nghiệp vụ đã thiết kế mà **hiện thực hoá ở tầng firmware**:
-> - [`IOT_NODE_NETWORK.md`](IOT_NODE_NETWORK.md) — phần cứng demo cụ thể (Gateway Waveshare ESP32-S3-Touch-LCD-4.3B-BOX, ESP32-CAM, Node phòng khách) và giao thức từng chặng Node → Gateway → Server → Client.
-> - [`SMART_HOME_WIFI_PROVISIONING.md`](SMART_HOME_WIFI_PROVISIONING.md) — Network Topology (Gateway↔Node qua ESP-NOW, Gateway↔Camera qua Local-AP), Key Hierarchy, Provisioning/Pairing flow.
-> - [`BACKEND_REFACTOR_SMARTHOME.md`](../architecture/BACKEND_REFACTOR_SMARTHOME.md) — MQTT Topic Design (Phần 10), OTA Design (Phần 11).
-> - [`BACKEND_REFACTOR_SMARTHOME.md`](../architecture/BACKEND_REFACTOR_SMARTHOME.md) mục 18 — Event Catalog cần firmware phát sinh (`BrightnessChangedEvent`, `MotionDetectedEvent`...).
+> **Phạm vi.** Firmware **đang có** cho 3 board — Gateway (Waveshare ESP32-S3-Touch-LCD-4.3B-BOX), Node phòng khách
+> (ESP32-S3), Camera cửa (ESP32-CAM) — và thư viện chung `firmware/common` (đọc lại `components/*`, `Kconfig.projbuild`,
+> `partitions_*.csv`, `sdkconfig.defaults`, `idf_component.yml` ngày 2026-11-24). Phần **chưa làm** ghi rõ tại chỗ, gom ở §21.
 >
-> Toàn bộ source code firmware thực tế đã được đọc: `firmware/gateway-node/{platformio.ini, include/config_gw.h, src/main.cpp, lib/{wifi_manager,mqtt_client,forwarder,hmac_util,ntp_sync,sensor_registry}}`, `firmware/sensor-node/{platformio.ini, include/config_1.h, src/main.cpp, lib/{wifi_manager,mqtt_sender,sensor_reader,hmac_util,ntp_sync}}`, và đối chiếu `firmware/sensor-node-2` (xác nhận bằng `diff` là bản sao gần như y hệt `sensor-node`, chỉ khác `device_id`/`secret_key`/IP broker). (Thư mục SDK mẫu `firmware/ESP32-S3-Touch-LCD-7B/` của nhà cung cấp board từng nằm trong repo, đã gỡ 2026-10-26; Gateway đích nay là board 4.3B — xem [`IOT_NODE_NETWORK.md`](IOT_NODE_NETWORK.md) §3.)
+> **Trạng thái kiểm chứng.** Đã chạy trên board (trước 2026-11-16): Node → Gateway số đo 10 s, điều hoà IR, Camera → Gateway
+> (ảnh + xem trực tiếp trên LCD), Gateway → Server. Bản **chữ ký v2 + bộ đếm** (2026-11-16) và đảo chân LCD (2026-11-20):
+> `idf.py build` đạt cả 3 project, **chưa nạp lại lên board**. Không có job CI cho firmware.
+>
+> **Đọc kèm.** Phần cứng + giao thức từng chặng: [IoT Node Network](IOT_NODE_NETWORK.md) · provisioning/ghép nối đích:
+> [WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md) · hardening production: [Production Hardening](PRODUCTION_HARDENING.md)
+> · giải thích code từng đoạn: [docs/code/FIRMWARE.md](../code/FIRMWARE.md) · build/nạp: [ESP_IDF_BUILD](../guides/ESP_IDF_BUILD.md),
+> [NAP_CAMERA_GATEWAY](../guides/NAP_CAMERA_GATEWAY.md), [LEN_SERVER](../guides/LEN_SERVER.md) · màn hình:
+> [MAN_HINH_GATEWAY](../guides/MAN_HINH_GATEWAY.md), [MAN_HINH_NODE](../guides/MAN_HINH_NODE.md) · hợp đồng MQTT/HTTP:
+> [API_DESIGN](../API_DESIGN.md) §8–§11.
+>
+> **Lịch sử.** Bản 2026-10 review firmware PlatformIO/Arduino (`gateway-node`, `sensor-node`: super-loop, Wi-Fi + secret
+> hard-code, MQTT không TLS, Node nối thẳng Wi-Fi) và thiết kế chuyển sang ESP-IDF. Firmware Arduino đã gỡ; 3 project ESP-IDF
+> hiện tại viết mới từ 2026-11. Bảng §1.10 đối chiếu 12 vấn đề cũ.
 
 ---
 
 ## MỤC LỤC
 
-1. [Review firmware hiện tại](#1-review-firmware-hiện-tại)
-2. [Review PlatformIO](#2-review-platformio)
-3. [Lý do chuyển sang ESP-IDF](#3-lý-do-chuyển-sang-esp-idf)
-4. [Kiến trúc firmware mới](#4-kiến-trúc-firmware-mới)
-5. [Project Structure](#5-project-structure)
-6. [Component Diagram](#6-component-diagram)
-7. [Layer Architecture](#7-layer-architecture)
-8. [Task Architecture](#8-task-architecture)
-9. [Event Flow](#9-event-flow)
-10. [Gateway Architecture](#10-gateway-architecture)
-11. [Device Architecture](#11-device-architecture)
-12. [Provision Flow](#12-provision-flow)
-13. [Pairing Flow](#13-pairing-flow)
-14. [OTA Flow](#14-ota-flow)
-15. [Partition Design](#15-partition-design)
-16. [NVS Design](#16-nvs-design)
-17. [Logging Design](#17-logging-design)
-18. [AI Ready Design](#18-ai-ready-design)
-19. [Security Design](#19-security-design)
-20. [Diagnostics](#20-diagnostics)
-21. [Roadmap migrate](#21-roadmap-migrate)
-22. [Best Practices](#22-best-practices)
+1. [Hiện trạng firmware](#1-hiện-trạng-firmware)
+2. [Từ PlatformIO sang ESP-IDF](#2-từ-platformio-sang-esp-idf)
+3. [ESP-IDF dùng vào việc gì](#3-esp-idf-dùng-vào-việc-gì)
+4. [Kiến trúc firmware](#4-kiến-trúc-firmware)
+5. [Cấu trúc project](#5-cấu-trúc-project)
+6. [Sơ đồ component](#6-sơ-đồ-component)
+7. [Kiến trúc tầng](#7-kiến-trúc-tầng)
+8. [Task](#8-task)
+9. [Luồng sự kiện](#9-luồng-sự-kiện)
+10. [Gateway](#10-gateway)
+11. [Node và Camera](#11-node-và-camera)
+12. [Provisioning](#12-provisioning)
+13. [Ghép nối](#13-ghép-nối)
+14. [OTA](#14-ota)
+15. [Phân vùng flash](#15-phân-vùng-flash)
+16. [NVS](#16-nvs)
+17. [Log](#17-log)
+18. [Dữ liệu cho AI](#18-dữ-liệu-cho-ai)
+19. [Bảo mật](#19-bảo-mật)
+20. [Chẩn đoán](#20-chẩn-đoán)
+21. [Lộ trình](#21-lộ-trình)
+22. [Quy tắc viết firmware](#22-quy-tắc-viết-firmware)
 
 ---
 
-## 1. REVIEW FIRMWARE HIỆN TẠI
+## 1. HIỆN TRẠNG FIRMWARE
 
-### 1.1. Project Structure & Folder Structure
+### 1.1. Ba project + thư viện chung
 
-```
-firmware/
-├── gateway-node/   {include/config_gw.h, src/main.cpp, lib/{wifi_manager,mqtt_client,forwarder,hmac_util,ntp_sync,sensor_registry}}
-├── sensor-node/    {include/config_1.h,  src/main.cpp, lib/{wifi_manager,mqtt_sender,sensor_reader,hmac_util,ntp_sync}}
-└── sensor-node-2/  {include/config_2.h,  src/main.cpp, lib/{...}}  — bản sao gần như 100% của sensor-node
-```
+| Project | Thư mục | Target | Phần cứng | Vai trò |
+|---|---|---|---|---|
+| **Gateway** | `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting/` (tên theo ví dụ Waveshare; `01_…07_` là ví dụ của hãng) | `esp32s3` | ESP32-S3 N16R8 (flash 16 MB, PSRAM 8 MB octal), LCD RGB 800×480 + cảm ứng GT911, RTC PCF85063 | Thiết bị **duy nhất ra Internet**: gom số đo, chuyển lệnh, nhận ảnh camera, hiển thị 3 trang |
+| **Node phòng khách** | `firmware/esp32_s3_firmware_node/` | `esp32s3` | ESP32-S3 (16 MB, PSRAM octal), SHT31, TFT 3.5" ILI9488 + XPT2046, relay HF46F (đèn/quạt), 28BYJ-48 + ULN2003 (rèm), IR TX 940 nm + VS1838B (điều hoà), WS2812, loa MAX98357A (bật), mic INMP441 (chưa gắn, tắt) | Đo, điều khiển tải, màn hình cảm ứng; chỉ nói ESP-NOW với Gateway |
+| **Camera cửa** | `firmware/esp32_cam/` | `esp32` | ESP32-CAM AI-Thinker (OV2640, PSRAM 4 MB, flash 4 MB), PIR GPIO13, flash LED GPIO4 | Phát hiện chuyển động, chụp ảnh, phát MJPEG cho Gateway |
+| **Thư viện chung** | `firmware/common/{security_manager, espnow_proto}` | — | — | Chữ ký HMAC v2, bộ đếm chống phát lại, khung ESP-NOW; mỗi project kéo vào bằng `EXTRA_COMPONENT_DIRS` |
 
-**Nhận xét:** Cấu trúc `lib/<module>/module.{h,cpp}` là pattern PlatformIO tiêu chuẩn, **đủ tốt cho 1 firmware duy nhất** — nhưng đây là **3 project PlatformIO độc lập hoàn toàn** (3 thư mục gốc riêng, 3 `platformio.ini` riêng), không phải 1 codebase dùng chung với cấu hình khác nhau theo target. Đây là vấn đề kiến trúc gốc rễ: `sensor-node-2` **không tồn tại vì có lý do kỹ thuật** (không phải 1 loại node khác) — nó tồn tại thuần tuý vì PlatformIO/Arduino không có cơ chế "build cùng 1 mã nguồn với cấu hình khác nhau cho nhiều thiết bị vật lý" một cách tiện lợi ở mức dự án nhỏ, nên đội ngũ đã **copy-paste toàn bộ project** thay vì tham số hoá.
+### 1.2. Thư viện / phụ thuộc
 
-> **Cập nhật 2026-10-26:** `sensor-node-2` đã được gỡ khỏi repo — hiện chỉ còn `gateway-node` và `sensor-node`. Phân tích trên giữ lại vì nó là lý do cho nguyên tắc "1 codebase, nhiều target" ở mục thiết kế đích.
+| Phụ thuộc | Project | Nguồn | Ghi chú |
+|---|---|---|---|
+| ESP-IDF **5.4** (Node đã thử 5.4.4) | cả 3 | toolchain | Không dùng PlatformIO/Arduino |
+| LVGL **8.4.0** | Gateway, Node | Component Manager (`lvgl/lvgl` `>8.3.9,<9` / `~8.4.0`), có bản vendored `components/lvgl__lvgl` | Font Montserrat + font tiếng Việt |
+| `esp_lcd_touch` 1.1.2, `esp_lcd_touch_gt911` 1.1.1 | Gateway | vendored từ esp-bsp | Code Waveshare giữ nguyên |
+| `espressif/esp_new_jpeg` ^1.0.2 | Gateway (ui) | Component Manager | Giải nén JPEG tối ưu S3 + thu nhỏ một lần |
+| `espressif/esp32-camera` ^2.0.0 | Camera | Component Manager | OV2640 |
+| `mqtt` (esp-mqtt), `esp_http_client`, `esp_http_server`, `tcp_transport` (WebSocket TLS), `mbedtls`, `json` (cJSON), `nvs_flash`, `esp_wifi` (gồm ESP-NOW), `esp_timer`, `app_update` | theo project | ESP-IDF | Không có thư viện Arduino nào |
 
-### 1.2. Library / Dependency
+### 1.3. Mô hình thực thi
 
-| File | Dependency | Đánh giá |
-|---|---|---|
-| `gateway-node/platformio.ini` | `PubSubClient@^2.8`, `ArduinoJson@^6.21.5` | 2 thư viện Arduino ngoài, không version pin tuyệt đối (`^` cho phép minor update tự động — rủi ro build không tái lập được (non-reproducible build) giữa các lần build khác thời điểm) |
-| `sensor-node/platformio.ini` | + `DHT sensor library@^1.4.4`, `Adafruit Unified Sensor@^1.1.9` | Cùng vấn đề pin version |
-| `hmac_util.cpp` (cả 2 project) | `mbedtls/md.h` | Đây là thư viện **đã có sẵn trong ESP-IDF** (Arduino-ESP32 core chỉ là lớp vỏ bọc quanh ESP-IDF) — bằng chứng cho thấy firmware hiện tại **đã ngầm phụ thuộc ESP-IDF bên dưới** dù đang dùng Arduino Framework ở trên, chỉ là chưa khai thác trực tiếp các API mạnh hơn (esp_event, esp_timer, NVS...). |
-
-**Trùng lặp code giữa 2 biến thể `hmac_util`:** `gateway-node/lib/hmac_util/hmac_util.cpp` dùng chữ ký C-string (`bool computeHMAC(const char*, const char*, char[65])`), còn `sensor-node/lib/hmac_util/hmac_util.cpp` dùng chữ ký `Arduino String` (`String computeHMAC(const String&, const String&)`) — **cùng 1 thuật toán, viết lại 2 lần với API khác nhau** vì không có cơ chế chia sẻ code giữa 3 project PlatformIO độc lập. Đây chính xác là hệ quả trực tiếp của vấn đề 1.1.
-
-### 1.3. Task / Kiến trúc thực thi
-
-**Không có RTOS task nào được tạo tường minh.** Cả `gateway-node/src/main.cpp` và `sensor-node/src/main.cpp` đều theo mô hình **super-loop tuần tự** kinh điển của Arduino: `setup()` khởi tạo tuần tự (WiFi → NTP → MQTT → ...), `loop()` gọi tuần tự các hàm `xxxMaintain()` rồi kiểm tra điều kiện gửi dữ liệu bằng `millis()` polling (`sensor-node/src/main.cpp:46-87`). Bản thân Arduino-ESP32 core **có chạy trên FreeRTOS bên dưới** (loopTask là 1 task FreeRTOS duy nhất), nhưng ở tầng ứng dụng, lập trình viên **không hề khai thác** khả năng đa nhiệm thật (không `xTaskCreate`, không `xQueue`, không `xEventGroup`) — mọi việc chạy tuần tự trong 1 task, nghĩa là 1 thao tác chậm (VD `HTTPClient` fetch sensor list trong `sensor_registry.cpp:34-44` với `HTTP_TIMEOUT=10000ms`) **có thể làm treo toàn bộ vòng lặp chính** (bao gồm cả việc gateway ngừng forward dữ liệu sensor khác trong lúc đang chờ HTTP timeout).
+FreeRTOS **nhiều task có tên, ghim nhân** (§8). Callback từ tầng services chỉ **đẩy sự kiện vào hàng đợi**; một task ứng dụng
+xử lý tuần tự (Gateway `gw_app`), việc chậm (HTTPS) sang task riêng (`gw_uplink`). Không còn super-loop.
 
 ### 1.4. Driver
 
-Chỉ có 2 driver đơn giản: DHT22 (qua thư viện Adafruit, `sensor_reader.cpp`) và GPIO LED thuần (`digitalWrite`). **Không có driver nào cho relay/actuator, camera, cảm biến chuyển động, door-contact** — đúng như đã xác nhận ở các tài liệu trước, phần cứng hiện tại thuần đo lường, chưa có khả năng điều khiển.
-
-### 1.5. Communication
-
-| Kênh | Hiện trạng |
+| Board | Driver (tầng `drivers/`) |
 |---|---|
-| WiFi | `WiFi.begin(WIFI_SSID, WIFI_PASS)` — **SSID/Password hard-code trực tiếp trong `config_1.h`/`config_gw.h`, compile vào firmware** (`WIFI_SSID`, `WIFI_PASS` chứa giá trị thật — đã xác nhận đọc trực tiếp trong file; các file này đã được `.gitignore` loại khỏi git nhưng vẫn nằm plaintext trong source tree và trong binary). Đây là lỗ hổng nghiêm trọng cho sản phẩm thương mại: mọi thiết bị build từ cùng firmware sẽ mang **cùng 1 WiFi credential** của mạng dev nội bộ — hoàn toàn không dùng được cho khách hàng thật (đúng vấn đề mà `SMART_HOME_WIFI_PROVISIONING.md` đã giải quyết ở tầng thiết kế, nhưng **firmware thực tế hiện tại không hề triển khai** cơ chế Provisioning nào — không có SoftAP, không có BLE, không có NVS lưu WiFi runtime). |
-| MQTT | `PubSubClient` (thư viện Arduino phổ biến nhưng **không hỗ trợ TLS có kiểm chứng chứng chỉ đầy đủ** dễ dàng như `esp-mqtt` của ESP-IDF) — kết nối không TLS (`WiFiClient` thuần, không `WiFiClientSecure`), khớp với cấu hình Mosquitto `allow_anonymous true` không TLS đã nêu ở các tài liệu trước (**phân tích firmware Arduino cũ**; Gateway ESP-IDF nay dùng `esp-mqtt` + mTLS, broker `allow_anonymous false` — 2026-11-16). |
-| ESP-NOW | **Không tồn tại trong code hiện tại** — dù đã được `SMART_HOME_WIFI_PROVISIONING.md` chọn làm giao thức chính Gateway↔Node (Phần 3.1), firmware thực tế chưa triển khai; mọi Sensor Node hiện tại kết nối **thẳng vào WiFi thật** (`WiFi.begin` trong `sensor-node`), vi phạm trực tiếp nguyên tắc "chỉ Gateway giữ WiFi thật" đã chốt ở tài liệu đó — **đây là khoảng cách lớn nhất giữa thiết kế đã có và code hiện tại**, không phải lỗi thiết kế mà là phần **chưa triển khai**. |
-| BLE | Không tồn tại (`about_page.dart` phía Mobile có nhắc "Kết nối Bluetooth" nhưng đó chỉ là placeholder UI, chưa có gì tương ứng ở firmware). |
-| HTTP | Dùng cho `fetchSensorList()` (`sensor_registry.cpp`) — gọi `BACKEND_SENSORS_URL` không TLS (`http://`), đúng với lỗ hổng "rò rỉ secret_key toàn hệ thống" đã nêu ở `GET /api/device/sensors` (Prototype: `sensors.routes.ts`; nay `backend/src/modules/devices/features/list-gateway-sensors/`; backend trả plaintext secret cho endpoint này; **endpoint đã gỡ 2026-11-16**). |
+| Gateway | LCD RGB + LVGL port + GT911 (Waveshare), I2C (driver cũ `driver/i2c.h` theo code hãng), RTC PCF85063 (`gw_rtc`) |
+| Node | `drv_sht3x` (+ `drv_aht20`, `drv_bh1750` viết sẵn), `drv_ili9488` + `drv_display` (LVGL), `drv_xpt2046`, `drv_relay`, `drv_stepper` (nửa bước, `esp_timer`), `drv_ir_rx` (RMT + DMA), `drv_ir_tx` (sóng mang 38 kHz), `drv_ir_nec`, `drv_ws2812` (RMT), `drv_mic`, `drv_speaker` (I2S), `drv_bus` |
+| Camera | `cam_camera` (OV2640 SVGA, JPEG q=12, 3 frame buffer PSRAM, `GRAB_LATEST`), `cam_pir`, `cam_led` (LEDC PWM) |
 
-### 1.6. MQTT chi tiết
+### 1.5. Giao tiếp
 
-Gateway giữ **2 kết nối `PubSubClient` song song** (`mqttSubClient` cho Broker 1, `mqttPubClient` cho Broker MQTT — `mqtt_client.cpp:9-14`) trong cùng 1 task, tự quản lý reconnect bằng `millis()` polling riêng cho từng broker (`mqtt_client.cpp:97-116`). Không có QoS > 1 (PubSubClient chỉ hỗ trợ QoS 0/1), không có Last Will and Testament (LWT) được cấu hình — nghĩa là khi Gateway mất kết nối đột ngột (rút điện, crash), **Backend không có cách nào biết ngay lập tức** ngoài chờ hết hạn `last_seen` (đã nêu ở `BACKEND_REFACTOR_SMARTHOME.md` — thiếu Heartbeat/LWT).
-
-### 1.7. Memory
-
-`StaticJsonDocument<512>`/`StaticJsonDocument<768>` (ArduinoJson, cấp phát tĩnh trên stack) dùng nhất quán trong `forwarder.cpp` — **điểm tốt** (tránh fragment heap so với `DynamicJsonDocument`), nhưng `sensor_registry.cpp:49` lại dùng `DynamicJsonDocument doc(4096)` (cấp phát heap) cho việc parse response HTTP — không nhất quán chiến lược quản lý bộ nhớ giữa các module trong cùng project.
-
-### 1.8. Performance / Scalability
-
-- Gateway lặp `mqttClientMaintain()` mỗi vòng `loop()` không giới hạn tốc độ (busy loop nhẹ, chấp nhận được ở quy mô hiện tại nhưng không tối ưu năng lượng — không có bất kỳ cơ chế `vTaskDelay`/sleep nào để nhường CPU).
-- Không có giới hạn nào cho số lượng Sensor Node 1 Gateway có thể quản lý ngoài `SENSOR_REGISTRY_MAX = 16` (cấp phát tĩnh, hợp lý cho quy mô 1 hộ gia đình — **điểm thiết kế tốt**, không nên đổi khi migrate).
-- Kiến trúc super-loop **không scale được về mặt tính năng** (không phải hiệu năng) — mỗi tính năng mới (OTA, BLE Provisioning, ESP-NOW, Camera) đều cần chạy song song độc lập, không thể chèn thêm vào 1 vòng lặp tuần tự mà không làm tăng độ trễ phản hồi của các tác vụ khác.
-
-### 1.9. Maintainability / Code Quality
-
-| Điểm tốt (đáng giữ lại) | Điểm cần cải thiện |
+| Chặng | Hiện thực |
 |---|---|
-| Comment tiếng Việt rõ ràng, giải thích đúng lý do kỹ thuật (VD lý do dùng `StaticJsonDocument`, lý do offset NTP) | Cấu hình nhạy cảm (WiFi, Secret Key) nằm trong file `.h` **compile vào binary** (file đã được `.gitignore` loại khỏi git, nhưng giá trị vẫn nằm plaintext trong source tree và binary) — không tách biệt build-time config khỏi provisioning-time credential |
-| `safeEq64()` trong `forwarder.cpp:13-17` — so sánh hằng thời gian (constant-time) tự viết tay đúng nguyên tắc chống timing attack, nhất quán với triết lý bảo mật ở Backend (`modules/devices/domain/hmac.service.ts` dùng `timingSafeEqual`) | 2 bản `hmac_util` khác API cho cùng 1 thuật toán (mục 1.2) |
-| `registryFindSecret()` có fallback 2 tầng (danh sách động từ backend → danh sách cứng `KNOWN_SENSORS`) — thiết kế resilient hợp lý cho giai đoạn demo | `KNOWN_SENSORS[]` hard-code secret key plaintext ngay trong file cấu hình (`config_gw.h:74-79`) — trùng lặp đúng vấn đề "rò rỉ secret" đã nêu ở Backend, giờ xác nhận **firmware cũng lưu bản sao plaintext ở phía thiết bị** |
-| Module hoá theo `lib/<name>` rõ ràng, mỗi module 1 trách nhiệm (WiFi/MQTT/HMAC/NTP/Registry/Forwarder) — **đúng tinh thần Component-based** dù chưa dùng ESP-IDF component thật | Không có test nào (`test/` không tồn tại trong cả 2 project) — không thể unit test do phụ thuộc cứng vào `Arduino.h`/`WiFi.h` toàn cục, không có interface trừu tượng cho driver |
+| Node ↔ Gateway | **ESP-NOW** mã hoá CCMP bằng LMK riêng mỗi node (peer `encrypt = true`), khung `espnow_proto` ≤ 250 byte |
+| Camera ↔ Gateway | ESP-NOW (sự kiện, lệnh, đồng bộ giờ) + Wi-Fi **Local AP WPA2** do Gateway phát (ảnh `POST /local/camera/snapshot`, luồng `GET /stream`) |
+| Gateway → Server | MQTT **mTLS** 8883 (`esp-mqtt`, CA nhúng, cert client CN = `gateway_id` từ NVS); HTTPS 443 (ảnh, số đo dự phòng); WSS 443 (khung camera trực tiếp) |
+| Wi-Fi Gateway | AP+STA: STA vào router nhà, AP riêng cho camera (mật khẩu tự sinh nếu NVS chưa có) |
+| Giờ | Gateway: RTC → SNTP → ghi lại RTC; Node/Camera: `TIME_SYNC` từ Gateway qua ESP-NOW |
+| BLE | Không dùng (chưa có provisioning BLE) |
 
-### 1.10. Bảng tổng hợp vấn đề
+### 1.6. MQTT
 
-| # | Vấn đề | Mức độ |
+Một client `esp-mqtt` (keepalive 30 s), publish bằng `esp_mqtt_client_enqueue` (outbox giữ tới khi broker xác nhận QoS 1):
+số đo `gateway/<gw>/data` QoS 1, heartbeat `home/<h>/gateway/<gw>/heartbeat` QoS 0 (30 s), ack và sự kiện camera QoS 1.
+Subscribe QoS 1 ba topic lệnh `home/+/gateway/<gw>/{device/+/command, command, ota/command}`. Chưa đặt LWT (backend dựa
+heartbeat + cửa sổ 90 s).
+
+### 1.7. Bộ nhớ
+
+- Gateway: PSRAM octal 80 MHz cho LVGL, 4 bộ đệm JPEG × 200 KB (luồng camera), mbedTLS cấp phát ngoài (`CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC`).
+- JSON: cJSON; bộ đệm cố định có kiểm tràn cho mọi chuỗi ký/khung ESP-NOW (`snprintf` + kiểm độ dài, `append()` an toàn).
+- Bí mật xoá khỏi RAM sau khi dùng (`mbedtls_platform_zeroize`).
+- `CONFIG_COMPILER_STACK_CHECK_MODE_NORM` bật cho cả Gateway và Node.
+
+### 1.8. Hiệu năng / mở rộng
+
+- Gateway quản lý tối đa `GW_REGISTRY_MAX = 8` thiết bị ghép (≤ `CONFIG_ESP_WIFI_ESPNOW_MAX_ENCRYPT_NUM` = 8 peer mã hoá).
+- Luồng camera: thông lượng = max(nhận, giải nén) thay vì tổng, nhờ tách task nhận / giải nén / chuyển tiếp và chỉ giữ khung mới nhất.
+- Thêm tải/cảm biến: driver mới + chân ở `board/` (Node) + `Kconfig` → không sửa tầng trên.
+
+### 1.9. Chất lượng mã
+
+| Điểm mạnh | Còn hạn chế |
+|---|---|
+| Phân tầng được **trình biên dịch** cưỡng chế qua `REQUIRES`/`PRIV_REQUIRES` | Chưa có unit test firmware (chỉ kiểm chéo vector chữ ký với backend/`lib_v2.sh`) |
+| Chữ ký, bộ đếm, khung ESP-NOW ở **một** thư viện dùng chung cho 3 board | Chưa có job CI `idf.py build` |
+| Secret mỗi project chỉ ở một file (`gw_config.c`, `gw_registry.c`, `node_config.c`, `cam_config.c`) | ESP32-CAM: tầng `services` dùng trực tiếp `camera_fb_t` của driver (ngoại lệ phân tầng có chủ đích) |
+| Comment đầu file giải thích lý do, thứ tự kiểm | Code LCD/LVGL port của Waveshare giữ nguyên (tên `EXAMPLE_*`) |
+
+### 1.10. Đối chiếu 12 vấn đề của firmware Arduino cũ
+
+| # | Vấn đề cũ | Trạng thái | Hiện trạng |
+|---|---|---|---|
+| 1 | Wi-Fi hard-code compile vào binary | **Đã xử lý** | Wi-Fi ở NVS (`wifi/ssid`, `wifi/password`), nạp từ `nvs_dev.csv`; `CONFIG_ESP_WIFI_NVS_ENABLED=n` (driver không tự lưu) |
+| 2 | Secret dạng rõ trong file cấu hình | **Một phần** | Secret ở NVS, không còn trong mã nguồn/binary; NVS **chưa mã hoá** (§19, Production Hardening) |
+| 3 | Không có provisioning | **Chưa** | Nạp NVS tay; thiết kế BLE/SoftAP ở WiFi Provisioning |
+| 4 | Không có ESP-NOW, Node nối thẳng Wi-Fi | **Đã xử lý** | Node chỉ ESP-NOW; chỉ Gateway có Wi-Fi nhà |
+| 5 | Không có OTA | **Một phần** | 2 slot OTA + rollback bootloader bật, app tự xác nhận hợp lệ; lệnh OTA kiểm HMAC rồi **chỉ log** (§14) |
+| 6 | Super-loop | **Đã xử lý** | Task + hàng đợi (§8–9) |
+| 7 | 3 project chép nhau | **Đã xử lý** | 3 project khác phần cứng thật sự + `common/` dùng chung; một node phòng khách tham số hoá bằng Kconfig/NVS |
+| 8 | Không TLS | **Đã xử lý** | MQTT mTLS, HTTPS/WSS kiểm CA + tên host; `mqtt://`/`http://` bị từ chối (trừ cờ DEV) |
+| 9 | Không NVS | **Đã xử lý** | §16 |
+| 10 | Không watchdog/chẩn đoán | **Một phần** | Task watchdog mặc định ESP-IDF, log có cấu trúc, màn hình trạng thái, heartbeat; chưa ghi nguyên nhân reset lên server |
+| 11 | Không relay/actuator/camera | **Đã xử lý** | Relay đèn/quạt, động cơ bước rèm, IR điều hoà, camera |
+| 12 | Không test được | **Một phần** | Hàm ký/bộ đếm thuần, vector khớp backend; chưa có test runner trên host |
+
+---
+
+## 2. TỪ PLATFORMIO SANG ESP-IDF
+
+**Đã chuyển xong.** Firmware Arduino (`firmware/gateway-node`, `sensor-node`, `sensor-node-2`) đã gỡ khỏi repo; không còn
+`platformio.ini`. Lý do giữ nguyên như phân tích 2026-10: PlatformIO + Arduino đủ cho demo đo lường, nhưng chạm trần khi cần
+OTA có rollback, NVS, Kconfig theo dòng sản phẩm, đa nhiệm thật, ESP-NOW mã hoá, Secure Boot/Flash Encryption.
+
+Build bằng `idf.py` (ESP-IDF 5.4 PowerShell trên Windows), không dùng PlatformIO — [ESP_IDF_BUILD](../guides/ESP_IDF_BUILD.md).
+
+---
+
+## 3. ESP-IDF DÙNG VÀO VIỆC GÌ
+
+| Nhu cầu | Tính năng ESP-IDF | Đang dùng ở |
 |---|---|---|
-| 1 | WiFi SSID/Password hard-code, compile vào binary (file config đã `.gitignore`, không commit — nhưng vẫn plaintext trong binary) | Nghiêm trọng |
-| 2 | Gateway/Device Secret lưu plaintext trong file cấu hình, không mã hoá | Nghiêm trọng |
-| 3 | Không có Provisioning nào (SoftAP/BLE) — mỗi thiết bị phải flash riêng WiFi | Nghiêm trọng — chặn bán hàng loạt |
-| 4 | Không có ESP-NOW — Sensor Node vẫn nối thẳng WiFi thật, trái thiết kế đã chốt | Nghiêm trọng |
-| 5 | Không có OTA nào | Nghiêm trọng |
-| 6 | Không có RTOS task thật — super-loop tuần tự, dễ bị 1 tác vụ chậm chặn toàn bộ | Cao |
-| 7 | 3 project PlatformIO độc lập thay vì 1 codebase tham số hoá | Cao — nợ kỹ thuật nhân bản |
-| 8 | Không TLS cho MQTT/HTTP | Cao |
-| 9 | Không NVS — mọi cấu hình đều compile-time, không thể thay đổi runtime (đổi WiFi phải re-flash) | Nghiêm trọng |
-| 10 | Không Watchdog, không Diagnostics, không Restart Reason logging | Trung bình |
-| 11 | Không relay/actuator/camera driver | Cao (phụ thuộc mở rộng phần cứng, không phải lỗi code) |
-| 12 | Không unit test được do phụ thuộc cứng Arduino global | Trung bình |
+| Build tái lập, quản lý thư viện | CMake + Component Manager (`idf_component.yml`, phiên bản ghim) | LVGL, esp_new_jpeg, esp32-camera, GT911 |
+| Cấu hình theo board/tính năng | Kconfig (`menuconfig`: "Gateway S3: …", "Node S3: …", "ESP32-CAM: …") + `sdkconfig.defaults` (commit, không secret) | Chân GPIO, chu kỳ, cờ DEV (§5.3) |
+| Cấu hình runtime tách khỏi binary | NVS namespace | identity, Wi-Fi, cloud, ghép nối, mã IR, trạng thái tải, sàn bộ đếm (§16) |
+| Cập nhật an toàn | 2 slot `ota_0/ota_1` + `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE` + `esp_ota_mark_app_valid_cancel_rollback()` | Cả 3 board (tải ảnh chưa làm) |
+| Đa nhiệm | FreeRTOS task ghim nhân, queue, mutex | §8 |
+| Hẹn giờ chính xác | `esp_timer` | Động cơ bước rèm, chu kỳ gửi |
+| Ngoại vi | RMT (IR, WS2812), LEDC (đèn flash, đèn nền), I2S (âm thanh), SPI/`esp_lcd` (TFT), RGB LCD | Node, Gateway, Camera |
+| Bảo mật kết nối | mbedTLS, esp-tls (mTLS, CA nhúng), ESP-NOW CCMP | §19 |
+| Bảo mật thiết bị (đích) | Secure Boot v2, Flash Encryption, NVS Encryption, DS peripheral | **Chưa bật** — [Production Hardening](PRODUCTION_HARDENING.md) |
 
 ---
 
-## 2. REVIEW PLATFORMIO
+## 4. KIẾN TRÚC FIRMWARE
 
-| Tiêu chí | Đánh giá |
+```mermaid
+flowchart LR
+  subgraph NHA["Trong nhà"]
+    N["Node phòng khách<br/>(ESP32-S3)"]
+    C["Camera cửa<br/>(ESP32-CAM)"]
+    G["Gateway<br/>(ESP32-S3 + LCD)"]
+  end
+  S["Server<br/>(broker + backend)"]
+  N -- "ESP-NOW, LMK" --> G
+  C -- "ESP-NOW + Local AP WPA2" --> G
+  G -- "MQTT mTLS 8883<br/>HTTPS/WSS 443" --> S
+```
+
+Nguyên tắc:
+
+1. **Chỉ Gateway ra Internet.** Node và Camera không biết Wi-Fi nhà, không biết địa chỉ server; bị trộm Node không lấy được
+   mật khẩu Wi-Fi.
+2. **Không tin bên nào một mình.** Node ký số đo bằng secret của Node; Gateway kiểm thứ nó kiểm được (MAC, giờ, bộ đếm) và
+   ký lớp 2; backend kiểm cả hai. Gateway **không giữ secret Node** nên Gateway bị chiếm cũng không giả được số đo.
+3. **Một thư viện ký cho cả hệ thống** (`common/security_manager`), khớp từng byte với backend (bất biến 5).
+4. **Phân tầng bằng CMake**: include sai tầng là lỗi biên dịch.
+5. **Không chặn**: callback → hàng đợi → task; việc mạng chậm ở task riêng; luồng camera luôn giữ khung mới nhất.
+6. **Bí mật ở một chỗ**, không log, xoá khỏi RAM sau khi dùng.
+
+---
+
+## 5. CẤU TRÚC PROJECT
+
+### 5.1. Gateway (`08_lvgl_Porting/`)
+
+```
+08_lvgl_Porting/
+├── CMakeLists.txt                 EXTRA_COMPONENT_DIRS → ../../../common (security_manager, espnow_proto)
+├── sdkconfig.defaults             S3 240 MHz, flash 16 MB QIO 80 MHz, PSRAM octal 80 MHz, FreeRTOS 1000 Hz, rollback,
+│                                  ESP-NOW 8 peer mã hoá, mbedTLS dùng PSRAM, console USB-Serial-JTAG
+├── partitions_gateway.csv
+├── nvs_dev.csv(.example)          NVS dev (gitignored; mẫu có trong repo)
+├── certs/mqtt_ca.crt              CA nhúng (EMBED_TXTFILES) — chép từ infra/mosquitto/certs/ca.crt
+├── main/main.c                    app_main() → gw_app_start()
+└── components/
+    ├── application/  gw_app.c                      bộ não: hàng đợi sự kiện, nối services ↔ ui
+    ├── services/     gw_config, gw_registry, gw_wifi, gw_time, gw_espnow, gw_envelope, gw_tls, gw_mqtt, gw_api,
+    │                 gw_local_http, gw_camera_live, gw_camera_relay
+    ├── ui/           gw_ui.c (3 trang), gw_live_view.c, gw_jpeg_esp.c (+ gw_jpeg_tjpgd.c dự phòng)
+    ├── drivers/      lcd/{waveshare_rgb_lcd_port, lvgl_port} (Waveshare), gw_i2c, gw_rtc, gw_display
+    └── espressif__esp_lcd_touch*, espressif__esp_new_jpeg, lvgl__lvgl   (thư viện vendored)
+```
+
+### 5.2. Node (`esp32_s3_firmware_node/`)
+
+```
+esp32_s3_firmware_node/
+├── sdkconfig.defaults, partitions_node.csv, nvs_dev.csv(.example)
+├── main/app_main.c                → node_app_start()
+└── components/
+    ├── application/  node_app.c (khởi động, task climate/report, định tuyến lệnh), node_switches.c, node_curtain.c,
+    │                 node_ac.c, node_status_led.c, node_audio.c
+    ├── services/     node_config (NVS identity/pairing), node_link (ESP-NOW), node_telemetry (dựng + ký số đo),
+    │                 node_time, node_ir_store (mã IR), node_state_store (trạng thái tải)
+    ├── ui/           node_ui.c (LVGL: ô nhiệt/ẩm, ô tải, bảng điều hoà, bảng rèm + hiệu chuẩn, dòng "Lệnh từ xa")
+    ├── board/        board_*.c — chỗ DUY NHẤT có số chân GPIO (Kconfig "Node S3: …")
+    └── drivers/      sensors/, lcd/, touch/, relay/, stepper/, ir/, led/, audio/, bus/
+```
+
+### 5.3. Camera (`esp32_cam/`)
+
+```
+esp32_cam/
+├── sdkconfig.defaults (esp32, 4 MB, PSRAM), partitions_node.csv, nvs_dev.csv(.example)
+├── main/main.c                    → cam_app_start()
+└── components/
+    ├── application/  cam_app.c    chuyển động → EVENT + chụp; lệnh snapshot → chụp → ack
+    ├── services/     cam_config, cam_wifi (STA vào Local AP), cam_espnow, cam_snapshot (POST ảnh), cam_stream (GET /stream), cam_time
+    └── drivers/      cam_camera, cam_pir, cam_led
+```
+
+### 5.4. Cấu hình build (Kconfig chính)
+
+| Menu | Tuỳ chọn (mặc định) |
 |---|---|
-| **Ưu điểm** | Cài đặt nhanh, học đường cong thấp; hệ sinh thái thư viện Arduino khổng lồ (PubSubClient, DHT, ArduinoJson — đều đã dùng); tích hợp tốt VSCode; phù hợp prototype/demo/đồ án cần ra kết quả nhanh — **đúng lý do dự án hiện tại chọn nó, hợp lý cho giai đoạn đó**. |
-| **Nhược điểm** | `lib_deps` dùng version range (`^2.8`) thay vì pin tuyệt đối — build không tái lập (reproducible) hoàn toàn theo thời gian; Arduino Framework che giấu phần lớn API mạnh của ESP-IDF bên dưới (Partition Table tuỳ biến, NVS trực tiếp, esp_event, esp_timer độ phân giải cao, Secure Boot, Flash Encryption) đằng sau lớp trừu tượng đơn giản hoá — muốn dùng phải "đục xuyên" qua `esp_` API thô bên trong Arduino-ESP32 (đã thấy dấu hiệu này qua việc dùng thẳng `mbedtls/md.h` và `soc/rtc_cntl_reg.h` trong code hiện tại). |
-| **Giới hạn** | Không có khái niệm Managed Component (ESP Component Registry) — quản lý dependency third-party kém hơn (không versioning theo SHA/component manifest như `idf_component.yml`); partition table mặc định đơn giản, tuỳ biến được nhưng không phải luồng làm việc chính thống của toolchain; `menuconfig` không khả dụng (Kconfig chỉ có ở ESP-IDF) — không có cách chuẩn để bật/tắt tính năng theo cấu hình build (Debug/Release, có/không Camera...) mà không sửa code. |
-| **Khó khăn khi phát triển sản phẩm lớn** | (a) Không tách được build config (compile-time, theo dòng sản phẩm) khỏi provisioning config (runtime, theo từng thiết bị bán ra) — hiện đang lẫn cả 2 vào cùng 1 file `.h` (mục 1.10 #1-2); (b) không tận dụng được OTA hạ tầng chuẩn của Espressif (`esp_https_ota` + App Rollback tự động khi boot lỗi liên tiếp — tính năng "must-have" cho fleet hàng nghìn thiết bị, Arduino có OTA library riêng nhưng không tích hợp Rollback tự động sâu bằng ESP-IDF); (c) không có Secure Boot/Flash Encryption production-grade dễ bật qua `menuconfig` như ESP-IDF; (d) khó viết Unit Test tách biệt phần cứng (Arduino Framework không có cơ chế "Native/Host build" chính thức mạnh như ESP-IDF's `idf.py --preview target linux`). |
+| Gateway S3: services | `GW_MQTT_URI_DEFAULT` (`mqtts://192.168.1.100:8883`), `GW_API_URL_DEFAULT` (`https://192.168.1.100`), `GW_SNTP_SERVER` (`pool.ntp.org`), `GW_LOCAL_AP_CHANNEL` (1), `GW_LOCAL_AP_MAX_CONN` (2), `GW_HEARTBEAT_INTERVAL_S` (30), `GW_NODE_ACK_TIMEOUT_MS` (3000), `GW_NODE_OFFLINE_S` (90), `GW_MOTION_SNAPSHOT_WAIT_S` (5), `GW_CAMERA_LIVE_QUALITY` (12), `GW_CAMERA_RELAY_MAX_FPS` (15), `GW_CAMERA_LIVE_ON_MOTION_S` (30), **`GW_ESPNOW_ALLOW_UNENCRYPTED` (n)**, **`GW_DEV_ALLOW_PLAINTEXT` (n)** |
+| Gateway S3: ui | `GW_UI_JPEG_TJPGD` (n — dùng esp_new_jpeg) |
+| Node S3: ứng dụng | `NODE_APP_TELEMETRY_INTERVAL_S` (10), `NODE_APP_RESTORE_SWITCHES` (y), `NODE_AUDIO_BEEP_ON_ACTION` (y), `NODE_AUDIO_BOOT_CHIME` (y), `NODE_AUDIO_MIC_SELFTEST` (n) |
+| Node S3: services | `NODE_HEARTBEAT_INTERVAL_S` (30), `NODE_PING_INTERVAL_S` (5), `NODE_LINK_MAX_FAILS` (3), `NODE_CMD_REQUIRE_TS` (n), `NODE_CMD_TS_WINDOW_S` (30), **`NODE_ESPNOW_ALLOW_UNENCRYPTED` (n)** |
+| Node S3: phần cứng | Chân màn hình/cảm ứng, I2C, IR, relay (`NODE_RELAY_MIN_SWITCH_MS` 500), rèm (`NODE_CURTAIN_TRAVEL_STEPS` 20480, `NODE_CURTAIN_STEP_US` 1000), LED, âm thanh (`NODE_SPK_ENABLE` y, `NODE_MIC_ENABLE` n) |
+| ESP32-CAM: services | `CAM_HEARTBEAT_INTERVAL_S` (30), `CAM_STREAM_MAX_FPS` (20), `CAM_GATEWAY_HTTP_PORT` (80), `CAM_UPLOAD_TIMEOUT_MS` (2500), **`CAM_ESPNOW_ALLOW_UNENCRYPTED` (n)**, `CAM_DEV_SNTP_SERVER` ("") |
+| ESP32-CAM: drivers | `CAM_SNAPSHOT_JPEG_QUALITY` (12), `CAM_PIR_GPIO` (13), `CAM_PIR_COOLDOWN_S` (10), `CAM_PIR_WARMUP_S` (30), `CAM_LED_*` |
 
-**Kết luận:** PlatformIO + Arduino **không sai** khi dùng cho giai đoạn hiện tại (demo/đồ án, 1-2 loại thiết bị, chưa cần OTA/Provisioning/Security production) — nhưng đã chạm trần giới hạn ngay khi bước sang giai đoạn "bán hàng loạt, nhiều loại thiết bị, cần OTA + Provisioning + Security thật" — đúng đánh giá của yêu cầu đề bài.
-
----
-
-## 3. LÝ DO CHUYỂN SANG ESP-IDF
-
-| Nhu cầu sản phẩm thương mại | Khả năng ESP-IDF đáp ứng | PlatformIO/Arduino tương đương |
-|---|---|---|
-| Build tái lập, quản lý dependency chuẩn | **CMake** + **Managed Components** (`idf_component.yml`, ESP Component Registry — pin version chính xác, kể cả từ Git commit/tag) | `lib_deps` dạng text, version range lỏng lẻo |
-| Bật/tắt tính năng theo dòng sản phẩm (Gateway có Camera hay không, Node loại Sensor hay Relay) mà không sửa code | **Kconfig / `idf.py menuconfig`** — cấu hình dạng cây, sinh macro tự động, có thể lưu nhiều `sdkconfig.defaults` theo target | Không có tương đương chính thống — phải dùng `build_flags`/`#ifdef` thủ công rải rác |
-| Lưu cấu hình runtime (WiFi, Secret, Provisioning status) tách khỏi firmware binary | **NVS (Non-Volatile Storage)** — key-value namespace, hỗ trợ encryption riêng, là cơ chế chuẩn của Espressif cho chính xác nhu cầu này | Arduino Preferences.h là lớp bọc NVS đơn giản hoá, thiếu kiểm soát namespace/encryption tinh vi |
-| Cập nhật firmware hàng loạt an toàn (không biến hàng nghìn thiết bị thành "gạch" nếu OTA lỗi) | **OTA 2 partition (`ota_0`/`ota_1`) + App Rollback tự động** — ESP-IDF có cơ chế xác nhận "boot thành công" (`esp_ota_mark_app_valid_cancel_rollback`), nếu app mới crash liên tục trong vài lần boot đầu, bootloader **tự động rollback** về partition cũ mà không cần can thiệp từ xa | Cần tự viết logic rollback thủ công, không có sẵn tích hợp sâu ở tầng bootloader |
-| Đa nhiệm thật (WiFi/MQTT/OTA/Sensor/Automation chạy độc lập, không chặn nhau) | **FreeRTOS Task + Queue + Event Group** là công dân hạng nhất của ESP-IDF (không phải lớp bọc như trên Arduino core) | Arduino-ESP32 có FreeRTOS bên dưới nhưng API tầng ứng dụng khuyến khích super-loop, không khuyến khích multi-task tường minh |
-| Giao tiếp giữa các module không tight-coupling (WiFi connect → tự động trigger MQTT start, không gọi hàm trực tiếp) | **`esp_event` (Event Loop)** — publish/subscribe chuẩn hoá, tách rời hoàn toàn các component | Không có tương đương — hiện tại gọi hàm trực tiếp tuần tự trong `setup()`/`loop()` |
-| Đo thời gian chính xác cho HMAC timestamp, watchdog, task scheduling | **`esp_timer`** (độ phân giải micro giây, callback trong ISR/task context) | Arduino chỉ có `millis()` (độ phân giải mili giây, đủ dùng hiện tại nhưng giới hạn khi cần đo chính xác hơn cho Diagnostics) |
-| Bảo mật production (chống đọc trộm firmware, chống giả mạo bootloader) | **Secure Boot V2 + Flash Encryption** tích hợp sẵn, bật qua `menuconfig`, ký bằng khoá RSA/ECDSA quản lý qua quy trình xưởng | Không có tương đương chính thống trên Arduino Framework |
-| Quản lý phân vùng flash tuỳ biến (tách vùng Log/Storage khỏi App/OTA) | **Partition Table CSV tuỳ biến hoàn toàn** (Phần 15) | Partition table mặc định đơn giản, tuỳ biến được nhưng không phải luồng chính thống |
-
-**Kết luận:** ESP-IDF không phải "framework khác" mà là **lớp nền tảng thật sự** mà Arduino-ESP32 core đang bọc bên ngoài (đã thấy bằng chứng cụ thể: `hmac_util.cpp` dùng thẳng `mbedtls/md.h`, `main.cpp` dùng thẳng `soc/rtc_cntl_reg.h` — cả hai đều là API ESP-IDF thuần, không phải Arduino). Chuyển sang ESP-IDF là **bóc lớp vỏ Arduino để dùng trực tiếp nền tảng đã luôn ở đó**, không phải học lại từ đầu một hệ sinh thái hoàn toàn xa lạ.
+Các cờ in đậm là cờ **DEV** — production phải tắt ([Production Hardening](PRODUCTION_HARDENING.md) §4.1).
 
 ---
 
-## 4. KIẾN TRÚC FIRMWARE MỚI
+## 6. SƠ ĐỒ COMPONENT
 
 ```mermaid
 flowchart TB
-    subgraph APP["Application Layer"]
-        GWAPP["Gateway App"]
-        NODEAPP["Node App (Sensor/Relay/Camera)"]
-    end
-    subgraph SVC["Service Components"]
-        PROV["Provision Service"]
-        PAIR["Pairing Service"]
-        OTASVC["OTA Service"]
-        AUTOENG["Automation Engine (Node cục bộ — reserved)"]
-        LOGSVC["Log Service"]
-        DIAG["Diagnostics Service"]
-    end
-    subgraph MW["Middleware / Manager Components"]
-        WIFIMGR["WiFi Manager"]
-        MQTTMGR["MQTT Manager"]
-        ESPNOWMGR["ESP-NOW Manager"]
-        DEVMGR["Device Manager"]
-        NVSMGR["NVS Manager"]
-        SECMGR["Security Manager"]
-    end
-    subgraph DRV["Driver Layer"]
-        RELAY_D["Relay Driver"]
-        SENSOR_D["Sensor Driver (DHT/Motion/Gas)"]
-        CAM_D["Camera Driver"]
-        LED_D["LED/Button Driver"]
-    end
-    subgraph HAL["ESP-IDF / Hardware"]
-        IDF["ESP-IDF (FreeRTOS, esp_event, esp_timer, NVS, mbedTLS, esp_wifi, esp_now)"]
-        HW["ESP32 SoC"]
-    end
-
-    APP --> SVC --> MW --> DRV --> HAL
-    SVC -.->|"esp_event"| APP
-    MW -.->|"esp_event"| SVC
+  subgraph GW["Gateway"]
+    gm["main"] --> ga["application"]
+    ga --> gs["services"]
+    ga --> gu["ui"]
+    ga --> gd["drivers"]
+    gu --> gd
+  end
+  subgraph ND["Node"]
+    nm["main"] --> na["application"]
+    na --> ns["services"]
+    na --> nu["ui"]
+    na --> nb["board"]
+    nb --> nd["drivers"]
+    nu --> nd
+  end
+  subgraph CM["Camera"]
+    cmm["main"] --> ca["application"]
+    ca --> cs["services"]
+    ca --> cd["drivers"]
+    cs --> cd
+  end
+  SM["common/security_manager"]
+  EP["common/espnow_proto"]
+  gs --> SM
+  gs --> EP
+  ns --> SM
+  ns --> EP
+  cs --> SM
+  cs --> EP
 ```
 
-**Nguyên tắc phân lớp:** mỗi lớp chỉ gọi xuống lớp ngay dưới, giao tiếp ngược lên qua **Event Loop** (không gọi hàm callback trực tiếp xuyên lớp) — khắc phục đúng vấn đề "gọi hàm trực tiếp tuần tự" đã nêu ở mục 1.3.
+`REQUIRES` / `PRIV_REQUIRES` thực tế:
+
+| Component | Phụ thuộc |
+|---|---|
+| GW `application` | PRIV: `drivers services ui nvs_flash esp_netif esp_event esp_timer app_update` |
+| GW `services` | `esp_netif security_manager`; PRIV: `espnow_proto json mbedtls nvs_flash bootloader_support esp_wifi esp_event esp_timer esp_http_server esp_http_client mqtt esp_app_format lwip tcp_transport` + nhúng CA |
+| GW `drivers` | `lvgl__lvgl`; PRIV: `driver esp_driver_gpio esp_lcd esp_timer esp_lcd_touch(_gt911)` |
+| Node `application` | PRIV: `board services ui nvs_flash esp_timer` |
+| Node `board` | PRIV: `drivers` |
+| Node `services` | `json`; PRIV: `security_manager espnow_proto mbedtls nvs_flash esp_wifi esp_netif esp_event esp_timer esp_app_format` |
+| Node `drivers` | `esp_driver_i2c esp_driver_spi esp_driver_i2s esp_lcd lvgl__lvgl`; PRIV: `esp_driver_gpio esp_driver_rmt esp_driver_ledc esp_timer` |
+| Cam `services` | PRIV: `drivers security_manager espnow_proto nvs_flash esp_wifi esp_netif esp_event esp_timer esp_http_client esp_http_server esp_app_format json` |
+| `security_manager` | PRIV: `mbedtls nvs_flash` |
 
 ---
 
-## 5. PROJECT STRUCTURE
-
-> Đề xuất **1 mono-repo firmware duy nhất**, nhiều `sdkconfig.defaults`/target theo dòng sản phẩm (Gateway/Sensor Node/Relay Node/Camera Node) — thay thế 3 project PlatformIO độc lập hiện tại (vấn đề #7).
+## 7. KIẾN TRÚC TẦNG
 
 ```
-firmware/
-├── CMakeLists.txt                 # Root project — idf.py build entry
-├── sdkconfig.defaults             # Cấu hình mặc định chung mọi target
-├── sdkconfig.defaults.gateway     # Override riêng cho Gateway (VD bật ESP-NOW master + Camera AP)
-├── sdkconfig.defaults.sensor_node # Override riêng cho Sensor Node (VD bật deep-sleep, tắt Camera)
-├── partitions_gateway.csv         # Partition table riêng Gateway (Phần 15)
-├── partitions_node.csv            # Partition table riêng Node (nhỏ hơn, không cần OTA 2 slot đầy đủ nếu ràng buộc chi phí)
-│
-├── main/                          # Application layer — 1 thư mục / loại firmware
-│   ├── gateway_app/               # Gateway Core (Phần 10)
-│   └── node_app/                  # Device App (Sensor/Relay/Camera — Phần 11), chọn qua Kconfig NODE_TYPE
-│
-└── components/                    # Toàn bộ Service/Middleware/Driver — dùng chung giữa Gateway & Node
-    ├── wifi_manager/
-    ├── espnow_manager/
-    ├── mqtt_manager/
-    ├── ble_provision/
-    ├── softap_provision/
-    ├── pairing_manager/
-    ├── device_manager/
-    ├── room_manager/               # Chỉ Gateway dùng — cache cấu trúc Room/Device đồng bộ từ Cloud
-    ├── automation_engine/          # Reserved — rule engine cục bộ (Phần 12 BACKEND_REFACTOR)
-    ├── ota_manager/
-    ├── firmware_verify/            # Checksum SHA-256, chữ ký
-    ├── nvs_manager/
-    ├── security_manager/           # HMAC, mã hoá NVS, Key Hierarchy
-    ├── logger/
-    ├── diagnostics/
-    ├── watchdog_manager/
-    ├── heartbeat_manager/
-    ├── drivers/
-    │   ├── driver_relay/
-    │   ├── driver_dht22/
-    │   ├── driver_motion/
-    │   ├── driver_door_contact/
-    │   ├── driver_camera/
-    │   └── driver_led_button/
-    └── common/                     # Kiểu dữ liệu dùng chung (Event payload struct, Device UUID format...)
+main/ ──► application/ ──► services/ ──► common/security_manager, common/espnow_proto, esp-mqtt, esp_http_*
+                  ├──────► ui/ ────────► drivers (chỉ phần khoá LVGL)
+                  └──────► board/ (Node) hoặc drivers/ ──► ESP-IDF driver (i2c, spi, rmt, i2s, ledc, esp_lcd), LVGL
 ```
 
-**Nguyên tắc:** `components/` chứa **mọi logic dùng chung** giữa Gateway và Node — khắc phục triệt để vấn đề "2 bản `hmac_util` khác API" (mục 1.2): chỉ có **1** `security_manager` component, cả `gateway_app` và `node_app` đều `REQUIRES security_manager` trong `CMakeLists.txt` của mình.
+| Tầng | Chứa | Không được |
+|---|---|---|
+| `main/` | `app_main()` gọi `gw_app_start()` / `node_app_start()` / `cam_app_start()` | Có logic |
+| `application/` | Luồng nghiệp vụ: nhận sự kiện (callback → hàng đợi), quyết định, gọi driver/board, đẩy dữ liệu lên UI | — |
+| `services/` | Mạng, giao thức, NVS, đồng hồ, ký/kiểm, ghép nối | Biết `ui/` (và `drivers/` — trừ ESP32-CAM dùng `camera_fb_t`) |
+| `ui/` | Vẽ LVGL; dữ liệu do `application` đẩy vào qua `*_ui_set_*` (có mutex LVGL) | Biết `services/` |
+| `board/` (Node) | Gắn driver với PCB: số chân GPIO từ Kconfig, chiều relay, hướng stepper | — |
+| `drivers/` | Driver theo **thiết bị** (SHT31, ILI9488, relay, stepper, IR…), chân truyền qua `*_config_t` | Biết tầng trên |
+
+Tầng dưới báo lên bằng **callback** (vd `cam_pir_start(on_motion)`, `gw_espnow` → `on_telemetry`), không gọi ngược. Phân
+tầng được trình biên dịch cưỡng chế: ESP-IDF chỉ thêm đường include của component đã khai trong `REQUIRES`/`PRIV_REQUIRES`.
 
 ---
 
-## 6. COMPONENT DIAGRAM
+## 8. TASK
+
+### 8.1. Gateway
+
+| Task | Nhân | Ưu tiên | Việc |
+|---|:-:|:-:|---|
+| `lvgl` | 1 | 2 | Vẽ giao diện (port Waveshare, chống xé hình bật) |
+| `gw_espnow` | 0 | 5 | Nhận/gửi ESP-NOW, kiểm khung |
+| `gw_app` | 0 | 4 | Hàng đợi sự kiện: số đo, ack, lệnh, ảnh, chuyển trang, lệnh tại chỗ — **không được chặn lâu** |
+| `gw_uplink` | 1 | 1 | HTTPS lên server (ảnh, số đo dự phòng) — bắt tay TLS chặn vài giây nên tách riêng |
+| `gw_live` | 0 | 3 | Chỉ đọc luồng MJPEG từ camera vào 4 bộ đệm PSRAM |
+| `gw_decode` | 1 | 1 | Giải nén JPEG khung mới nhất cho LCD (nhường LVGL) |
+| `gw_relay` | 0 | 2 | WebSocket TLS đẩy khung lên server khi có người xem từ xa (≤ 15 khung/s) |
+| (esp-mqtt, Wi-Fi, httpd) | — | — | Task nội bộ của ESP-IDF |
+
+### 8.2. Node
+
+| Task | Việc |
+|---|---|
+| `node_link` (ưu tiên 5) | ESP-NOW: dò kênh, PING/TIME_SYNC, nhận CMD, gửi ack/heartbeat |
+| `climate` | Đọc SHT31 (I2C, tự dò 0x44/0x45, kiểm CRC), cập nhật ô nhiệt/ẩm |
+| `report` | Mỗi `NODE_APP_TELEMETRY_INTERVAL_S` (10 s) gửi `TELEMETRY_V2` (số đo + trạng thái tải), cập nhật LED |
+| `switches` | Relay đèn/quạt, chống đổi nhanh hơn 500 ms, lưu trạng thái |
+| `curtain` | Động cơ bước rèm (bước chạy bằng `esp_timer`), vị trí + hiệu chuẩn lưu NVS |
+| `ac_ir` | Phát/học mã IR điều hoà |
+| `status_led` | WS2812 theo trạng thái liên kết |
+| `audio` | Âm báo loa (bật/tắt/lỗi, âm khởi động); selftest mic khi bật mic |
+| `lvgl` | Vẽ màn hình TFT |
+
+### 8.3. Camera
+
+| Task | Nhân | Ưu tiên | Việc |
+|---|:-:|:-:|---|
+| `espnow` | 0 | 5 | PING, HEARTBEAT 30 s, EVENT motion, nhận CMD/TIME_SYNC |
+| `pir` | 0 | 4 | Ngắt PIR, bỏ 30 s khởi động, nghỉ 10 s giữa hai sự kiện |
+| `snapshot` | 1 | 5 | Chụp + `POST /local/camera/snapshot` |
+| `stream` | 1 | 5 | Phục vụ `GET /stream` (1 luồng, ≤ 20 khung/s) |
+| `led` | — | — | Nháy đèn flash báo đang chạy, tạm dừng khi phát luồng |
+
+---
+
+## 9. LUỒNG SỰ KIỆN
+
+### 9.1. Mô hình: callback → hàng đợi → một task xử lý
 
 ```mermaid
 flowchart LR
-    subgraph GW_APP["gateway_app"]
-        GWCore["Gateway Core"]
-    end
-    subgraph NODE_APP["node_app"]
-        NodeCore["Node Core"]
-    end
-
-    GWCore --> WifiMgr["wifi_manager"]
-    GWCore --> MqttMgr["mqtt_manager"]
-    GWCore --> EspNowMgr["espnow_manager (master)"]
-    GWCore --> BleProv["ble_provision"]
-    GWCore --> SoftApProv["softap_provision"]
-    GWCore --> PairMgr["pairing_manager (host)"]
-    GWCore --> DevMgr["device_manager"]
-    GWCore --> RoomMgr["room_manager"]
-    GWCore --> OtaMgr["ota_manager (relay xuống Node)"]
-    GWCore --> HeartbeatMgr["heartbeat_manager"]
-    GWCore --> LogSvc["logger"]
-    GWCore --> DiagSvc["diagnostics"]
-    GWCore --> WdSvc["watchdog_manager"]
-
-    NodeCore --> EspNowMgr2["espnow_manager (slave)"]
-    NodeCore --> PairMgr2["pairing_manager (client)"]
-    NodeCore --> OtaMgr2["ota_manager"]
-    NodeCore --> DriverRelay["driver_relay"]
-    NodeCore --> DriverDht["driver_dht22"]
-    NodeCore --> DriverMotion["driver_motion"]
-    NodeCore --> DriverCam["driver_camera (Camera Node only)"]
-    NodeCore --> LogSvc2["logger"]
-    NodeCore --> DiagSvc2["diagnostics"]
-
-    SecMgr["security_manager\n(dùng chung, 1 bản duy nhất)"] -.-> GWCore
-    SecMgr -.-> NodeCore
-    NvsMgr["nvs_manager\n(dùng chung)"] -.-> GWCore
-    NvsMgr -.-> NodeCore
+  E1["gw_espnow: on_telemetry, on_event, on_cmd_ack"] --> Q[("hàng đợi gw_app")]
+  E2["gw_mqtt: on_device_cmd, on_gateway_cmd, on_ota_cmd"] --> Q
+  E3["gw_local_http: on_snapshot"] --> Q
+  E4["gw_ui: on_page, on_ui_control"] --> Q
+  E5["gw_camera_live / relay: trạng thái"] --> Q
+  Q --> A["task gw_app<br/>(xử lý tuần tự)"]
+  A --> U["gw_ui_set_* (mutex LVGL)"]
+  A --> UP[("hàng đợi gw_uplink")] --> H["task gw_uplink: HTTPS"]
+  A --> M["gw_mqtt_publish_* (enqueue)"]
+  A --> EN["gw_espnow_send (CMD, TIME_SYNC)"]
 ```
 
----
+Callback chạy trong task của service (ESP-NOW, esp-mqtt, httpd) nên **chỉ chép dữ liệu và `post()`**; mọi trạng thái chung
+(registry, chờ ack, trang UI) chỉ do task `gw_app` sửa → không tranh chấp dữ liệu giữa task. Không dùng `esp_event` cho luồng
+nghiệp vụ (chỉ cho Wi-Fi/IP của ESP-IDF).
 
-## 7. LAYER ARCHITECTURE
+### 9.2. Sự kiện nội bộ của Gateway (`gw_app.c`)
 
-| Lớp | Trách nhiệm | Ví dụ component |
+| Sự kiện | Nguồn | Xử lý |
 |---|---|---|
-| **Application** | Điều phối vòng đời thiết bị (state machine tổng: Provisioning → Pairing → Ready → OTA...), không chứa logic giao thức chi tiết | `gateway_app`, `node_app` |
-| **Service** | Nghiệp vụ hoàn chỉnh, độc lập, expose qua Event + API function | `ota_manager`, `pairing_manager`, `automation_engine` (Node), `diagnostics` |
-| **Middleware/Manager** | Quản lý 1 giao thức/tài nguyên hệ thống cụ thể, che giấu chi tiết bên dưới | `wifi_manager`, `mqtt_manager`, `espnow_manager`, `nvs_manager` |
-| **Driver** | Điều khiển phần cứng trực tiếp, không biết gì về giao thức mạng/nghiệp vụ | `driver_relay`, `driver_dht22`, `driver_camera` |
-| **HAL/ESP-IDF** | Nền tảng — FreeRTOS, esp_event, esp_timer, NVS, mbedTLS, esp_wifi/esp_now | Do Espressif cung cấp, không tự viết |
+| `EV_TELEMETRY` | `gw_espnow` (khung `TELEMETRY_V2` đã qua kiểm) | Ký lớp 2 `v2|gw` → MQTT `gateway/<gw>/data` (MQTT rớt → hàng đợi uplink HTTPS); cập nhật trang Phòng khách |
+| `EV_NODE_EVENT` | `gw_espnow` (`EVENT`) | Chuyển động camera → chờ ảnh ≤ 5 s → sự kiện `v2|evt`; chuyển LCD sang trang Camera |
+| `EV_CMD_ACK` | `gw_espnow` (`CMD_ACK`) | Khớp lệnh đang chờ (đúng thiết bị) → ký `v2|ack` → MQTT `…/command/ack`; cập nhật UI |
+| `EV_SNAPSHOT` | `gw_local_http` | Ghép với sự kiện chuyển động → uplink `POST /api/device/camera/snapshot` → nhận `snapshot_id` |
+| `EV_DEVICE_CMD` | `gw_mqtt` (đã kiểm HMAC + ts + `command_id`) | `find_cmd_target` → ESP-NOW `CMD` → chờ ack 3 s (học IR 14 s); `live_start/stop` → bật/tắt relay camera |
+| `EV_GATEWAY_CMD` | `gw_mqtt` | `restart` → `esp_restart()`; `factory_reset` → log "chưa hỗ trợ" |
+| `EV_PAGE` | `gw_ui` | Đổi trang (Camera / Phòng khách / Thiết bị); trang Camera bật luồng LCD |
+| `EV_LOCAL_CMD` | `gw_ui` (công tắc, nút mức rèm) | Lệnh tại chỗ `command_id` tiền tố `gw-` → ESP-NOW `CMD` |
+| `EV_LIVE_STATE` | `gw_camera_live` | Cập nhật trạng thái luồng trên LCD |
+| `EV_RELAY_ENDED` | `gw_camera_relay` | Phiên xem từ xa kết thúc (server đóng, từ chối, hết lần nối lại) |
 
-**Quy tắc phụ thuộc:** lớp trên chỉ được `#include`/`REQUIRES` lớp ngay dưới; **Driver không bao giờ biết tới khái niệm MQTT/Room/Home** (Driver chỉ trả về giá trị đo được hoặc nhận lệnh bật/tắt thuần tuý) — đảm bảo Driver test được độc lập (Phần 22 Best Practices).
-
----
-
-## 8. TASK ARCHITECTURE
-
-### 8.1. Gateway — Task Table
-
-| Task | Ưu tiên | Stack (đề xuất) | Core (nếu ESP32 dual-core) | Trách nhiệm |
-|---|---|---|---|---|
-| `wifi_task` | 5 (cao) | 3072B | Core 0 (giao thức mạng) | Quản lý kết nối/reconnect WiFi Station, publish event `WIFI_CONNECTED`/`WIFI_DISCONNECTED` |
-| `mqtt_task` | 5 | 4096B | Core 0 | Duy trì kết nối MQTT broker, publish/subscribe, xử lý reconnect + LWT |
-| `espnow_task` | 5 | 3072B | Core 0 | Nhận/gửi frame ESP-NOW từ/tới Node, forward vào Queue nội bộ |
-| `provision_task` | 4 | 4096B | Core 0 | Chạy khi ở chế độ Provisioning (BLE/SoftAP), tự huỷ sau khi hoàn tất hoặc timeout |
-| `pairing_task` | 4 | 3072B | Core 0 | Chạy khi Gateway ở "Pairing Mode" (cửa sổ 60s), broadcast `PAIR_REQUEST`, verify challenge-response |
-| `ota_task` | 3 | 4096B (cần buffer tải firmware) | Core 1 (tách khỏi mạng để không chặn heartbeat khi ghi flash) | Tải firmware, verify checksum, ghi OTA partition, relay OTA xuống Node qua ESP-NOW |
-| `telemetry_forward_task` | 4 | 3072B | Core 1 | Nhận dữ liệu từ `espnow_task` qua Queue, verify HMAC 2 lớp, publish MQTT (thay thế logic `forwardSensorData()` hiện tại — vẫn tuần tự trong 1 hàm nhưng nay chạy trong task riêng, không chặn `wifi_task`/`mqtt_task`) |
-| `heartbeat_task` | 3 | 2048B | Core 1 | Định kỳ publish MQTT `heartbeat` topic (RSSI, uptime, node_count) — tính năng **hoàn toàn chưa có** ở firmware hiện tại |
-| `automation_task` (reserved) | 3 | 4096B | Core 1 | Đánh giá rule cục bộ khi mất kết nối Cloud tạm thời (roadmap dài hạn, `BACKEND_REFACTOR_SMARTHOME.md` Phần 12.2) |
-| `logger_task` | 2 (thấp) | 3072B | Core 1 | Ghi log ra Serial/flash log partition theo hàng đợi, không chặn task khác đang cần in log gấp |
-| `diagnostics_task` | 1 (thấp nhất) | 2048B | Core 1 | Định kỳ đo heap/stack watermark, đẩy vào `heartbeat_task` để báo cáo |
-| `watchdog_task` (hoặc dùng Task Watchdog Timer tích hợp IDF) | 2 | 1536B | — | Subscribe (feed) từ mọi task quan trọng; nếu 1 task không feed đúng hạn → reset có kiểm soát |
-
-### 8.2. Node (Sensor/Relay/Camera) — Task Table (nhẹ hơn, tiết kiệm điện)
-
-| Task | Ưu tiên | Trách nhiệm |
-|---|---|---|
-| `espnow_task` | 5 | Nhận lệnh từ Gateway, gửi telemetry định kỳ |
-| `sensor_task` | 4 | Đọc cảm biến (DHT22/Motion/Gas) theo chu kỳ, đẩy dữ liệu vào Queue cho `espnow_task` |
-| `actuator_task` (Relay Node) | 4 | Xử lý lệnh bật/tắt/dimmer, cập nhật trạng thái, publish `status` (retained) |
-| `camera_task` (Camera Node only) | 5 | Chụp snapshot theo yêu cầu/motion trigger, kết nối Local-AP của Gateway để upload |
-| `pairing_task` | 4 | Chỉ chạy khi node ở trạng thái "listening for pairing" |
-| `ota_task` | 3 | Nhận firmware relay từ Gateway qua ESP-NOW, ghi OTA partition |
-| `logger_task` | 2 | Ghi log tối giản (Node không cần log phong phú như Gateway — tiết kiệm flash/điện) |
-| `watchdog_task` | 2 | Cùng cơ chế Gateway, đơn giản hơn |
-
-**Nguyên tắc chọn Priority/Stack:** Task xử lý giao thức mạng thời gian thực (`wifi`/`mqtt`/`espnow`) luôn ưu tiên **cao hơn** task nền (`logger`/`diagnostics`) để tránh mất gói tin khi hệ thống bận; `ota_task` đặt ưu tiên **trung bình** (không quá cao để không chặn heartbeat, không quá thấp để tránh timeout tải firmware).
+Lệnh OTA (`on_ota_cmd`) được kiểm chữ ký rồi **chỉ ghi log** (§14).
 
 ---
 
-## 9. EVENT FLOW
-
-### 9.1. Event Loop tổng thể (dùng `esp_event`)
+## 10. GATEWAY
 
 ```mermaid
-flowchart LR
-    E1["WIFI_CONNECTED"] --> E2["MQTT_START"]
-    E2 --> E3["MQTT_CONNECTED"]
-    E3 --> E4["GATEWAY_ONLINE"]
-    E4 --> E5["SYNC_CONFIG\n(đồng bộ whitelist Node từ Cloud)"]
-    E5 --> E6["HEARTBEAT_START"]
-    E6 --> E7["READY"]
-
-    WIFI_LOST["WIFI_DISCONNECTED"] -.-> E2b["MQTT_STOP"]
-    MQTT_LOST["MQTT_DISCONNECTED"] -.-> RETRY["Reconnect Backoff"]
+flowchart TB
+  subgraph SV["services"]
+    CFG["gw_config<br/>(NVS, secret GW, sign/verify)"]
+    REG["gw_registry<br/>(node/camera, LMK, last seen)"]
+    WIFI["gw_wifi (AP+STA)"]
+    TIME["gw_time (RTC → SNTP)"]
+    ESN["gw_espnow"]
+    ENV["gw_envelope (v2|gw, hb, ack, evt)"]
+    TLS["gw_tls (CA nhúng)"]
+    MQ["gw_mqtt (mTLS)"]
+    API["gw_api (HTTPS)"]
+    LH["gw_local_http (chỉ trên Local AP)"]
+    LIVE["gw_camera_live (MJPEG)"]
+    RELAY["gw_camera_relay (WSS)"]
+  end
+  APP["gw_app"] --> SV
+  APP --> UI["gw_ui (3 trang)"]
 ```
 
-### 9.2. Danh mục Event nội bộ firmware (không nhầm với Event Catalog Backend ở `BACKEND_REFACTOR_SMARTHOME.md` mục 18.2 — đây là event **nội bộ giữa các component firmware**, một phần trong số đó sẽ **kích hoạt** việc gửi Event lên Backend)
-
-| Event (esp_event) | Publisher | Subscriber |
-|---|---|---|
-| `WIFI_CONNECTED` / `WIFI_DISCONNECTED` | `wifi_manager` | `mqtt_manager`, `heartbeat_manager`, `diagnostics` |
-| `MQTT_CONNECTED` / `MQTT_DISCONNECTED` | `mqtt_manager` | `gateway_app` (chuyển state machine), `heartbeat_manager` |
-| `PROVISION_STARTED` / `PROVISION_SUCCESS` / `PROVISION_FAILED` | `ble_provision`/`softap_provision` | `gateway_app`, `logger` |
-| `PAIR_REQUEST_RECEIVED` / `PAIR_SUCCESS` / `PAIR_FAILED` | `pairing_manager` | `device_manager`, `logger` |
-| `DEVICE_COMMAND_RECEIVED` | `mqtt_manager` (nhận từ Cloud) | `device_manager` → relay ESP-NOW xuống đúng Node |
-| `DEVICE_STATE_CHANGED` | `driver_relay`/`driver_camera` (qua `device_manager`) | `mqtt_manager` (publish `status`/telemetry lên Cloud — Phần 18) |
-| `OTA_AVAILABLE` / `OTA_PROGRESS` / `OTA_SUCCESS` / `OTA_FAILED` | `ota_manager` | `logger`, `mqtt_manager` (báo cáo Cloud) |
-| `HEARTBEAT_TICK` | `esp_timer` callback | `heartbeat_manager` |
-| `WATCHDOG_TIMEOUT` | `watchdog_manager` | Trigger `esp_restart()` có ghi log lý do trước khi reset |
-
-**Nguyên tắc:** mọi component chỉ **publish** event của mình và **subscribe** event mình quan tâm — không gọi hàm trực tiếp xuyên component (khắc phục triệt để vấn đề mục 1.3 "gọi hàm trực tiếp tuần tự trong `setup()`").
-
----
-
-## 10. GATEWAY ARCHITECTURE
-
-| Thành phần | Vai trò | Kế thừa/thay thế từ code hiện tại |
-|---|---|---|
-| **Gateway Core** | State machine tổng: `PROVISIONING → PAIRING → SYNCING → ONLINE → OTA(tạm thời) → ONLINE` | Thay thế `setup()`/`loop()` tuần tự hiện tại |
-| **Provision Manager** | Điều phối BLE/SoftAP Provisioning (Phần 12) | Hoàn toàn mới — hiện tại không có |
-| **Pairing Manager** | Điều phối ghép nối Node mới, whitelist theo `home_id` (Phần 13) | Hoàn toàn mới |
-| **WiFi Manager** | Kết nối WiFi Station bằng credential từ NVS (không hard-code) | Nâng cấp từ `wifi_manager.cpp` hiện tại — giữ nguyên tư duy retry/backoff, đổi nguồn credential |
-| **MQTT Manager** | Kết nối TLS Broker MQTT, publish/subscribe theo Topic Design mới (`BACKEND_REFACTOR_SMARTHOME.md` Phần 10) | Nâng cấp từ `mqtt_client.cpp` — thêm TLS, LWT, đổi topic có `home_id` |
-| **Device Manager** | Quản lý danh sách Node đã pair: UUID, Type, Room, Status, Firmware version, RSSI, Battery (nếu có), Last Seen (Phần 10.1 chi tiết bên dưới) | Nâng cấp từ `sensor_registry.cpp` — mở rộng từ "chỉ lưu secret" thành đầy đủ metadata |
-| **Room Manager** | Cache cấu trúc Room/Device đồng bộ từ Cloud (để Gateway biết Node nào thuộc phòng nào mà không cần hỏi Cloud mỗi lần) | Hoàn toàn mới |
-| **Heartbeat Manager** | Định kỳ publish RSSI/uptime/node_count | Hoàn toàn mới — hiện tại suy luận online qua `last_seen` gián tiếp, không có heartbeat riêng |
-| **OTA Manager** | Tải firmware cho chính Gateway (`esp_https_ota`) + relay firmware xuống Node qua ESP-NOW | Hoàn toàn mới |
-| **Firmware Manager** | Quản lý version hiện tại, verify checksum trước khi flash | Hoàn toàn mới |
-| **Log Manager** | Ghi 8 loại log cục bộ (Phần 17), đẩy lên Cloud theo lô | Nâng cấp từ `Serial.print` rải rác hiện tại |
-| **Diagnostics** | Heap/Task/RSSI/Restart Reason | Hoàn toàn mới |
-| **Watchdog** | Task Watchdog Timer (IDF built-in) + Interrupt Watchdog | Hoàn toàn mới |
-| **NVS Manager** | Namespace hoá toàn bộ cấu hình runtime (Phần 16) | Hoàn toàn mới — hiện tại 100% compile-time |
-| **Security Manager** | HMAC (giữ nguyên thuật toán, hợp nhất 1 bản duy nhất — vá vấn đề #2 mục 1.2), mã hoá NVS | Hợp nhất từ 2 bản `hmac_util` hiện tại |
-
-### 10.1. Device Manager — mô hình dữ liệu Node quản lý bởi Gateway
-
-| Trường | Mô tả |
+| Service | Trách nhiệm chính |
 |---|---|
-| `uuid` | Định danh duy nhất Node (khớp `devices.device_uid` ở Backend) |
-| `type` | Sensor/Relay/Camera/Door-Contact (khớp `device_types.code`) |
-| `room` | Phòng Node thuộc về (Living Room/Bedroom/Kitchen/Door/Garage/Garden/Bathroom...) |
-| `status` | paired/unpaired/offline |
-| `firmware_version` | Version hiện tại của Node (để quyết định có cần OTA hay không) |
-| `rssi` | Cường độ tín hiệu ESP-NOW từ Node này |
-| `battery` | % pin (nếu Node chạy pin — Garden/Balcony) |
-| `last_seen` | Thời điểm nhận tín hiệu gần nhất (dùng để tự động đưa Node "mất kết nối" — khớp cơ chế 24h ở `SMART_HOME_WIFI_PROVISIONING.md` Phần 9.2) |
+| `gw_config` | Đọc NVS `identity`, `wifi`, `local_ap`, `cloud/{mqtt_uri, api_url, home_id, mqtt_cert, mqtt_key}`; giữ secret gateway **trong file này**; cung cấp `gw_config_sign()/verify()` — tầng khác không đọc được secret |
+| `gw_registry` | Bảng tối đa 8 thiết bị: `kind` (node/camera), `id`, MAC, LMK, secret camera (để kiểm `cam-up`/ký `cam-stream`), `fw_version`, lần cuối thấy (NVS `seen`) |
+| `gw_wifi` | AP+STA: STA vào router (kênh theo router), AP WPA2 cho camera (`local_ap`, tối đa 2 kết nối) |
+| `gw_time` | RTC PCF85063 lúc khởi động → SNTP (`pool.ntp.org`) → ghi lại RTC; chưa có giờ → không nhận số đo, không kiểm được `ts` |
+| `gw_espnow` | Peer mã hoá theo LMK (thiếu LMK → từ chối, trừ cờ DEV), lọc MAC, chống trùng `seq` (8 gói), kiểm `TELEMETRY_V2` (`"data"` là khoá cuối, `ts` ±300 s, `sn_ctr` tăng), gửi `TIME_SYNC`/`CMD`; `seq` gửi đi bắt đầu ngẫu nhiên sau mỗi lần khởi động |
+| `gw_envelope` | Dựng JSON lên server, ký `v2|gw` (phủ `sn_hmac`), `v2|hb` (phủ sha256 `body_raw`), `v2|ack`, `v2|evt`; dùng `sm_counter` |
+| `gw_tls` | CA nhúng (`certs/mqtt_ca.crt`); từ chối `mqtt://`/`http://` trừ `CONFIG_GW_DEV_ALLOW_PLAINTEXT`; **không có tuỳ chọn bỏ kiểm chứng chỉ** |
+| `gw_mqtt` | mTLS (cert/key client từ NVS), subscribe 3 topic lệnh, kiểm lệnh (token hợp lệ, `ts` ±300 s, HMAC thời gian hằng, `command_id` chưa có trong 16 lệnh gần nhất); học `home_id` từ lệnh hợp lệ đầu tiên nếu NVS chưa có |
+| `gw_api` | `POST /api/device/camera/snapshot` (chữ ký phủ sha256 ảnh), `POST /api/device/data` (dự phòng) |
+| `gw_local_http` | HTTP server **chỉ trên IP Local AP**: nhận ảnh camera (kiểm header trước khi đọc thân, ≤ 200 KB, `FF D8`, `v2|cam-up` + `ctr`) |
+| `gw_camera_live` | Kéo `GET /stream` (ký `v2|cam-stream`), 4 bộ đệm × 200 KB PSRAM, đếm tham chiếu, giữ khung mới nhất |
+| `gw_camera_relay` | WSS `/api/device/camera/live` (header HMAC `<gw>:<ts>:<cam>:<session_id>`), chép khung sang bộ đệm riêng (WebSocket mask tại chỗ), ≤ 15 khung/s |
+
+### 10.1. Mô hình thiết bị do Gateway quản lý (`gw_registry`)
+
+| Trường | Nguồn | Dùng cho |
+|---|---|---|
+| `kind` | NVS `nodes/<i>_kind` (`node` / `camera`) | Kiểu khung được nhận (`TELEMETRY_V2` chỉ từ node) |
+| `id` | `nodes/<i>_id` | UID trên server; định tuyến lệnh (`<node_id>-lamp|fan|curtain|ac` → node cha) |
+| `mac` | `nodes/<i>_mac` | Lọc khung ESP-NOW, peer |
+| `lmk` | `nodes/<i>_lmk` (32 hex) | Khoá CCMP của peer |
+| `secret` | `nodes/<i>_secret` | **Chỉ camera** (kiểm ảnh, ký yêu cầu luồng). Secret Node **không** có ở Gateway |
+| `last_seen`, `online`, `rssi`, `fw_version` | runtime + NVS `seen` | Trang Thiết bị trên LCD, `nodes[]` trong heartbeat |
+| `last_ctr` | RAM | Lọc phát lại sớm (backend mới là nơi chặn chính) |
+
+### 10.2. Màn hình Gateway (LVGL, 800×480)
+
+3 trang: **Camera** (khung trực tiếp 448×336, FPS, tự chuyển khi có chuyển động), **Phòng khách** (nhiệt/ẩm, công tắc đèn/quạt,
+nút mức rèm, điều hoà; điều khiển tại chỗ qua ESP-NOW), **Thiết bị** (bảng node/camera: trạng thái liên kết 3 mức, RSSI, lần
+cuối thấy). Chi tiết: [MAN_HINH_GATEWAY](../guides/MAN_HINH_GATEWAY.md).
 
 ---
 
-## 11. DEVICE ARCHITECTURE
+## 11. NODE VÀ CAMERA
 
-Mỗi Node (Sensor/Relay/Camera) theo đúng 6 lớp yêu cầu:
+### 11.1. Node phòng khách
 
-| Lớp | Nội dung |
+| Chức năng | Hiện thực |
 |---|---|
-| **Application Layer** | `node_app` — state machine: `UNPAIRED → PAIRING → PAIRED_IDLE → ACTIVE ↔ OTA` |
-| **Device Layer** | Logic nghiệp vụ loại thiết bị cụ thể (VD: Relay Node biết "kênh 1 = đèn, kênh 2 = quạt", Camera Node biết "chụp khi nhận lệnh hoặc khi Motion Driver trigger") |
-| **Driver Layer** | `driver_relay`/`driver_dht22`/`driver_motion`/`driver_camera` — chỉ biết GPIO/I2C/SPI, không biết ESP-NOW/MQTT |
-| **Communication Layer** | `espnow_manager` (giao tiếp với Gateway) — Node **không** có `wifi_manager`/`mqtt_manager` riêng (đúng nguyên tắc Phương án C đã chọn ở `SMART_HOME_WIFI_PROVISIONING.md`, ngoại trừ Camera Node dùng WiFi Station trỏ vào Local-AP của Gateway) |
-| **Storage Layer** | `nvs_manager` — lưu `device_secret`, `paired_gateway_mac`, `session_key_version` |
-| **OTA Layer** | `ota_manager` (client — nhận firmware relay từ Gateway) |
-| **Logger** | Tối giản, ghi log cục bộ ít hơn Gateway (tiết kiệm tài nguyên) |
-| **Diagnostics** | Heap/RSSI/Battery — báo cáo về Gateway qua Heartbeat |
+| Khởi động | LED trạng thái → NVS (identity, ghép nối, mã IR, trạng thái tải) → màn hình + cảm ứng → ESP-NOW → tải → task `climate`, `report` |
+| Tìm Gateway | Thử kênh đã lưu (NVS `pairing/channel`), không thấy thì dò kênh 1–13 bằng PING; lưu kênh mới |
+| Giờ | `PING` mỗi 5 s tới khi có `TIME_SYNC`; chưa có giờ → không gửi số đo (không ký được `ts`) |
+| Số đo | Khoá: `temperature`, `humidity`, `lamp`, `fan`, `curtain`, `ac`, `ac_temp`, `ac_codes`; JSON không khoảng trắng, bỏ khoá lạ/NaN; ký `v2|sn` với `sm_counter` |
+| Lệnh | `CMD` có `ts` thì kiểm ±30 s (bắt buộc `ts`: cờ `NODE_CMD_REQUIRE_TS`, mặc định tắt); bỏ `command_id` trùng; **8 ack gần nhất được đệm** → Gateway gửi lại cùng `command_id` thì nhận lại đúng ack cũ (idempotent) |
+| Đèn, quạt | `node_switches.c`: relay GPIO41/42, chống đổi < 500 ms, khôi phục sau mất điện |
+| Rèm | `node_curtain.c`: `turn_on/off`, `set_pos_<0..100>`; nửa bước 4096 bước/vòng, hành trình 20480 bước (hiệu chuẩn 2 bước trên màn hình), 32 bước đầu chạy chậm, ngắt dòng cuộn dây khi dừng; vị trí lưu NVS |
+| Điều hoà | `node_ac.c`: `turn_on/off`, `set_temp_16..30`, `learn_off`, `learn_t<NN>` (học từ remote 10 s, lưu NVS `ir_codes`); IR một chiều → trạng thái = "lệnh đã phát" |
+| Màn hình | Ô nhiệt/ẩm, ô tải, bảng điều hoà, bảng rèm (thanh 0–100 %, chạy khi thả tay), dòng "Lệnh từ xa: …" — [MAN_HINH_NODE](../guides/MAN_HINH_NODE.md) |
+| Thao tác tại chỗ | Đổi tải → số đo kế tiếp mang trạng thái mới → backend ghi `user_behavior_logs` (`source = local`) |
+
+### 11.2. Camera
+
+| Chức năng | Hiện thực |
+|---|---|
+| Mạng | STA vào **Local AP** của Gateway (WPA2+), tự nối lại 1 → 30 s; không biết Wi-Fi nhà |
+| ESP-NOW | PING, HEARTBEAT 30 s, `EVENT motion`, nhận `CMD snapshot`, gửi `CMD_ACK` sau khi ảnh tới Gateway. Lệnh `live_start/stop` dừng ở Gateway (Gateway tự kéo `/stream`), không xuống camera |
+| Chụp | OV2640 SVGA, JPEG q=12, `POST /local/camera/snapshot` (ký `v2|cam-up|<cam>|<ts>|<ctr>|<trigger>|<command_id>`, header `X-Counter`, ≤ 200 KB, timeout 2,5 s) |
+| Luồng | `GET /stream` MJPEG: kiểm `v2|cam-stream|<cam>|<ts>|<ctr>|<fs>|<q>` + `ctr` tăng ngặt; 1 luồng (luồng thứ hai → 409), ≤ 20 khung/s |
+| PIR | Bỏ 30 s đầu, nghỉ 10 s giữa hai sự kiện |
 
 ---
 
-## 12. PROVISION FLOW
+## 12. PROVISIONING
 
-> Chi tiết đầy đủ (BLE/SoftAP, ECDH handshake) đã có ở `SMART_HOME_WIFI_PROVISIONING.md` Phần 8. Phần dưới là **ánh xạ sang component/task ESP-IDF cụ thể**.
+**Hiện tại (thủ công):**
 
 ```mermaid
 sequenceDiagram
-    participant APP as Mobile App
-    participant PROV as ble_provision / softap_provision (task)
-    participant NVS as nvs_manager
-    participant WIFI as wifi_manager
-    participant CORE as gateway_app (state machine)
-
-    Note over CORE: Boot lần đầu — nvs_manager không có WiFi credential
-    CORE->>PROV: Khởi động provision_task (BLE ưu tiên, SoftAP dự phòng)
-    APP->>PROV: ECDH Handshake + gửi {ssid,password} mã hoá
-    PROV->>NVS: Lưu WiFi credential (namespace "wifi", mã hoá NVS)
-    PROV->>CORE: publish event PROVISION_SUCCESS
-    CORE->>PROV: Dừng provision_task (giải phóng RAM/CPU)
-    CORE->>WIFI: Khởi động wifi_task, đọc credential từ NVS
-    WIFI-->>CORE: event WIFI_CONNECTED
-    CORE->>CORE: Chuyển sang MQTT_START (Phần 9)
+  actor DEV as Người lắp đặt
+  participant BE as Backend (console / hw:register)
+  participant PC as Máy nạp
+  participant BRD as Board
+  DEV->>BE: Đăng ký Gateway cho khách (device_id + secret tự chọn cho GW, node, camera)
+  BE-->>DEV: home_id
+  DEV->>PC: bash infra/pki/gen_mqtt_client.sh <gateway_id> (cert client CN = gateway_id)
+  DEV->>PC: điền nvs_dev.csv (identity, wifi, local_ap, cloud/*, nodes/*), LMK giống nhau ở GW và Node
+  PC->>BRD: nvs_partition_gen.py → parttool.py write_partition (NVS) · idf.py flash (app)
+  BRD->>BE: kết nối mTLS, heartbeat, số đo
 ```
+
+Thay server (vd lên VPS) chỉ cần sửa `cloud/mqtt_uri`, `cloud/api_url` và nạp lại NVS — không build lại firmware, **miễn là
+giữ nguyên CA** ([DEPLOY_VPS](../guides/DEPLOY_VPS.md)). Nạp lại NVS thì đăng ký lại trên server để đặt lại `last_ctr`.
+
+**Đích — chưa làm:** provisioning Wi-Fi qua app (BLE GATT hoặc SoftAP `192.168.4.1`, Proof-of-Possession in trên tem), cấp
+chứng chỉ client tại xưởng hoặc qua CSR — [WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md) §7–§8,
+[Production Hardening](PRODUCTION_HARDENING.md) §6.
 
 ---
 
-## 13. PAIRING FLOW
+## 13. GHÉP NỐI
+
+**Hiện tại:** ghép **tĩnh** — Gateway biết MAC + LMK của từng node/camera từ NVS `nodes/*`; Node/Camera biết MAC Gateway + LMK
+từ NVS `pairing/*`. Peer ESP-NOW thêm với `encrypt = true`; peer lạ không giải mã được khung. PMK dùng mặc định (V-09).
+
+**Đích — chưa làm:** khung `PAIR_REQUEST/CHALLENGE/RESPONSE/RESULT` (0x30–0x33, đã khai trong `espnow_proto.h`) — người dùng
+bấm "Thêm thiết bị" trên app → Gateway mở cửa sổ 60 s → Node gửi yêu cầu kèm chứng minh sở hữu → trao đổi ECDH sinh LMK riêng
+→ Gateway báo `provision/node_pair_result` lên server. Thiết kế: [WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md) §9.
+
+---
+
+## 14. OTA
+
+**Đã có sẵn nền:**
+
+- Bảng phân vùng 2 slot `ota_0`/`ota_1` + `otadata` trên cả 3 board (§15).
+- `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`; Gateway gọi `esp_ota_mark_app_valid_cancel_rollback()` khi khởi động xong.
+- Gateway nhận `home/<h>/gateway/<gw>/ota/command` `{job_id, version, target_type, checksum_sha256, ts, hmac}`, kiểm phiên bản
+  hợp lệ (`[0-9A-Za-z._-]`, 1–32 ký tự), `job_id` chưa gặp, HMAC `"<job_id>:<version>:<ts>"` + ts ±300 s — rồi **chỉ ghi log**
+  `OTA job … received and verified — OTA not implemented yet`.
+
+**Chưa làm (thứ tự đề xuất):**
 
 ```mermaid
 sequenceDiagram
-    participant CORE as gateway_app
-    participant PAIRG as pairing_manager (Gateway, host)
-    participant ESPNOW as espnow_manager
-    participant NODE as Node (pairing_manager client)
-    participant NVS_G as nvs_manager (Gateway)
-    participant NVS_N as nvs_manager (Node)
-
-    CORE->>PAIRG: Vào Pairing Mode (cửa sổ 60s)
-    PAIRG->>ESPNOW: Broadcast PAIR_REQUEST
-    NODE->>ESPNOW: Phản hồi {node_uid, ephemeral_pubkey}
-    ESPNOW->>PAIRG: forward
-    PAIRG->>PAIRG: Kiểm tra node_uid trong whitelist home_id (đồng bộ từ device_manager)
-    alt Hợp lệ
-        PAIRG->>NODE: Gửi ephemeral_pubkey Gateway (ECDH)
-        Note over PAIRG,NODE: Cả 2 tính Session Key
-        NODE->>PAIRG: Challenge-Response (ký bằng Node Secret)
-        PAIRG->>PAIRG: Verify chữ ký (Node Secret đã biết từ Cloud sync)
-        PAIRG->>NODE: Gửi cấu hình mã hoá (ESP-NOW peer key, room_id gán sẵn)
-        NODE->>NVS_N: Lưu Session Key, room_id
-        NODE->>PAIRG: ACK "READY" (ký Node Secret)
-        PAIRG->>NVS_G: Cập nhật device_manager entry (status=paired)
-        PAIRG->>CORE: publish event PAIR_SUCCESS
-    else Không hợp lệ
-        PAIRG--xNODE: Từ chối (không phản hồi)
-    end
+  participant BE as Backend
+  participant GW as Gateway
+  participant N as Node
+  BE->>GW: ota/command (chữ ký phủ toàn manifest: v2|ota|gw|job|version|target|sha256|size|ts)
+  GW->>BE: GET ảnh qua HTTPS (CA nhúng) → esp_https_ota vào slot còn lại
+  GW->>GW: kiểm sha256 + kích thước + chữ ký mã (ECDSA / Secure Boot v2) + version > hiện tại
+  GW->>BE: ota/progress (QoS 0) … ota/result (QoS 1, ký)
+  GW->>GW: khởi động lại vào ảnh mới → tự xác nhận hợp lệ, không thì bootloader rollback
+  Note over GW,N: Node: Gateway tải ảnh rồi chuyển theo khối qua ESP-NOW (hoặc Node vào Local AP tải HTTP) — thiết kế sau
 ```
+
+Xem thêm [Backend](../architecture/BACKEND_REFACTOR_SMARTHOME.md) §11 (phía server) và audit V-06.
 
 ---
 
-## 14. OTA FLOW
+## 15. PHÂN VÙNG FLASH
 
-```mermaid
-sequenceDiagram
-    participant BE as Backend OTA Service
-    participant MQTT as mqtt_manager (Gateway)
-    participant OTAG as ota_manager (Gateway)
-    participant ESPNOW as espnow_manager
-    participant OTAN as ota_manager (Node)
-    participant BOOT as ESP-IDF Bootloader
+Không có phân vùng `factory`; luôn **2 slot OTA** để rollback được; bỏ trống cột Offset để `idf.py` tự xếp.
 
-    BE->>MQTT: publish ota/command {version, binary_url, checksum, target: gateway|node}
-    alt Target = Gateway
-        MQTT->>OTAG: Nhận lệnh
-        OTAG->>OTAG: esp_https_ota() tải & ghi vào OTA partition không dùng
-        OTAG->>OTAG: Verify checksum SHA-256
-        alt Checksum khớp
-            OTAG->>BOOT: esp_ota_set_boot_partition() + esp_restart()
-            BOOT->>BOOT: Boot từ partition mới
-            OTAG->>OTAG: Self-test (kết nối WiFi/MQTT thành công trong N giây)
-            alt Self-test OK
-                OTAG->>BOOT: esp_ota_mark_app_valid_cancel_rollback()
-                OTAG->>MQTT: publish ota/result = applied
-            else Self-test thất bại / crash lặp lại
-                BOOT->>BOOT: Tự động Rollback về partition cũ (cơ chế IDF built-in)
-                Note over BOOT: Không cần lệnh từ Cloud — an toàn ngay cả khi mất mạng sau khi flash lỗi
-            end
-        else Checksum sai
-            OTAG->>MQTT: publish ota/result = failed (không flash)
-        end
-    else Target = Node
-        MQTT->>OTAG: Nhận lệnh, tải firmware Node
-        OTAG->>ESPNOW: Relay từng chunk firmware xuống Node qua ESP-NOW
-        ESPNOW->>OTAN: Nhận chunk, ghi OTA partition Node
-        OTAN->>OTAN: Verify checksum, self-test tương tự Gateway
-        OTAN->>ESPNOW: Báo kết quả → Gateway → MQTT → Backend
-    end
-```
+### 15.1. Gateway — `partitions_gateway.csv` (16 MB)
 
-**Điểm mấu chốt khác biệt so với thiết kế OTA ở tầng Backend (`BACKEND_REFACTOR_SMARTHOME.md` Phần 11):** tài liệu đó thiết kế luồng rollout từ góc nhìn Backend/DB; tài liệu này bổ sung **chi tiết cơ chế Rollback tự động ở tầng bootloader** — đây là tính năng **chỉ ESP-IDF cung cấp sẵn**, không cần Backend "ra lệnh rollback" trong trường hợp thiết bị tự phát hiện lỗi ngay sau khi flash (an toàn ngay cả khi thiết bị mất kết nối Internet ngay sau khi cập nhật).
-
----
-
-## 15. PARTITION DESIGN
-
-### 15.1. Gateway (đủ dung lượng cho OTA 2 slot + Log + Storage)
-
-| Partition | Loại | Kích thước (đề xuất) | Mô tả |
+| Tên | Type / SubType | Kích thước | Dùng cho |
 |---|---|---|---|
-| `nvs` | data/nvs | 24 KB | WiFi, MQTT config, Device Secret, Provision status |
-| `otadata` | data/ota | 8 KB | Con trỏ OTA slot đang active (cơ chế chuẩn ESP-IDF) |
-| `phy_init` | data/phy | 4 KB | Hiệu chỉnh RF (chuẩn ESP-IDF, không tự quản) |
-| `factory` | app/factory | 1.5 MB | Firmware gốc xuất xưởng — dùng làm "phao cứu sinh" nếu cả `ota_0`/`ota_1` đều lỗi (tuỳ chọn, có thể bỏ nếu tin tưởng hoàn toàn App Rollback) |
-| `ota_0` | app/ota_0 | 1.5 MB | Slot firmware A |
-| `ota_1` | app/ota_1 | 1.5 MB | Slot firmware B |
-| `nvs_keys` | data/nvs_keys | 4 KB | Khoá mã hoá NVS (chỉ tồn tại khi bật NVS Encryption — Phần 19) |
-| `storage` | data/spiffs hoặc littlefs | 512 KB | Cache cấu hình Room/Device đồng bộ từ Cloud (Room Manager) |
-| `log` | data (custom, raw) | 256 KB | Log cục bộ dạng ring-buffer, đẩy lên Cloud theo lô, tự ghi đè khi đầy |
+| `nvs` | data / nvs | 24K | identity, Wi-Fi, Local AP, cloud (URI, `home_id`, cert/key MQTT), danh sách node/camera, `seen`, `sec` |
+| `otadata` | data / ota | 8K | Slot đang chạy + trạng thái rollback |
+| `phy_init` | data / phy | 4K | |
+| `ota_0`, `ota_1` | app | 6M × 2 | Firmware (LVGL + font + JPEG) |
+| `storage` | data / spiffs | 3712K | Dành cho font/ảnh/log vòng — **chưa dùng** |
+| `log` | 0x40 / 0x00 | 256K | Log vòng tự định nghĩa — **chưa dùng** |
 
-### 15.2. Node (tối giản hơn — không nhất thiết cần `factory` riêng nếu chi phí flash hạn chế)
+### 15.2. Node — `partitions_node.csv` (16 MB)
 
-| Partition | Kích thước (đề xuất) | Ghi chú |
+| Tên | Kích thước | Dùng cho |
 |---|---|---|
-| `nvs` | 16 KB | Device Secret, Session Key, Room ID |
-| `otadata` + `ota_0` + `ota_1` | Theo dung lượng flash Node (thường nhỏ hơn Gateway) | Vẫn giữ 2 slot để có Rollback — không cắt giảm an toàn OTA dù Node rẻ hơn |
-| `log` | 64 KB | Nhỏ hơn Gateway — Node chỉ log cục bộ tối thiểu, phần lớn log đẩy qua Gateway |
+| `nvs` | 64K | identity, pairing (+ kênh), mã IR đã học (~1,2 KB/mã), trạng thái tải, vị trí rèm, `sec` |
+| `otadata`, `phy_init` | 8K, 4K | |
+| `ota_0`, `ota_1` | 3M × 2 | |
+| `log` | 64K (0x40) | Chưa dùng |
+| (trống) | ~9,8 MB | Dành cho mô hình nhận dạng giọng nói, âm báo, font |
 
-**Nguyên tắc:** **luôn giữ tối thiểu 2 OTA slot** cho cả Gateway lẫn Node — đây là điều kiện tiên quyết bắt buộc để có App Rollback tự động (Phần 3, 14); không nên cắt bớt xuống 1 slot dù tiết kiệm flash, vì mất khả năng rollback đồng nghĩa 1 lần OTA lỗi có thể biến thiết bị đã bán ra thị trường thành "gạch" không sửa được từ xa.
+### 15.3. Camera — `partitions_node.csv` (4 MB)
 
----
-
-## 16. NVS DESIGN
-
-| Namespace | Key | Mô tả |
-|---|---|---|
-| `wifi` | `ssid`, `password` (mã hoá) | Ghi bởi Provision Manager, đọc bởi WiFi Manager |
-| `mqtt` | `broker_host`, `broker_port`, `client_cert`, `client_key` (nếu dùng mTLS) | |
-| `identity` | `device_uuid`, `device_secret` (mã hoá), `gateway_uuid` (với Node) | Ghi 1 lần lúc xuất xưởng, không đổi trừ khi Replace/Factory Reset |
-| `provision` | `status` (`unprovisioned`/`provisioning`/`provisioned`), `provisioned_at` | Device Manager/Provision Manager đọc để quyết định vào state nào lúc boot |
-| `firmware` | `current_version`, `rollback_version` | Firmware Manager |
-| `pairing` (Node) | `gateway_mac`, `session_key` (mã hoá), `session_key_version` | Pairing Manager |
-| `pairing` (Gateway) | Danh sách Node đã pair — nếu vượt quá giới hạn 1 entry NVS, lưu dạng blob JSON nén hoặc dùng `storage` partition thay vì NVS thuần |
-| `automation_cache` (reserved) | Rule cục bộ đồng bộ từ Cloud để đánh giá khi mất mạng tạm thời | Automation Engine (roadmap dài hạn) |
-| `diag` | `last_restart_reason`, `boot_count` | Diagnostics |
-
-**Nguyên tắc:** Namespace tách theo **domain sở hữu** (giống nguyên tắc tách bảng Database ở `DATABASE_REFACTOR_SMARTHOME.md`) — không gộp mọi key vào 1 namespace `"config"` chung chung; mọi giá trị nhạy cảm (`password`, `device_secret`, `session_key`) đọc/ghi qua `security_manager` (có bật NVS Encryption — Phần 19), không component nào khác được truy cập trực tiếp.
-
----
-
-## 17. LOGGING DESIGN
-
-| Loại Log | Component ghi | Đẩy lên Cloud qua |
-|---|---|---|
-| System Log | Mọi component (dùng `ESP_LOGI`/`ESP_LOGE` theo TAG chuẩn ESP-IDF) | Không đẩy toàn bộ — chỉ đẩy log mức `ERROR`/`WARN` |
-| Provision Log | `ble_provision`/`softap_provision` | MQTT `provision` topic → Backend `provision_logs` |
-| WiFi Log | `wifi_manager` | Gộp vào Heartbeat định kỳ (không cần realtime từng sự kiện) |
-| MQTT Log | `mqtt_manager` | Backend `mqtt_logs` (qua chính kết nối MQTT khi còn sống) |
-| OTA Log | `ota_manager` | Backend `ota_logs` |
-| Automation Log (reserved) | `automation_engine` | Backend `automation_logs` |
-| Device Log | `device_manager` | Backend `gateway_logs`/`device_logs` |
-| Security Log | `security_manager` (HMAC fail, Pairing reject) | Backend `security_logs` — **ưu tiên cao nhất**, không được rớt log loại này dù hàng đợi đầy |
-| AI Behavior Log | `device_manager` (mỗi lần đổi trạng thái thiết bị) | Backend `events`/`user_behavior_logs` (Phần 18) |
-
-**Cơ chế:** log ghi cục bộ vào `log` partition dạng ring-buffer (ghi đè log cũ nhất khi đầy — chấp nhận được cho System/WiFi/MQTT Log tần suất cao), riêng **Security Log và AI Behavior Log không ghi đè** — nếu hàng đợi đẩy lên Cloud đầy, ưu tiên giữ 2 loại này, có thể hy sinh System Log cũ hơn.
-
----
-
-## 18. AI READY DESIGN
-
-> Ánh xạ trực tiếp tới Event Catalog đã thiết kế ở `BACKEND_REFACTOR_SMARTHOME.md` mục 18.2 — firmware là **nơi phát sinh** các Event đó, không tự lưu trữ/xử lý AI (AI hoàn toàn ở phía Backend).
-
-### 18.1. Nguyên tắc
-
-Mọi thay đổi trạng thái thiết bị có ý nghĩa hành vi (Brightness, Fan Speed, Relay ON/OFF, Door, Motion) đều đi qua `device_manager`, và `device_manager` **luôn gửi kèm ngữ cảnh** cần thiết cho AI Backend, không chỉ giá trị thô:
-
-| Trường gửi kèm mỗi lần đổi trạng thái | Vai trò cho AI |
+| Tên | Kích thước |
 |---|---|
-| `device_id`, `room_id` | Định vị không gian |
-| `action` (`TURN_ON`/`BRIGHTNESS_SET`/...) | Loại hành vi |
-| `previous_state`, `new_state` | Bắt buộc — Node/Gateway phải tự nhớ trạng thái trước đó (lưu tạm ở RAM `device_manager`, không cần NVS vì chỉ cần trong phiên hoạt động) trước khi ghi đè, rồi gửi cả 2 giá trị lên |
-| `source` (`manual`/`automation`) | Quan trọng nhất — Node/Gateway phải phân biệt được lệnh này đến từ **App người dùng** (qua MQTT `command` do người dùng bấm) hay từ **Automation Rule** cục bộ (nếu có, roadmap dài hạn) — field này **bắt buộc có trong payload lệnh** gửi xuống từ Cloud để Node biết gắn nhãn đúng khi echo lại |
-| `timestamp` | Từ NTP đã đồng bộ (giữ nguyên cơ chế `ntp_sync` hiện tại — **đáng giữ lại**, chỉ chuyển sang `esp_sntp` API của ESP-IDF thay vì `configTime` Arduino) |
-| `ambient_light`, `motion`, `humidity` (nếu Node có cảm biến tương ứng) | Ngữ cảnh môi trường đính kèm — nullable nếu Node loại đó không có cảm biến |
+| `nvs` | 16K |
+| `otadata`, `phy_init` | 8K, 4K |
+| `ota_0`, `ota_1` | 1920K × 2 |
+| `log` | 64K (0x40, chưa dùng) |
 
-### 18.2. Đường đi dữ liệu
+Khi bật Flash Encryption cần thêm `nvs_keys` (4K) và cờ `encrypted` cho `nvs` — [Production Hardening](PRODUCTION_HARDENING.md) §4.2.
 
-```mermaid
-flowchart LR
-    DRV["Driver (Relay/Dimmer/Motion...)"] --> DEVMGR["device_manager\n(bắt previous_state trước khi ghi đè)"]
-    DEVMGR --> ESPNOW["espnow_manager (Node→Gateway)"]
-    ESPNOW --> GWDEVMGR["device_manager (Gateway)"]
-    GWDEVMGR --> MQTT["mqtt_manager"]
-    MQTT -->|"telemetry/status topic,\nkèm đủ ngữ cảnh Phần 18.1"| BACKEND["Backend Device Ingest Service\n(BACKEND_REFACTOR_SMARTHOME.md mục 18)"]
+---
+
+## 16. NVS
+
+Bí mật và cấu hình từng thiết bị nằm ở NVS, nạp từ `nvs_dev.csv` (**gitignored**, mẫu `nvs_dev.csv.example` trong repo). NVS
+**chưa mã hoá** (§19).
+
+### 16.1. Gateway
+
+| Namespace | Khoá | Ghi chú |
+|---|---|---|
+| `identity` | `device_uuid`, `device_secret` | `gateway_id` + secret HMAC (đăng ký trên server) |
+| `wifi` | `ssid`, `password` | Router nhà (mạng mở: không có `password`) |
+| `local_ap` | `ssid`, `password` | AP cho camera; thiếu thì tự sinh và lưu |
+| `cloud` | `mqtt_uri`, `api_url`, `home_id`, `mqtt_cert`, `mqtt_key` | URI phải `mqtts://`/`https://`; cert/key PEM client MQTT (CN = `gateway_id`); thiếu URI → mặc định Kconfig |
+| `nodes` | `count`, `<i>_kind`, `<i>_id`, `<i>_mac`, `<i>_lmk`, `<i>_secret` | Thiết bị đã ghép; `_secret` chỉ cho camera |
+| `seen` | `h<i>`, `s<i>` | Lần cuối thấy từng thiết bị (giữ qua khởi động lại) |
+| `sec` | `ctr_floor` | Sàn bộ đếm chống phát lại (`sm_counter`) |
+
+### 16.2. Node
+
+| Namespace | Khoá |
+|---|---|
+| `identity` | `device_uuid`, `device_secret` |
+| `pairing` | `gateway_mac`, `session_key` (LMK 32 hex — giống `nodes/<i>_lmk` ở Gateway), `channel` (kênh ESP-NOW đã dò) |
+| `ir_codes` | Mã IR điều hoà đã học (TẮT + 16–30 °C) |
+| `loads` | Trạng thái đèn/quạt (khôi phục sau mất điện), vị trí rèm `cur_pos`, hành trình hiệu chuẩn `cur_travel` |
+| `sec` | `ctr_floor` |
+
+### 16.3. Camera
+
+| Namespace | Khoá |
+|---|---|
+| `identity` | `device_uuid`, `device_secret` |
+| `wifi` | `ssid`, `password` (của **Local AP**, không phải router nhà) |
+| `pairing` | `gateway_mac`, `session_key` |
+| `sec` | `ctr_floor` |
+
+### 16.4. Bộ đếm chống phát lại (`common/security_manager/sm_counter.c`)
+
+```
+ctr = max(ctr trước + 1, giờ unix × 1000)
 ```
 
-**Không có bất kỳ xử lý AI/thống kê nào trên firmware** — đúng nguyên tắc "AI hoàn toàn ở Backend, firmware chỉ là nguồn dữ liệu trung thực nhất có thể" (giữ firmware đơn giản, dễ kiểm chứng, không tốn tài nguyên MCU hạn chế cho việc không phải sở trường của nó).
+- Tăng ngặt qua mọi lần gọi, kể cả qua khởi động lại; bám giờ (ms) nên sau nạp lại NVS vẫn lớn hơn mọi giá trị cũ.
+- Sàn lưu NVS `sec/ctr_floor` được đặt **trước 10 phút** → ghi flash ~6 lần/giờ; đồng hồ lùi cũng không làm `ctr` lùi.
+- Sàn vượt giờ + 25 h → coi là hỏng, bỏ (backend chỉ nhận `ctr` ≤ giờ + 24 h). Giới hạn 2^53 − 1 (JavaScript, cJSON).
+- Mutex; **một** bộ đếm/thiết bị dùng cho mọi chuỗi ký (`v2|sn`, `v2|hb`, `v2|cam-up`, `v2|cam-stream`).
 
 ---
 
-## 19. SECURITY DESIGN
+## 17. LOG
 
-| Hạng mục | Thiết kế | So với hiện tại |
+| Quy tắc | Hiện thực |
+|---|---|
+| `ESP_LOGx` theo `TAG` của file | `gw_app`, `gw_espnow`, `gw_mqtt`, `node_link`, `node_telemetry`, `cam_snapshot`… |
+| **Không log bí mật** | Không in secret, LMK, mật khẩu Wi-Fi, khoá riêng, chữ ký đầy đủ, token (bất biến 2); UID từ ngoài chỉ log khi khớp mẫu chặt (chống log injection) |
+| Log có ích khi chẩn đoán | Gateway: `TELEMETRY node-living-01 accepted (ts …, ctr …)`, lý do bỏ khung (`timestamp outside ±300 s`, `sn_ctr not increasing`), `gw_camera_live: rx … fps`, `gw_live_view: shown … fps, decode avg … ms`; Node: `[1] recv … [3] ack OK … ms after receive` |
+| Console | Gateway, Node: USB-Serial-JTAG; Camera: UART0 |
+| Mức log | Mặc định INFO khi dev |
+
+**Chưa làm:** ghi log vòng vào phân vùng `log`, gửi lỗi nghiêm trọng/nguyên nhân reset lên server, giảm mức log ở production
+(chỉ WARN/ERROR + tắt console — Production Hardening §4.1).
+
+---
+
+## 18. DỮ LIỆU CHO AI
+
+Firmware là **nơi phát sinh** dữ liệu hành vi; lưu trữ và học ở server ([Backend](../architecture/BACKEND_REFACTOR_SMARTHOME.md) §18).
+
+| Tín hiệu | Firmware làm gì | Server dùng |
 |---|---|---|
-| **TLS cho MQTT** | `esp-mqtt` (ESP-IDF) hỗ trợ TLS mutual/server-auth qua `esp_tls` — chứng chỉ CA nhúng vào firmware hoặc lưu NVS | Hiện tại `PubSubClient` không TLS (mục 1.5) |
-| **Device Secret / Gateway Secret** | Lưu trong NVS namespace `identity`, **mã hoá bằng NVS Encryption** (khoá lưu ở `nvs_keys` partition, bản thân partition đó được bảo vệ bởi Flash Encryption) | Hiện tại plaintext trong file `.h` compile vào binary (mục 1.10 #2) |
-| **Secure Provision** | ECDH handshake (đã thiết kế ở `SMART_HOME_WIFI_PROVISIONING.md` Phần 6) — WiFi Password không bao giờ truyền dạng rõ qua BLE/SoftAP | Hiện tại không có Provisioning nào — WiFi hard-code |
-| **NVS Encryption** | Bật qua `menuconfig` (`CONFIG_NVS_ENCRYPTION`), khoá sinh ngẫu nhiên lúc xuất xưởng, lưu tách biệt `nvs_keys` partition | Không tồn tại (Arduino không có tương đương dễ dùng) |
-| **Flash Encryption (Reserved)** | Bật ở bản Production (không bật ở bản Development để giữ khả năng debug/re-flash nhanh trong giai đoạn phát triển) — mã hoá toàn bộ nội dung flash bằng khoá AES gắn với chip (eFuse), chống dump firmware vật lý | Chưa có |
-| **Secure Boot V2 (Reserved)** | Ký firmware bằng khoá RSA/ECDSA quản lý qua quy trình xưởng (HSM hoặc ký ly khai offline) — bootloader từ chối chạy firmware không đúng chữ ký | Chưa có |
-| **HMAC 2 lớp (Sensor→Gateway→Backend)** | **Giữ nguyên hoàn toàn thuật toán và tư duy đã có** (constant-time compare, cửa sổ chống replay ±300s) — chỉ hợp nhất thành 1 component `security_manager` dùng chung Gateway/Node thay vì 2 bản API khác nhau | Đã đúng về thuật toán, chỉ cần dọn trùng lặp code |
+| Thao tác **tại chỗ** (chạm màn hình Node / Gateway) | Trạng thái tải mới nằm trong số đo kế tiếp (`lamp`, `fan`, `curtain`, `ac`, `ac_temp`) | `appliance_changed` → `user_behavior_logs` (`source = local`) — gợi ý thói quen tính cả thao tác không qua app |
+| Lệnh từ xa | Ack mang `power` | `user_behavior_logs` theo nguồn lệnh |
+| Khí hậu phòng | Nhiệt/ẩm mỗi 10 s | Ngữ cảnh mỗi dòng hành vi + `telemetry_history` |
+| Chuyển động ở cửa | `EVENT motion` + ảnh | Thông báo; chưa dùng cho hiện diện |
+
+Đích: thêm cảm biến ánh sáng (`drv_bh1750` đã có driver), hiện diện, đồng hồ năng lượng — chỉ cần thêm khoá vào số đo; server
+lưu JSONB nên không cần đổi khung.
 
 ---
 
-## 20. DIAGNOSTICS
+## 19. BẢO MẬT
 
-| Chỉ số | Cách thu thập (ESP-IDF) | Báo cáo |
+### 19.1. Theo chặng
+
+| Chặng | Biện pháp | File |
 |---|---|---|
-| Heap free/min-ever-free | `esp_get_free_heap_size()`, `esp_get_minimum_free_heap_size()` | Kèm trong Heartbeat |
-| Task stack watermark | `uxTaskGetStackHighWaterMark()` cho từng task quan trọng | Log khi dưới ngưỡng cảnh báo (nguy cơ stack overflow) |
-| CPU usage | `vTaskGetRunTimeStats()` (cần bật `CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS`) | Chỉ bật ở bản Debug — tắt ở Production để tiết kiệm overhead |
-| RSSI | `esp_wifi_sta_get_ap_info()` | Heartbeat |
-| MQTT connection state | `mqtt_manager` tự theo dõi | Heartbeat |
-| WiFi reconnect count | Đếm trong `wifi_manager` | Heartbeat/Diagnostics report định kỳ dài hơn (VD mỗi giờ) |
-| Nhiệt độ chip | `temperature_sensor` driver (ESP32-S3/C3 có cảm biến nhiệt nội bộ; ESP32 WROOM-32 gốc không có — cân nhắc khi chọn lại chip cho dòng sản phẩm thương mại) | Diagnostics |
-| **Restart Reason** | `esp_reset_reason()` (`ESP_RST_POWERON`/`ESP_RST_PANIC`/`ESP_RST_WDT`/`ESP_RST_BROWNOUT`...) | Log ngay khi boot — **quan trọng bậc nhất để phân biệt "mất điện" và "firmware crash"** khi phân tích sự cố hàng loạt trên fleet |
+| Node ↔ Gateway | ESP-NOW CCMP, LMK riêng mỗi node (thiếu LMK → từ chối peer); lọc MAC; chống trùng `seq` (cửa sổ 8) | `gw_espnow.c`, `node_link.c` |
+| Số đo Node | HMAC `v2|sn` phủ sha256 nội dung + `ctr`; Gateway không có secret Node; Gateway chuyển nguyên đoạn `"data"` (không parse rồi dựng lại) | `node_telemetry.c`, `security_manager.c` |
+| Lệnh Gateway → Node | `ts` ±30 s (khi có), `command_id` một lần, ack đệm idempotent, ack phải đến từ đúng thiết bị đang chờ | `node_link.c`, `gw_app.c` |
+| Camera ↔ Gateway | Local AP WPA2; `v2|cam-up`/`v2|cam-stream` + `ctr`; chỉ nhận trên interface AP; kiểm header trước khi đọc thân; ≤ 200 KB; mọi lỗi trả cùng 401 | `gw_local_http.c`, `gw_camera_live.c`, `cam_*.c` |
+| Gateway ↔ Server MQTT | mTLS: CA nhúng + kiểm tên host broker; cert client CN = `gateway_id` (ACL theo CN); mọi gói ký HMAC v2 + `ctr` | `gw_tls.c`, `gw_mqtt.c`, `gw_envelope.c` |
+| Gateway ↔ Server HTTPS/WSS | Kiểm CA + tên host; chữ ký trong header; ảnh có sha256 trong chữ ký | `gw_api.c`, `gw_camera_relay.c` |
+| Lệnh Server → Gateway | HMAC + `ts` ±300 s + 16 `command_id` gần nhất | `gw_mqtt.c` |
+| Cấu hình | `mqtt://`/`http://` bị từ chối (trừ cờ DEV); **không có tuỳ chọn bỏ kiểm chứng chỉ** (bất biến 3) | `gw_tls.c` |
+| Giờ | Không có giờ → không nhận số đo, không ký | `gw_time.c`, `node_time.c`, `cam_time.c` |
+| Bí mật trong RAM | Mỗi project một file giữ secret, chỉ lộ hàm ký/kiểm; `mbedtls_platform_zeroize` sau khi dùng | `gw_config.c`, `gw_registry.c`, `node_config.c`, `cam_config.c` |
 
-**Nguyên tắc:** Diagnostics chạy ở priority thấp nhất (Phần 8), không được ảnh hưởng tới task giao thức mạng — mọi phép đo đều "quan sát", không "can thiệp" luồng chính.
+Chuỗi ký `v2|…` phải khớp từng byte backend `signature-v2.ts` ↔ `security_manager.c` ↔ `tests/security/lib_v2.sh` (bất biến 5).
+
+### 19.2. Lỗ hổng còn mở phía thiết bị (audit 2026-11-22)
+
+| Mã | Mức | Vấn đề | Hướng sửa |
+|---|---|---|---|
+| V-02 | High (khi cầm được board) | Không Secure Boot, Flash Encryption, NVS Encryption; console mở → `esptool read_flash` lấy secret GW, khoá MQTT, LMK, Wi-Fi | [Production Hardening](PRODUCTION_HARDENING.md); thử trên board dự phòng |
+| V-09 | Medium (chưa xác minh) | PMK ESP-NOW mặc định; chống lặp lệnh GW → Node chỉ dựa cửa sổ 8 `seq` (quên khi reset) | Bộ đếm đơn điệu NVS trong khung lệnh hoặc ký lệnh bằng khoá Node; PMK riêng |
+| V-10 | Low | Ảnh trên Local AP không có hash trong `cam-up` | Thêm `sha256(jpeg)` vào chuỗi `cam-up`; WPA3-SAE nếu chip hỗ trợ |
+| V-11 | Low | Cấp lại cert `--force` không thu hồi cert cũ | `--force` tự `--revoke` + SIGHUP broker |
+| V-14 | Low | SNTP không xác thực → lệch giờ → bị từ chối (DoS) | Đối chiếu giờ với header `Date` của server qua TLS |
 
 ---
 
-## 21. ROADMAP MIGRATE
+## 20. CHẨN ĐOÁN
 
-| Phase | Nội dung | Ghi chú |
+| Công cụ | Nơi | Cho biết |
 |---|---|---|
-| **Phase 0 — Thiết lập nền tảng ESP-IDF** | Khởi tạo project CMake, cấu trúc `components/` (Phần 5), migrate **thuần cấu trúc** (chưa đổi logic) từ Arduino sang ESP-IDF API tương đương (`WiFi.h`→`esp_wifi`, `PubSubClient`→`esp-mqtt`, giữ nguyên `mbedtls` đã dùng sẵn) | Không đổi hành vi — mục tiêu là build chạy được trên ESP-IDF với đúng chức năng hiện có |
-| **Phase 1 — NVS hoá cấu hình** | Chuyển toàn bộ WiFi/Secret từ hard-code sang NVS (Phần 16) — **chưa cần Provisioning UI**, tạm thời ghi NVS qua `idf.py` monitor console/1 tool nội bộ cho giai đoạn dev | Vá vấn đề bảo mật nghiêm trọng nhất (#1, #2) sớm nhất có thể, trước cả khi có Provisioning UI hoàn chỉnh |
-| **Phase 2 — Task hoá kiến trúc** | Tách `wifi`/`mqtt`/`telemetry_forward` thành FreeRTOS Task + Queue riêng (Phần 8), thay gọi hàm trực tiếp bằng `esp_event` (Phần 9) | Nền tảng bắt buộc trước khi thêm OTA/Provisioning/ESP-NOW — thêm task mới vào kiến trúc event-driven dễ hơn nhiều so với chèn vào super-loop |
-| **Phase 3 — OTA + Partition 2-slot** | Triển khai `ota_manager` + Partition Table (Phần 15) + App Rollback | Điều kiện tiên quyết để có thể sửa lỗi từ xa cho fleet đã bán ra — làm sớm giảm rủi ro kinh doanh |
-| **Phase 4 — Provisioning (BLE/SoftAP) + Pairing** | Triển khai đầy đủ theo `SMART_HOME_WIFI_PROVISIONING.md` Phần 7-9 | Điều kiện để bán hàng loạt (không phải flash tay từng thiết bị) |
-| **Phase 5 — ESP-NOW Gateway↔Node** | Chuyển Sensor Node từ WiFi Station trực tiếp sang ESP-NOW qua Gateway (Phương án C đã chọn) | Đây là thay đổi kiến trúc mạng lớn nhất — cần test kỹ tầm phủ ESP-NOW thực tế trước khi rollout |
-| **Phase 6 — Security hardening** | Bật NVS Encryption, TLS MQTT, (Reserved) Flash Encryption + Secure Boot | Bắt buộc trước khi bán ra thị trường thật — không nên trì hoãn tới "sau khi có khách hàng" |
-| **Phase 7 — AI-Ready payload** | Bổ sung `previous_state`/`source`/ngữ cảnh môi trường vào mọi Event gửi lên (Phần 18) | Càng làm sớm càng tích luỹ được nhiều dữ liệu hành vi cho AI (đúng nguyên tắc đã nêu ở `BACKEND_REFACTOR_SMARTHOME.md` mục 18.9 — dữ liệu lịch sử không "ghi hồi tố" được) |
-| **Phase 8 — Diagnostics & Watchdog đầy đủ** | Heap/Task/RSSI/Restart Reason, Task Watchdog Timer | Hoàn thiện khả năng vận hành/điều tra sự cố ở quy mô fleet lớn |
-| **Phase 9 — Mở rộng loại thiết bị** | `driver_relay`, `driver_motion`, `driver_camera`, `driver_door_contact` | Phụ thuộc quyết định phần cứng cụ thể từng dòng sản phẩm — có thể chạy song song Phase 5-8 nếu đội ngũ đủ lớn |
-| **Phase 10 — Automation Engine cục bộ (dài hạn)** | Đánh giá rule đơn giản ngay trên Gateway khi mất kết nối Cloud tạm thời | Không MVP bắt buộc — chỉ làm sau khi Cloud Automation (`BACKEND_REFACTOR_SMARTHOME.md`) đã ổn định |
+| Trang **Thiết bị** trên LCD Gateway | `gw_ui.c` | Node/camera: liên kết 3 mức, RSSI, lần cuối thấy |
+| Màn hình Node | `node_ui.c` | Nhiệt/ẩm, trạng thái tải, "Lệnh từ xa: …", trạng thái liên kết |
+| LED WS2812 Node | `node_status_led.c` | Xanh dương liền = khởi động · đỏ nháy chậm = chưa ghép (thiếu `pairing`) · vàng nháy = đang tìm Gateway · xanh lá liền = đã liên kết |
+| Đèn flash Camera | `cam_led.c` | Nháy = đang chạy; tắt khi phát luồng |
+| Heartbeat 30 s lên server | `gw_envelope.c` | `uptime`, `ip`, `fw_version` gateway + `nodes[{device_id, online, fw_version}]`; server dò nhân bản gateway |
+| Log monitor (`idf.py monitor`) | mọi project | §17 |
+| Console Admin | Gateway detail, Log Center | online/offline, IP, lý do bị từ chối (audit) |
 
-**Nguyên tắc xuyên suốt:** Phase 0-2 là nền tảng bắt buộc tuần tự (không thể làm OTA/Provisioning tốt trên kiến trúc super-loop); Phase 3 và Phase 4 có thể chạy song song bởi 2 nhóm khác nhau sau khi Phase 2 hoàn tất; Phase 6 (Security) tuyệt đối không lùi tới sau khi đã bán hàng — phải hoàn tất trước lô hàng thương mại đầu tiên.
+**Chưa làm:** nguyên nhân reset (`esp_reset_reason`) + heap tối thiểu + RSSI theo thời gian gửi lên server; trang chẩn đoán
+riêng trên LCD; core dump vào flash.
 
 ---
 
-## 22. BEST PRACTICES
+## 21. LỘ TRÌNH
 
-1. **Không bao giờ hard-code credential (WiFi/Secret) trong source code compile vào binary** — mọi giá trị theo từng thiết bị phải qua NVS, ghi lúc Provisioning/xuất xưởng, không commit vào git (bài học trực tiếp từ vấn đề #1, #2 đã phát hiện).
-2. **1 codebase, nhiều target qua Kconfig — không copy-paste project cho từng thiết bị vật lý** (bài học trực tiếp từ `sensor-node-2` là bản sao gần như 100% của `sensor-node`).
-3. **Giữ nguyên các quyết định bảo mật đã đúng** (constant-time HMAC compare, cửa sổ chống replay ±300s, dual-broker/dual-layer HMAC) — không "tối ưu lại" những gì đã đúng, chỉ tổ chức lại thành component dùng chung.
-4. **Luôn giữ tối thiểu 2 OTA slot + App Rollback** cho mọi dòng thiết bị, không đánh đổi lấy tiết kiệm flash.
-5. **Driver không bao giờ biết về giao thức mạng/nghiệp vụ** — để có thể mock Driver trong Unit Test (Testability) mà không cần mock cả `esp_wifi`/`esp_now`.
-6. **Mock Driver / Mock MQTT / Mock WiFi cho Unit Test:** thiết kế mọi Manager qua **interface hàm con trỏ hoặc `Kconfig`-switchable implementation** (tương tự cách ESP-IDF hỗ trợ build cho target `linux` để chạy Unit Test trên máy host không cần phần cứng thật) — Driver Layer định nghĩa interface trừu tượng (`typedef struct { ... } relay_driver_ops_t`), test dùng bản mock implement cùng interface đó.
-7. **Restart Reason phải được log ngay dòng đầu tiên sau boot** — đây là dữ liệu rẻ nhất nhưng giá trị điều tra sự cố cao nhất khi vận hành fleet hàng nghìn thiết bị.
-8. **Security Log và AI Behavior Log không bao giờ bị ghi đè** khi hàng đợi log cục bộ đầy — mọi loại log khác có thể hy sinh trước.
-9. **`source` (manual/automation) phải là trường bắt buộc trong mọi lệnh điều khiển gửi xuống Node** — thiếu trường này ở tầng firmware sẽ khiến toàn bộ nỗ lực AI-Ready ở tầng Backend/Database (`BACKEND_REFACTOR_SMARTHOME.md` mục 18, `DATABASE_REFACTOR_SMARTHOME.md` mục 7.12) mất đi tín hiệu quan trọng nhất mà không cách nào bù đắp lại được sau này.
-10. **Không bật Flash Encryption/Secure Boot ở bản Development** — chỉ bật ở quy trình build Production chính thức, vì bật sớm sẽ làm chậm đáng kể vòng lặp debug/re-flash hàng ngày của đội ngũ phát triển.
+| Phase | Nội dung | Trạng thái |
+|---|---|---|
+| **Phase 0** — Nền ESP-IDF | 3 project CMake + component, phân tầng, Kconfig, bảng phân vùng 2 slot OTA + rollback | **Xong** |
+| **Phase 1** — NVS & identity | Wi-Fi, identity, cloud, ghép nối ở NVS; bỏ hard-code | **Xong** (nạp tay) |
+| **Phase 2** — ESP-NOW + bảo mật chặng | Node/Camera qua ESP-NOW mã hoá LMK; Local AP cho camera | **Xong** |
+| **Phase 3** — Kết nối server an toàn | MQTT mTLS, HTTPS/WSS, CA nhúng, chữ ký v2 + bộ đếm (2026-11-16) | **Xong** (bản v2 build đạt, chưa nạp lại board) |
+| **Phase 4** — Tải thật + camera | Relay, rèm, IR điều hoà, camera ảnh + luồng LCD + xem từ xa | **Xong** |
+| **Phase 5** — Provisioning + ghép nối | BLE/SoftAP, `PAIR_*` ECDH, `factory_reset` | Chưa làm |
+| **Phase 6** — Hardening + OTA | Secure Boot v2, Flash Encryption, NVS Encryption, DS peripheral; OTA HTTPS có ký mã + anti-rollback | Chưa làm (kế hoạch: [Production Hardening](PRODUCTION_HARDENING.md), §14) |
+| **Phase 7** — Vận hành | CI `idf.py build` 3 project, log vòng + báo lỗi lên server, đệm số đo khi mất mạng (hiện bỏ gói, có log) | Chưa làm |
+
+---
+
+## 22. QUY TẮC VIẾT FIRMWARE
+
+1. Chân GPIO chỉ ở `board/` (Node) hoặc Kconfig; driver nhận chân qua `*_config_t`.
+2. Thêm phụ thuộc bằng `REQUIRES`/`PRIV_REQUIRES` đúng tầng; không include vòng.
+3. Callback không chặn: chép dữ liệu → `post()` vào hàng đợi; việc mạng chậm sang task riêng.
+4. Mọi chuỗi ký dùng `common/security_manager`; đổi chuỗi ký = sửa đồng thời backend + firmware + `lib_v2.sh` (bất biến 5).
+5. Không parse rồi dựng lại dữ liệu đã ký; chuyển nguyên byte.
+6. Kiểm tràn ở mọi lần ghép chuỗi; khung ESP-NOW ≤ 250 byte; JSON không khoảng trắng khi được băm.
+7. Không log bí mật; xoá bộ đệm chứa bí mật; không thêm tuỳ chọn tắt kiểm chứng TLS (bất biến 3).
+8. Cờ DEV (`*_ALLOW_UNENCRYPTED`, `GW_DEV_ALLOW_PLAINTEXT`) mặc định `n`, có cảnh báo log khi bật.
+9. Ghi NVS tiết kiệm (bộ đếm đặt sàn trước 10 phút; trạng thái tải chỉ ghi khi đổi).
+10. Không đọc/in/commit `config_*.h`, `nvs_dev.csv` (bất biến 3); `sdkconfig.defaults` commit được (không bí mật).
+11. Build trong thư mục build riêng khi chỉ kiểm biên dịch ([ESP_IDF_BUILD](../guides/ESP_IDF_BUILD.md)); không để `sdkconfig` bị đổi CRLF.
+

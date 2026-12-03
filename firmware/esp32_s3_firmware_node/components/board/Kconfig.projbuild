@@ -323,77 +323,90 @@ menu "Node S3: LED debug (WS2812)"
             WS2812 sáng hết cỡ rất chói và ăn ~60 mA; 10 % đủ nhìn trong nhà.
 endmenu
 
-# Mic INMP441 (I2S1 RX) + loa qua ampli NS4168 (I2S0 TX). Code viết sẵn (board_audio, node_audio) nhưng MẶC ĐỊNH TẮT —
-# bật khi phát triển tính năng giọng nói. Mặc định = PCB: mic SCK 4, WS 5, SD 6 (L/R nối GND); loa BCLK 10, LRCLK 11,
-# DIN 9, chân CTRL của NS4168 không nối vào ESP32.
-menu "Node S3: âm thanh (mic INMP441 + loa NS4168)"
-    config NODE_AUDIO_ENABLE
-        bool "Bật mic + loa (I2S)"
+# Loa qua ampli I2S MAX98357A (I2S0 TX) + mic INMP441 (I2S1 RX). Mặc định = PCB: loa DIN 9, BCLK 10, LRC 11, chân SD để
+# trống (module có trở kéo lên VIN → ampli luôn bật); mic SCK 4, WS 5, SD 6 (L/R nối GND) — mic CHƯA GẮN nên mặc định
+# tắt.
+menu "Node S3: âm thanh (loa MAX98357A + mic INMP441)"
+    config NODE_SPK_ENABLE
+        bool "Bật loa (ampli I2S MAX98357A)"
+        default y
+        help
+            Tắt: không khởi tạo I2S0, các chân 9/10/11 để trống, không phát âm báo (code vẫn được biên dịch).
+            Từ 2026-11-29 tuỳ chọn này thay NODE_AUDIO_ENABLE (trước là công tắc chung của mic + loa, mặc định tắt):
+            sdkconfig cũ nhận mặc định bật sau idf.py reconfigure.
+
+    config NODE_SPK_PIN_BCLK
+        int "Loa MAX98357A BCLK"
+        depends on NODE_SPK_ENABLE
+        range 0 48
+        default 10
+
+    config NODE_SPK_PIN_LRCLK
+        int "Loa MAX98357A LRC (LRCLK)"
+        depends on NODE_SPK_ENABLE
+        range 0 48
+        default 11
+
+    config NODE_SPK_PIN_DIN
+        int "Loa MAX98357A DIN"
+        depends on NODE_SPK_ENABLE
+        range 0 48
+        default 9
+
+    config NODE_SPK_PIN_SD
+        int "Loa MAX98357A SD (-1 = để trống, ampli luôn bật)"
+        depends on NODE_SPK_ENABLE
+        range -1 48
+        default -1
+        help
+            Để trống (-1): module MAX98357A có trở kéo lên VIN → ampli luôn bật, ra (L+R)/2; lúc im lặng firmware gửi
+            mẫu 0. Nối GPIO: lúc khởi tạo kéo thấp (< 0,16 V = tắt), lần phát đầu kéo cao (3,3 V → kênh trái; firmware
+            gửi cùng mẫu lên 2 khe nên vẫn đủ to) và giữ bật tới khi khởi động lại (chưa tự tắt khi rảnh).
+
+    config NODE_SPK_VOLUME
+        int "Âm lượng loa (%)"
+        depends on NODE_SPK_ENABLE
+        range 0 100
+        default 60
+        help
+            Âm lượng phần mềm; mức khuếch đại phần cứng do chân GAIN của module (để trống = 9 dB).
+
+    config NODE_MIC_ENABLE
+        bool "Bật mic INMP441 (I2S)"
         default n
         help
-            Tắt: không khởi tạo I2S, các chân âm thanh để trống, node_audio_* không làm gì (code vẫn được biên dịch).
+            Mic chưa gắn trên Node (2026-11-29) → để tắt. Bật khi gắn INMP441 (L/R nối GND → kênh trái).
 
     config NODE_MIC_PIN_SCK
         int "Mic INMP441 SCK"
-        depends on NODE_AUDIO_ENABLE
+        depends on NODE_MIC_ENABLE
         range 0 48
         default 4
 
     config NODE_MIC_PIN_WS
         int "Mic INMP441 WS"
-        depends on NODE_AUDIO_ENABLE
+        depends on NODE_MIC_ENABLE
         range 0 48
         default 5
 
     config NODE_MIC_PIN_SD
         int "Mic INMP441 SD"
-        depends on NODE_AUDIO_ENABLE
+        depends on NODE_MIC_ENABLE
         range 0 48
         default 6
 
     config NODE_MIC_RIGHT_CHANNEL
         bool "Chân L/R của mic nối VDD (kênh phải)"
-        depends on NODE_AUDIO_ENABLE
+        depends on NODE_MIC_ENABLE
         default n
         help
             PCB Node nối L/R xuống GND (kênh trái): để tắt.
 
-    config NODE_SPK_PIN_BCLK
-        int "Loa NS4168 BCLK"
-        depends on NODE_AUDIO_ENABLE
-        range 0 48
-        default 10
-
-    config NODE_SPK_PIN_LRCLK
-        int "Loa NS4168 LRCLK"
-        depends on NODE_AUDIO_ENABLE
-        range 0 48
-        default 11
-
-    config NODE_SPK_PIN_DIN
-        int "Loa NS4168 SDATA (DIN)"
-        depends on NODE_AUDIO_ENABLE
-        range 0 48
-        default 9
-
-    config NODE_SPK_PIN_CTRL
-        int "Loa NS4168 CTRL (-1 = không nối vào ESP32)"
-        depends on NODE_AUDIO_ENABLE
-        range -1 48
-        default -1
-        help
-            Nối CTRL vào GPIO thì driver kéo thấp (tắt ampli, hết tiếng rè) khi không phát. Để -1 khi CTRL kéo lên cố
-            định trên mạch: ampli luôn bật, lúc im lặng driver gửi mẫu 0.
-
     config NODE_AUDIO_SAMPLE_RATE
         int "Tần số lấy mẫu (Hz)"
-        depends on NODE_AUDIO_ENABLE
+        depends on NODE_SPK_ENABLE || NODE_MIC_ENABLE
         range 8000 48000
         default 16000
-
-    config NODE_SPK_VOLUME
-        int "Âm lượng loa (%)"
-        depends on NODE_AUDIO_ENABLE
-        range 0 100
-        default 60
+        help
+            Dùng chung cho loa và mic. MAX98357A nhận 8–96 kHz; 16 kHz đủ cho âm báo và giọng nói.
 endmenu

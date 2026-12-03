@@ -1,6 +1,8 @@
 # Sơ đồ kiến trúc kỹ thuật — Hệ thống nhà thông minh an toàn dựa trên IoT
 
-> Mô tả **thiết kế đang chạy trong code** (nhánh `develop`, cập nhật 2026-11-17). Đọc từ trên xuống: mục 1 là bức tranh một trang, các mục sau đi dần vào chi tiết. Mỗi nhận định có đường dẫn file làm bằng chứng.
+> Mô tả **thiết kế đang chạy trong code** (nhánh `develop`, đối chiếu lại với code 2026-11-26). Đọc từ trên xuống: mục 1 là bức tranh một trang, các mục sau đi dần vào chi tiết. Mỗi nhận định có đường dẫn file làm bằng chứng.
+>
+> Đọc kèm: kiến trúc bảo mật đầy đủ (hiện trạng + đích, bảng lỗ hổng) [`SECURITY_ARCHITECTURE.md`](SECURITY_ARCHITECTURE.md) · luồng bảo mật bằng lời [`LUONG_BAO_MAT.md`](LUONG_BAO_MAT.md) · lỗ hổng còn mở V-01…V-17 [`reviews/SECURITY_AUDIT_2026-11-22.md`](reviews/SECURITY_AUDIT_2026-11-22.md) · giải thích code từng tầng [`code/README.md`](code/README.md).
 
 ## 0. Cách đọc
 
@@ -11,7 +13,7 @@
 | **MOCKUP** | Dữ liệu hoặc hành vi giả phục vụ demo | xanh dương nhạt |
 | **NOT IMPLEMENTED** | Chưa có code | đỏ |
 
-Lưu ý về mức kiểm chứng: firmware chữ ký v2 đã build đạt nhưng **chưa nạp lại lên board**; app Mobile mới chạy test trên backend giả, **chưa chạy trên điện thoại thật**.
+Lưu ý về mức kiểm chứng: firmware chữ ký v2 đã build đạt nhưng **chưa nạp lại lên board**; app Mobile mới chạy test trên backend giả, **chưa chạy trên điện thoại thật**; các kịch bản tấn công (`tests/security/*.sh`) đã có script và đã thử broker/ACL trên container tạm, nhưng **chưa lưu kết quả chạy trên stack + phần cứng thật** trong repo. Kiểm tự động hiện có: 74 unit test backend (chữ ký v2, mã hoá secret, parse envelope, khoá lỗi, phát hiện nhân bản), `bash tests/security/lib_v2.sh --selftest`.
 
 ## 1. Tổng quan một trang
 
@@ -135,7 +137,9 @@ flowchart TB
 | AI Agent | Hiểu câu nói/gõ tiếng Việt, đề xuất kế hoạch cho Backend thực hiện | **Python, FastAPI**, OpenAI (STT + Responses API) — dịch vụ riêng, không nằm trong Backend | DONE | `agent/src/smarthome_agent/` |
 | Cơ sở dữ liệu | Người dùng, nhà, thiết bị, số đo, nhật ký | PostgreSQL 16 | DONE | `infra/postgres/migrations/001_schema.sql` |
 | Web | Console Admin/Operator và cổng khách hàng | Next.js 16, React 19 | DONE | `frontend/apps/{admin,operator,user}` |
-| App Mobile | App khách hàng | Flutter | PARTIAL (chưa chạy trên máy thật) | `mobile/lib/` |
+| App Mobile | App khách hàng: thiết bị, hẹn giờ, camera xem trực tiếp, Trợ lý AI (giữ để nói) | Flutter, Riverpod | PARTIAL (chưa chạy trên máy thật, Trợ lý chưa thử đầu-cuối) | `mobile/lib/` |
+| Tự động hoá, hẹn giờ, gợi ý thói quen | Luật theo ngưỡng/giờ, hẹn giờ một lần (worker 5 s), gợi ý từ `user_behavior_logs` (cần người dùng xác nhận) | trong Backend | DONE | `backend/src/modules/{automation,schedules,recommendations}/` |
+| Thông báo trong app | Chuyển động camera, kết quả hẹn giờ (xong/lỗi/bỏ lỡ), ngưỡng nhiệt độ, gợi ý thói quen mới, thành viên/lời mời, nhận nhà | Backend + WebSocket (App) / polling 15 s (Web) | DONE | `backend/src/modules/notifications/` |
 | OTA firmware | Cập nhật firmware từ xa | Backend tạo job + gửi lệnh; Gateway mới nhận và kiểm lệnh, **chưa tải/ghi firmware** | PARTIAL | `gw_app.c:267-270`, `backend/src/modules/ota/` |
 | Thiết bị mô phỏng | Thiết bị ảo khi không có phần cứng (`is_simulated = 1`) | trong Backend | MOCKUP | `backend/src/modules/simulator/` |
 | Chế độ mock của App | Dữ liệu giả để chạy App không cần máy chủ | `--dart-define=USE_MOCK=true` | MOCKUP | `mobile/lib/mock/` |
@@ -174,7 +178,7 @@ flowchart LR
 ```
 
 - Bản production (`compose.prod.yaml`) chỉ mở ra ngoài **3 cổng**: 80 (chỉ chuyển hướng), 443 và 8883. Backend, Agent và PostgreSQL chỉ nằm trong mạng Docker.
-- Bản dev (`compose.yaml`) mở thêm cổng backend `:5000` và các frontend `:3001–3003` để tiện thử; PostgreSQL chỉ bind `127.0.0.1:5433`.
+- Bản dev (`compose.yaml`) mở thêm cổng backend `:5000` và các frontend `:3001–3003` trên **mọi interface** (HTTP thuần, vòng qua nginx — audit V-07, nên bind `127.0.0.1` trước khi demo trên LAN); PostgreSQL chỉ bind `127.0.0.1:5433`, agent `127.0.0.1:8000`.
 - nginx trả 404 cho `/api/service/*` ở mọi tên miền: kênh này chỉ dành cho Agent gọi Backend bên trong mạng Docker.
 
 ### 2.4 Bên trong Backend
@@ -196,6 +200,7 @@ flowchart LR
     M5["automation, schedules<br/>recommendations"]
     M6["agent, ai-usage"]
     M7["notifications, audit<br/>realtime WebSocket"]
+    M8["ota, stats, simulator"]
   end
   MQTT["MQTT client<br/>4 chứng chỉ riêng"]
   DB[("PostgreSQL")]
@@ -211,10 +216,12 @@ flowchart LR
   MODS --> DB
 
   classDef done fill:#d8f3dc,stroke:#2d6a4f,color:#1b1b1b
-  class K1,K2,K3,K4,K5,M1,M2,M3,M4,M5,M6,M7,MQTT,DB done
+  class K1,K2,K3,K4,K5,M1,M2,M3,M4,M5,M6,M7,M8,MQTT,DB done
 ```
 
+- 18 thư mục module: 17 module ghép trong `APP_MODULES` (`legacy`, `identity`, `homes`, `devices`, `telemetry`, `camera`, `control`, `automation`, `schedules`, `recommendations`, `notifications`, `ota`, `audit`, `stats`, `simulator`, `ai-usage`, `agent`) + `realtime` (WebSocket Mobile, gắn ở `main.ts`).
 - Mỗi module là một "lát dọc" `domain / infrastructure / features`, chỉ gọi nhau qua `index.ts`; quy tắc kiểm bằng `npm run check:arch` (`backend/src/modules/README.md`).
+- Module không tự gắn guard: `app.module.ts` dựng router từng kênh (guard đặt một lần) rồi gọi móc `device` / `dashboard` / `customer` / `service` của từng module; móc `customer` được gọi 2 lần (`/api/portal`, `/api/mobile`) nên web và app dùng chung một feature.
 - Mọi lệnh điều khiển — người bấm, tự động hoá, hẹn giờ, Trợ lý AI — đều đi qua **một hàm** `sendDeviceCommand` (`control/features/send-device-command/`).
 - Backend dùng **4 kết nối MQTT với 4 chứng chỉ riêng** (nhận số đo, nhận heartbeat, nhận sự kiện camera, gửi lệnh); mỗi chứng chỉ chỉ có đúng quyền nó cần (`infrastructure/mqtt/broker.ts`, `infra/mosquitto/acl`).
 - Sự kiện nội bộ (số đo mới, trạng thái thiết bị, thông báo) đi qua `shared/events/event-bus.ts` tới WebSocket của App, automation engine và bộ ghi thói quen.
@@ -311,8 +318,11 @@ Topic MQTT đang dùng (`infra/mosquitto/acl`):
 | Gateway → Server | `home/<home>/gateway/<gw>/heartbeat` | Gateway còn sống, danh sách Node |
 | Gateway → Server | `home/<home>/gateway/<gw>/device/<dev>/command/ack` | Kết quả chạy lệnh |
 | Gateway → Server | `home/<home>/gateway/<gw>/device/<cam>/camera/event` | Sự kiện chuyển động |
-| Server → Gateway | `home/<home>/gateway/<gw>/device/<dev>/command` | Lệnh bật/tắt, đặt nhiệt độ, mở luồng camera |
+| Server → Gateway | `home/<home>/gateway/<gw>/device/<dev>/command` | Lệnh bật/tắt, đặt nhiệt độ/mức rèm, học mã IR, mở/đóng luồng camera |
+| Server → Gateway | `home/<home>/gateway/<gw>/command` | Lệnh cho chính Gateway: khởi động lại, factory reset (console) |
 | Server → Gateway | `home/<home>/gateway/<gw>/ota/command` | Lệnh OTA (Gateway mới ghi log) |
+
+QoS: số đo, ack, sự kiện camera, lệnh = 1 (lệnh không retain); heartbeat = 0. Gateway không có Last Will — trạng thái offline suy ra từ heartbeat/`last_seen` (cửa sổ online 90 s).
 
 Ảnh camera và đường dự phòng khi mất MQTT đi HTTPS: `POST /api/device/camera/snapshot`, `POST /api/device/data`.
 
@@ -798,9 +808,14 @@ flowchart LR
 | Secret Node | NVS Node + DB | Ký số đo lớp 1 | Gateway **không** giữ |
 | Secret Camera | NVS Camera + Gateway | Ký ảnh, mở luồng | Chỉ Gateway kiểm |
 | Khoá LMK | Node/Camera + Gateway | Mã hoá ESP-NOW | Không có trên máy chủ |
-| `JWT_SECRET`, `MOBILE_JWT_SECRET` | `.env` backend | Ký phiên web, access token App | Refresh token chỉ lưu SHA-256 |
+| Mật khẩu Wi-Fi nhà | NVS Gateway `wifi/password` | Gateway vào Internet | Dạng rõ trong NVS (audit V-02) |
+| Mật khẩu Local AP | NVS Gateway + Camera | Camera vào Wi-Fi nội bộ của Gateway (WPA2) | Không phải Wi-Fi nhà |
+| `DEVICE_SECRET_KEY` | `.env` backend | Khoá AES-256-GCM mã hoá `devices.secret_key` | Mất khoá = đăng ký lại thiết bị; dev thiếu khoá thì secret lưu dạng rõ |
+| `JWT_SECRET`, `MOBILE_JWT_SECRET` | `.env` backend | Ký phiên web, access token App | `JWT_SECRET` ≥ 32 ký tự; refresh token chỉ lưu SHA-256 |
 | `SERVICE_API_TOKEN` | `.env` backend + agent | Agent gọi Backend | |
 | `OPENAI_API_KEY` | `agent/.env` | Gọi OpenAI | |
+
+Secret và khoá LMK của thiết bị thật được sinh bằng `npm run hw:rotate` (CSPRNG) vào file `nvs_dev.csv` (gitignore), rồi nạp NVS và đăng ký vào DB bằng `npm run hw:register` hoặc trang **Đăng ký Gateway** của console; response không bao giờ chứa secret.
 
 ### 5.5 Ma trận cơ chế bảo mật
 
@@ -816,27 +831,29 @@ flowchart LR
 | MQTT | TLS 1.2, bắt buộc chứng chỉ client, CRL, không cho ẩn danh | `mosquitto.conf` | DONE |
 | | ACL theo tên chứng chỉ, Backend 4 danh tính | `acl` | DONE |
 | Người dùng | Mật khẩu bcrypt; chống dò tài khoản bằng hash giả | `identity/features/login/login.handler.ts` | DONE |
-| | Cookie HttpOnly, SameSite=Strict, Secure; header `X-Portal` chống CSRF | `identity/guards/` | DONE |
+| | Cookie HttpOnly, SameSite=Strict, `Secure` khi production; header `X-Portal` chống CSRF | `identity/guards/` | DONE (dev không `Secure` — V-07) |
 | | Access token App 15 phút, refresh token xoay vòng, dùng lại → thu hồi cả họ | `refresh-session.handler.ts` | DONE |
 | | Đổi mật khẩu / khoá tài khoản làm mọi phiên mất hiệu lực ngay (`token_version`) | `session.service.ts` | DONE |
 | Phân quyền | 2 tầng: role hệ thống + role trong nhà; không phải thành viên → 404, thiếu quyền → 403 | `permissions.ts`, `access-policy.ts` | DONE |
-| | Operator cần được cấp quyền mới xem dữ liệu nhà khách, có ghi nhật ký | `access-policy.ts` | DONE |
+| | Operator cần được cấp quyền (`operator_home_access`) mới xem dữ liệu nhà khách, có ghi nhật ký | `homes/domain/staff-scope.ts`, `devices/domain/console-access.ts` | PARTIAL — route cũ vượt grant (V-01), Operator tự cấp grant ngay (V-03), Log Center/danh sách gateway chưa lọc (V-04) |
 | | Trợ lý AI chỉ tự làm lệnh rõ ràng, còn lại phải xác nhận | `modules/agent/domain/explicit-step.ts` | DONE |
 | API | helmet, CORS danh sách cố định, giới hạn kích thước body, rate limit | `app.ts`, `core/http/rate-limit.ts` | DONE |
 | Dữ liệu | Secret thiết bị trong DB mã hoá AES-256-GCM; role DB không phải superuser | `secret-box.ts`, `infra/postgres/init/00_init.sh` | DONE |
 | | TLS giữa Backend và PostgreSQL | — dựa vào mạng Docker | NOT IMPLEMENTED |
-| Nhật ký | `audit_log` ghi lỗi chữ ký, phát lại, đăng nhập sai, lệnh điều khiển | `modules/audit/` | DONE |
+| Nhật ký | `audit_log` ghi lỗi chữ ký, phát lại, đăng nhập sai, lệnh điều khiển (10 category, có severity) | `modules/audit/` | DONE |
+| | Nhật ký không xoá được (append-only), role DB tách owner/app | — admin còn xoá được log | NOT IMPLEMENTED (V-05) |
 
 ### 5.6 Điểm yếu còn lại
 
-1. Secret và khoá LMK nằm dạng rõ trong bộ nhớ chip; chưa bật Flash/NVS Encryption, Secure Boot.
-2. Ghép nối thiết bị là thủ công (nạp `nvs_dev.csv`).
-3. Route cũ của Prototype vẫn mở để demo tấn công (`modules/legacy/`).
-4. Ack và sự kiện camera chưa có bộ đếm `ctr`; chuỗi ký lệnh Server → Gateway chưa theo dạng `v2|`; chữ ký Camera → Gateway không băm nội dung ảnh (chặng Gateway → Server thì có SHA-256 ảnh).
-5. Không có TLS giữa nginx/Backend/PostgreSQL bên trong mạng Docker.
-6. Rate limit lưu trong RAM của một tiến trình; ở dev không bật `TRUST_PROXY` nên mọi request qua nginx tính chung một IP.
-7. App Mobile chưa pin chứng chỉ; HSTS đang tắt để chạy `localhost`.
-8. OTA chưa ghi firmware.
+Theo audit 2026-11-22 (70/100, không Critical; mã V-xx trong [`reviews/SECURITY_AUDIT_2026-11-22.md`](reviews/SECURITY_AUDIT_2026-11-22.md), tổng hợp ở [`SECURITY_ARCHITECTURE.md`](SECURITY_ARCHITECTURE.md) §2.2):
+
+1. **Route cũ của Prototype** (`/api/auth`, `/api/devices`, `/api/users`, `/api/audit-log`) vẫn mount ở mọi môi trường để chạy `attack_demo*.sh`; chỉ kiểm "là nhân viên" nên Operator không có grant vẫn đọc/khoá thiết bị mọi nhà, JWT không có `token_version` (V-01, High).
+2. **Secret, khoá MQTT, LMK, mật khẩu Wi-Fi nằm dạng rõ trong bộ nhớ chip**; chưa bật Flash/NVS Encryption, Secure Boot, console UART/JTAG còn mở (V-02, High khi cầm được board).
+3. **Lạm quyền nội bộ**: Operator tự cấp grant có hiệu lực ngay và đặt lại được secret gateway đang chạy (V-03); Log Center và danh sách gateway không lọc theo grant (V-04); admin xoá được nhật ký, role app sở hữu DB (V-05).
+4. **Chữ ký còn hở**: ack, sự kiện camera, ảnh lên server chưa có `ctr` (V-12); lệnh OTA chỉ ký `job:version:ts`, không phủ checksum (V-06); chữ ký Camera → Gateway không băm nội dung ảnh (V-10); chuỗi ký lệnh Server → Gateway chưa theo dạng `v2|`.
+5. **ESP-NOW**: PMK mặc định, Node chỉ nhớ 8 `seq` gần nhất cho khung lệnh (V-09); ghép nối là thủ công (nạp `nvs_dev.csv`).
+6. **Hạ tầng**: dev mở cổng HTTP 5000/3001–3003 ra LAN (V-07); không CSP/HSTS cho web, console admin là `default_server` (V-08); không TLS giữa nginx/Backend/PostgreSQL trong mạng Docker; thu hồi chứng chỉ cần khởi động lại Broker (V-11).
+7. **Khác**: rate limit trong RAM một tiến trình (dev không bật `TRUST_PROXY` nên mọi request qua nginx tính chung một IP); giờ thiết bị theo SNTP không xác thực (V-14); App chưa ép `https://`, chưa pin chứng chỉ (V-15); không MFA cho admin (V-16); rule của thành viên đã rời nhà vẫn chạy (V-13); OTA chưa ghi firmware.
 
 ## 6. Authentication & Authorization Flow
 
@@ -1149,7 +1166,11 @@ flowchart TB
 | Đổi tên | có | có | — | — |
 | Xem / tạo tự động hoá | có | có | chỉ xem | — |
 | Sửa mọi luật tự động | có | chỉ luật mình tạo | — | — |
+| Hẹn giờ, Trợ lý AI ra lệnh | có | có | — | chỉ thiết bị được cấp |
+| Xem ảnh camera | có | có | có | chỉ camera được cấp |
+| Xem camera trực tiếp | có | có | có | — (đóng `4403`) |
 | Quản lý thành viên | có | — | — | — |
+| Rời nhà | — | có | có | có |
 
 Nguồn: `backend/src/modules/homes/domain/permissions.ts::ROLE_PERMISSIONS`, `access-policy.ts`, `devices/domain/device-access.ts`. Nhà bị tạm ngưng vẫn xem được nhưng không điều khiển được (`409 HOME_SUSPENDED`).
 

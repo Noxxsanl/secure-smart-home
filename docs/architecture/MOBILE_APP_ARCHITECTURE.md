@@ -1,698 +1,718 @@
 
-# MOBILE_APP_ARCHITECTURE.md
+# MOBILE_APP_ARCHITECTURE.md — Kiến trúc App Mobile (Flutter, khách hàng)
 
-> Thiết kế lại Mobile App — từ **UI mockup tĩnh (Flutter default template + 5 màn hình demo)** sang **ứng dụng chính thức của khách hàng trên nền tảng Smart Home thương mại**.
-> Vai trò biên soạn: Principal Mobile Architect / Principal UX Designer / Senior Flutter Developer / Smart Home Product Manager / Solution Architect.
-> Tài liệu **chỉ thiết kế — không viết code, không sửa code**. Ràng buộc chặt với 4 tài liệu đã có trong repo — **không lặp lại** mà tham chiếu:
-> - [`SMART_HOME_PRODUCT_ARCHITECTURE.md`](../SMART_HOME_PRODUCT_ARCHITECTURE.md) — nguyên tắc "User = Mobile only", Claim/Activation Flow (Phần 5-6), RBAC theo Home (Owner/Controller/Viewer/Guest — Phần 7), API `/api/mobile/**` (Phần 9.1).
-> - [`SMART_HOME_WIFI_PROVISIONING.md`](../firmware/SMART_HOME_WIFI_PROVISIONING.md) — WiFi Provisioning kỹ thuật (BLE/SoftAP, ESP-NOW, Key Hierarchy), Mobile UX (Phần 16).
-> - [`BACKEND_REFACTOR_SMARTHOME.md`](BACKEND_REFACTOR_SMARTHOME.md) — Auth Service (JWT+Refresh Token Mobile), MQTT Topic Design (Phần 10).
-> - [`BACKEND_REFACTOR_SMARTHOME.md`](BACKEND_REFACTOR_SMARTHOME.md) mục 18.6 — Recommendation Engine (Observe→Confirm), nguyên tắc AI không tự điều khiển.
+> **Phạm vi.** App Flutter **đang có** trong `mobile/` (đọc lại `lib/`, `test/`, `tool/check_architecture.dart`,
+> `pubspec.yaml` ngày 2026-11-24) và phần thiết kế đích **chưa làm** (ghi "**Chưa làm**", gom ở §18). Code là nguồn sự thật.
 >
-> Toàn bộ source code Mobile thực tế đã được đọc: `mobile/pubspec.yaml`, `mobile/lib/main.dart`, `app.dart`, `core/theme/app_theme.dart`, và toàn bộ 7 feature hiện có (`auth`, `home`, `rooms`, `notifications`, `profile`, `about`, `shell`) — tổng cộng 16 file Dart.
+> **Trạng thái kiểm chứng.** `flutter analyze` sạch, `dart run tool/check_architecture.dart` đạt, `flutter test` **236 test**
+> chạy trên backend giả trong bộ nhớ. **Chưa chạy trên điện thoại/máy ảo với backend thật, OpenAI thật hay phần cứng thật**
+> (bàn giao: `mobile/TIEP_TUC.md`).
 >
-> **Ghi chú (2026-09-23):** Phần 1 (hiện trạng) phản ánh code Mobile tại commit `407eb1d` (2026-07-11). Commit `dee7752` sau đó đã bổ sung mock data (phòng có thiết bị, `devices/`, `door/`, `mock_household`...) — nay là 26 file Dart / 9 feature; một số trích dẫn `file:line` ở mục 1.4–1.5 không còn khớp (VD phòng hard-code đã chuyển sang `rooms/data/mock_rooms.dart`, nút "Đăng xuất 123456" đã được sửa). Các kết luận kiến trúc (chỉ 2 dependency, không state management/networking/MQTT, `MockAuthService` gọi trực tiếp, điều hướng bằng `Navigator.push` thủ công) **vẫn đúng**.
+> **Đọc kèm.** Bảng module/route/quy ước: [`mobile/README.md`](../../mobile/README.md) · giải thích code: [docs/code/MOBILE.md](../code/MOBILE.md)
+> · API: [Backend](BACKEND_REFACTOR_SMARTHOME.md) §9.3 và [API_DESIGN](../API_DESIGN.md) · cổng web khách hàng có cùng
+> tính năng: [Frontend](FRONTEND_REFACTOR_SMARTHOME.md) §9.16.
+>
+> **Lịch sử.** Bản 2026-10 review app mockup tĩnh (không state management, không API, hard-code phòng/thiết bị, có cả màn
+> OTA Bluetooth của Operator) và thiết kế đích Clean Architecture + Riverpod + `go_router`. Từ 2026-11-01 app được viết lại
+> theo **module → feature** cùng ranh giới với backend/web; 2026-11-15 đạt tính năng tương đương cổng web khách hàng.
 
 ---
 
 ## MỤC LỤC
 
-1. [Đánh giá App hiện tại](#1-đánh-giá-app-hiện-tại)
-2. [Kiến trúc App mới](#2-kiến-trúc-app-mới)
-3. [User Journey](#3-user-journey)
-4. [Navigation](#4-navigation)
-5. [Information Architecture](#5-information-architecture)
+0. [Tóm tắt](#0-tóm-tắt)
+1. [Hiện trạng app](#1-hiện-trạng-app)
+2. [Kiến trúc app](#2-kiến-trúc-app)
+3. [Hành trình người dùng](#3-hành-trình-người-dùng)
+4. [Điều hướng](#4-điều-hướng)
+5. [Kiến trúc thông tin](#5-kiến-trúc-thông-tin)
 6. [Sitemap](#6-sitemap)
-7. [Wireframe dạng Text](#7-wireframe-dạng-text)
-8. [Component Tree](#8-component-tree)
-9. [Feature List](#9-feature-list)
-10. [API Flow](#10-api-flow)
-11. [MQTT Flow](#11-mqtt-flow)
-12. [Provision Flow](#12-provision-flow)
-13. [Claim Smart Home Flow](#13-claim-smart-home-flow)
-14. [AI Recommendation Flow](#14-ai-recommendation-flow)
-15. [Offline Flow](#15-offline-flow)
-16. [Push Notification Flow](#16-push-notification-flow)
-17. [Security Flow](#17-security-flow)
-18. [Roadmap phát triển](#18-roadmap-phát-triển)
+7. [Wireframe dạng chữ](#7-wireframe-dạng-chữ)
+8. [Cây component](#8-cây-component)
+9. [Danh sách tính năng](#9-danh-sách-tính-năng)
+10. [Luồng API](#10-luồng-api)
+11. [Luồng MQTT — vì sao app không dùng MQTT](#11-luồng-mqtt--vì-sao-app-không-dùng-mqtt)
+12. [Luồng provisioning Wi-Fi](#12-luồng-provisioning-wi-fi)
+13. [Luồng claim nhà](#13-luồng-claim-nhà)
+14. [Luồng AI: gợi ý thói quen và Trợ lý](#14-luồng-ai-gợi-ý-thói-quen-và-trợ-lý)
+15. [Luồng mất mạng](#15-luồng-mất-mạng)
+16. [Luồng thông báo](#16-luồng-thông-báo)
+17. [Luồng bảo mật](#17-luồng-bảo-mật)
+18. [Lộ trình](#18-lộ-trình)
 
 ---
 
-## 1. ĐÁNH GIÁ APP HIỆN TẠI
+## 0. TÓM TẮT
 
-### 1.1. Project Structure & Folder Structure
-
-```
-mobile/lib/
-├── main.dart                 runApp(MyApp())
-├── app.dart                   MaterialApp, home: LoginPage() cứng
-├── core/theme/app_theme.dart  1 file duy nhất — ColorScheme.fromSeed(Colors.blue)
-└── features/
-    ├── auth/            data/mock_auth_service.dart, models/mock_user.dart, presentation/pages/login_page.dart
-    ├── home/            presentation/pages/home_page.dart
-    ├── rooms/           models/room.dart, presentation/{pages/{room_list,room_detail},widgets/room_card}.dart
-    ├── notifications/   presentation/pages/notification_page.dart
-    ├── profile/         presentation/pages/profile_page.dart
-    ├── about/           presentation/pages/about_page.dart
-    └── shell/           presentation/{pages/app_shell_page, widgets/bottom_nav_bar}.dart
-```
-
-**Nhận xét cấu trúc:** Đây **đã là** cấu trúc feature-first (`features/<domain>/{data,models,presentation}`) — đúng định hướng, đáng giữ nguyên nguyên tắc tổ chức này khi mở rộng. Tuy nhiên cấu trúc con **không nhất quán giữa các feature**: `auth` có `data/` + `models/`, `rooms` chỉ có `models/`, còn `home`/`notifications`/`profile`/`about` **chỉ có `presentation/`** — không có bất kỳ feature nào có đủ 3 tầng `data/domain/presentation` đúng nghĩa Clean Architecture.
-
-### 1.2. `pubspec.yaml` — bằng chứng rõ nhất về mức độ "mockup"
-
-Toàn bộ dependency: `flutter`, `cupertino_icons`. **Không có bất kỳ package nào** cho: state management (Provider/Riverpod/Bloc), networking (`http`/`dio`), MQTT (`mqtt_client`), push notification (`firebase_messaging`), camera/video (`camera`/`video_player`), biometric (`local_auth`), secure storage (`flutter_secure_storage`), routing (`go_router`), QR scan (`mobile_scanner`), BLE (`flutter_blue_plus`). Đây không phải là thiếu sót cần "sửa" — đây là **bằng chứng xác nhận app hiện tại đúng là 1 bản UI prototype thuần tuý**, đúng như `00_PROJECT_ANALYSIS_SMARTHOME.md` mục 1.5.#16 đã kết luận.
-
-### 1.3. Architecture
-
-Không có kiến trúc phân lớp nào. `MockAuthService` (`mock_auth_service.dart`) là 1 class `static` chứa 1 tài khoản hard-code (`admin@smarthome.local`/`admin123`), được `LoginPage` import và gọi **trực tiếp** (`login_page.dart:29`) — không qua interface/repository, không thể thay thế bằng implementation thật (gọi API) mà không sửa `LoginPage`. Vi phạm Dependency Inversion ngay ở tầng nhỏ nhất của app.
-
-### 1.4. Navigation
-
-100% dùng `Navigator.of(context).push(MaterialPageRoute(...))` thủ công (`login_page.dart:46-50`, `room_list_page.dart:50-55`) — không có route table, không có tên route, không dùng `go_router`/`auto_route`. **Hệ quả nghiêm trọng nhất:** không có cách nào để **deep link** — không thể mở thẳng "màn hình chi tiết thiết bị X" từ 1 push notification (chặn cứng yêu cầu ở Phần 16), không thể xử lý "quay lại đúng màn hình" khi app bị kill và mở lại từ notification.
-
-### 1.5. UI / UX
-
-| Vấn đề | Vị trí |
+| Khía cạnh | Hiện trạng |
 |---|---|
-| 4 phòng hard-code cứng trong code (`Room(name: 'Phòng khách', ...)`), không có dữ liệu thật | `room_list_page.dart:10-15` |
-| Mọi phòng đều rỗng — không có thiết bị nào bên trong | `room_detail_page.dart:27` — text tĩnh "Chưa có thiết bị nào trong phòng này" |
-| Notification Page là màn hình tĩnh, không danh sách, không phân loại | `notification_page.dart:30` — text tĩnh "Bạn chưa có thông báo mới" |
-| **Lẫn vai trò Operator vào App khách hàng** | `about_page.dart:49-70` — nút "Kết nối Bluetooth" để OTA **Gateway** (hành vi kỹ thuật viên/Operator), không phải hành vi khách hàng cuối — vi phạm trực tiếp nguyên tắc "App này dành cho khách hàng, không phải công cụ kỹ thuật" đã nêu trong yêu cầu |
-| Text debug/lỗi sót lại chưa dọn | `profile_page.dart:36` — nút ghi "Đăng xuất **123456**" (rõ ràng là placeholder debug, không phải nội dung chủ đích) |
-| Hard-code "Hello Admin" bất kể vai trò thật | `home_page.dart:24` — không phản ánh đúng user (vì hệ thống mock chỉ có 1 tài khoản admin, chưa từng thử với vai trò khác) |
-| Theme mặc định Material 3 seed xanh dương | `app_theme.dart:7` — không có dark mode, không theo tone màu thương hiệu (Đỏ/Cam/Vàng/Xám) yêu cầu cho platform |
-
-### 1.6. Performance / Scalability / Maintainability
-
-Không áp dụng được ở mức độ hiện tại vì **không có dữ liệu động, không có network call nào** — mọi màn hình render tức thời từ hằng số cứng. Về Maintainability: cấu trúc feature-first là điểm khởi đầu tốt, nhưng thiếu tách `domain`/`data` khiến khi thêm API thật sẽ phải viết lại gần như toàn bộ logic trong các file `presentation/pages/*.dart` hiện tại (UI và logic gọi dữ liệu đang trộn lẫn hoàn toàn — ví dụ `_handleLogin()` trong `login_page.dart:26-51` vừa validate form, vừa gọi service, vừa điều hướng, vừa hiển thị lỗi — tất cả trong 1 hàm của Widget).
-
-### 1.7. Clean Architecture / State Management
-
-Không tuân thủ Clean Architecture (không Entity/UseCase/Repository interface). State Management chỉ là `setState` cục bộ trong `StatefulWidget` (`_AppShellPageState._selectedIndex`, `_LoginPageState._isPasswordVisible`) — không có state toàn cục nào (theme, phiên đăng nhập, Smart Home đang chọn, trạng thái kết nối mạng) được chia sẻ xuyên suốt app; `MockUser user` hiện tại được truyền tay qua constructor giữa các trang (`AppShellPage(user: user)` → `HomePage(user: user)` → ...) — cách làm này **không mở rộng được** khi cần nhiều nguồn state độc lập (Auth state, Home state, Connectivity state, Theme state) cùng tồn tại.
-
-### 1.8. API / MQTT / Push Notification / Camera
-
-Cả 4 mục này **hoàn toàn không tồn tại** trong code hiện tại (đã xác nhận qua `pubspec.yaml` không có dependency tương ứng — mục 1.2).
-
-### 1.9. Bảng tổng hợp vấn đề
-
-| # | Vấn đề | Mức độ |
-|---|---|---|
-| 1 | Không có state management, network, MQTT, push, camera nào | Nghiêm trọng — cần xây từ đầu |
-| 2 | Navigation không hỗ trợ deep link | Nghiêm trọng — chặn Push Notification Action |
-| 3 | Cấu trúc feature không nhất quán (thiếu domain/data ở hầu hết feature) | Cao |
-| 4 | Lẫn vai trò Operator (OTA Bluetooth) vào App khách hàng | Cao — sai định hướng sản phẩm |
-| 5 | Rooms/Devices hard-code, không có mô hình dữ liệu thật nối Backend | Nghiêm trọng |
-| 6 | Text debug sót lại ("Đăng xuất 123456") | Thấp |
-| 7 | Theme không có dark mode, không theo tone màu thương hiệu | Trung bình |
-| 8 | `MockAuthService` phụ thuộc cứng, không qua interface | Cao (chặn viết test, chặn thay API thật) |
+| Đối tượng | Khách hàng (role `USER`), cùng tính năng với cổng web `apps/user` |
+| Stack | Flutter (Dart SDK ^3.12), `flutter_riverpod` 3 (state + DI), `http`, `flutter_secure_storage`, `web_socket_channel`, `mobile_scanner` (QR), `record` (ghi âm) |
+| Tổ chức mã | `lib/{app, core, mock, modules}`; **7 module** `auth, homes, devices, automation, notifications, ai, realtime` mỗi module `{domain, data, application, ui, features}` + barrel `<m>.dart`; luật A1–A6 kiểm bằng `dart run tool/check_architecture.dart` |
+| Kênh backend | REST `/api/mobile/**` (Bearer access 15 phút + refresh 30 ngày xoay vòng, single-flight), WebSocket `/api/mobile/ws` (sự kiện) và `/api/mobile/cameras/:id/live` (camera), Trợ lý `/api/agent/**` qua nginx |
+| Không MQTT | Cấm bằng luật A6 (bất biến 7) |
+| Chạy không backend | `--dart-define=USE_MOCK=true`: mọi repository chạy trên `mock/mock_backend.dart` (nhà demo giống web) |
+| Tính năng | Đăng nhập (email/mã người dùng), nhà/phòng/thiết bị, điều khiển lạc quan (đèn, quạt, rèm 3 mức, điều hoà 16–30 °C + học mã IR), camera (ảnh + trực tiếp), hẹn giờ một lần, tự động hoá + gợi ý, thông báo, thành viên/lời mời, claim bằng mã/QR, Trợ lý AI giữ-để-nói |
+| Chưa làm | Chạy trên máy thật; push FCM/APNs; provisioning Wi-Fi/ghép Node; `go_router` + deep link; tự đặt lại mật khẩu; mở khoá sinh trắc; dark mode; chỉ chấp nhận HTTPS ở bản release |
 
 ---
 
-## 2. KIẾN TRÚC APP MỚI
+## 1. HIỆN TRẠNG APP
 
-### 2.1. Clean Architecture 3 lớp — áp dụng nhất quán cho MỌI feature
+### 1.1. Cấu trúc thư mục
 
-```mermaid
-flowchart TB
-    subgraph PRES["Presentation"]
-        UI["Widget (UI thuần, không business logic)"]
-        STATE["State Notifier / Controller\n(Riverpod Provider)"]
-    end
-    subgraph DOMAIN["Domain (thuần Dart, không phụ thuộc Flutter/network)"]
-        ENTITY["Entity (Room, Device, SmartHome, Automation...)"]
-        USECASE["UseCase (ClaimHomeUseCase, TurnOnDeviceUseCase...)"]
-        REPOIF["Repository Interface"]
-    end
-    subgraph DATA["Data"]
-        REPOIMPL["Repository Implementation"]
-        REMOTE["Remote DataSource (REST API — Dio)"]
-        LOCAL["Local DataSource (secure storage, cache DB)"]
-        WS["Realtime DataSource (WebSocket Gateway — Phần 11)"]
-    end
-    UI --> STATE --> USECASE --> REPOIF
-    REPOIMPL -.->|"implements"| REPOIF
-    REPOIMPL --> REMOTE & LOCAL & WS
+```
+mobile/
+├── pubspec.yaml
+├── tool/check_architecture.dart    luật A1–A6
+├── test/                           20 file, 236 test (đơn vị + widget, backend giả)
+└── lib/
+    ├── main.dart                   runApp(ProviderScope(child: SmartHomeApp()))
+    ├── app/                        composition root — nơi DUY NHẤT biết trang của mọi module
+    │   ├── app.dart                MaterialApp: theme, home = AppRoot, onGenerateRoute = router
+    │   ├── router.dart             ghép route có tên: authRoute ?? homesRoute ?? devicesRoute …
+    │   ├── app_root.dart           splash → đăng nhập → onboarding (chưa có nhà) → shell
+    │   ├── shell/                  app_shell_page (4 tab + nút mic giữa), bottom_nav_bar, shell_providers
+    │   └── realtime_controller.dart  nhận sự kiện WS → đổ vào notifier của module; WS rớt → poll REST 15 s
+    ├── core/                       không phụ thuộc module
+    │   ├── config/                 app_config.dart (--dart-define), trusted_ca_io.dart (tin CA nội bộ)
+    │   ├── network/                api_client.dart, api_exception.dart, error_messages.dart, network_providers.dart
+    │   ├── realtime/               realtime_source.dart (WebSocket + backoff 1→30 s)
+    │   ├── storage/                session_storage.dart (flutter_secure_storage)
+    │   ├── navigation/             app_routes.dart (tên route, tham số, AppNavigation)
+    │   ├── theme/                  app_theme.dart (AppColors, ThemeData sáng)
+    │   ├── widgets/                app_feedback, app_widgets, async_views, circular_gauge, option_picker, settings_tile
+    │   └── utils/                  home_time.dart (giờ theo múi giờ NHÀ), png_encoder.dart (ảnh camera giả)
+    ├── mock/                       mock_backend.dart, mock_providers.dart, mock_realtime_source.dart
+    └── modules/<m>/                <m>.dart (barrel) · <m>_module.dart (trang cho app/) · domain/ · data/ · application/ · ui/ · features/
 ```
 
-**Nguyên tắc:** mỗi domain (Homes, Devices, Automation, Camera...) là một module `modules/<m>/` có đủ 3 lớp — `domain/` (entity, repository interface), `data/` (mapper, remote + mock repository), presentation tách thành `application/` (provider/notifier Riverpod), `ui/` (widget dùng chung) và `features/<màn hình>/` — thay thế cấu trúc thiếu nhất quán ở mục 1.1. Module khác chỉ dùng qua barrel `<m>.dart`; chi tiết ở Phần 8 và `mobile/README.md`.
+### 1.2. `pubspec.yaml`
 
-### 2.2. State Management — chọn Riverpod
+| Package | Dùng cho |
+|---|---|
+| `flutter_riverpod` ^3.4 | State (`Notifier`, `AsyncNotifier`, `.family`, `.autoDispose`) + DI (override khi test) |
+| `http` ^1.6 | REST (`ApiClient`) |
+| `flutter_secure_storage` ^11.2 | Access/refresh token (Keychain iOS, Keystore Android) |
+| `web_socket_channel` ^3.0 | `/api/mobile/ws`, camera trực tiếp |
+| `mobile_scanner` ^7.4 | Quét QR kích hoạt nhà |
+| `record` ^7.2 | Ghi âm PCM 16 kHz cho Trợ lý |
+| `flutter_lints` ^6 (dev) | Lint |
 
-| Tiêu chí | Riverpod | Bloc |
-|---|---|---|
-| Boilerplate | Ít hơn — không cần class Event/State riêng cho mọi tương tác nhỏ | Nhiều hơn — phù hợp team quen tư duy event-driven nghiêm ngặt |
-| Dependency Injection | Có sẵn qua `Provider`/`ref.watch` — không cần thư viện DI riêng | Cần kết hợp `get_it`/`injectable` |
-| Test | Dễ override provider trong test | Cần mock Bloc/Cubit riêng |
-| Phù hợp luồng realtime (MQTT relay qua WebSocket) | `StreamProvider`/`AsyncNotifier` xử lý tự nhiên | `Bloc` với `Stream` cũng làm được nhưng nhiều boilerplate hơn |
-| Kế thừa từ code hiện tại | Thay thế toàn bộ `setState` hiện có — không có gì để giữ lại | — |
+Không có: MQTT (cấm), Firebase/FCM, `go_router`, thư viện biểu đồ ngoài (biểu đồ số đo vẽ bằng widget của app).
 
-**Quyết định:** dùng **Riverpod** (kèm `flutter_riverpod` + `riverpod_generator` cho compile-safe code) làm state management chính thức — phù hợp nhất với khối lượng state đa dạng, nhiều nguồn (Auth/Home/Device/Realtime/Automation/AI Recommendation) mà app cần quản lý đồng thời.
+### 1.3. Kiến trúc
 
-### 2.3. Repository Pattern — 1 repository / domain, không phụ thuộc trực tiếp API cụ thể
+Module → feature giống backend và web (cùng tên module), mỗi module 5 lớp `domain → data → application → ui → features`
+(§2). Repository là interface ở `domain/`, có hai cài đặt `Remote*` và `Mock*` ở `data/`; `application/` chọn theo
+`AppConfig.useMock`.
 
-| Repository | Domain | Nguồn dữ liệu |
-|---|---|---|
-| `AuthRepository` | Đăng nhập/đăng ký/refresh token/biometric | REST `/api/mobile/auth/**` + Secure Storage |
-| `SmartHomeRepository` | Danh sách nhà, chi tiết nhà, claim | REST `/api/mobile/**` |
-| `RoomRepository` | CRUD phòng | REST |
-| `DeviceRepository` | Danh sách/chi tiết/điều khiển thiết bị | REST (lệnh) + Realtime DataSource (trạng thái) |
-| `AutomationRepository` | Rule/Scene | REST |
-| `NotificationRepository` | Danh sách thông báo, đánh dấu đã đọc | REST + Push (FCM) |
-| `CameraRepository` | Snapshot, live view URL, lịch sử | REST + Object Storage URL |
-| `RecommendationRepository` | Đề xuất AI | REST |
-| `ProvisionRepository` | WiFi Provisioning, Pairing | Local API (BLE/SoftAP — Phần 12) + REST (đồng bộ trạng thái) |
+### 1.4. Điều hướng
+
+`Navigator` + **route có tên** (`core/navigation/app_routes.dart`) cho màn mở từ module khác; `app/router.dart` chuyển tên
+route tới `<m>Route(settings)` của module chủ. Thanh đáy 4 tab + nút mic Trợ lý ở giữa (§4). `go_router` và deep link:
+**chưa làm**.
+
+### 1.5. Giao diện
+
+| Mục | Hiện trạng |
+|---|---|
+| Theme | Material, `AppTheme.light` — màu chính xanh `#3A5CFF`, nền `#F4F6FC`, thành công `#1FA971`, cảnh báo `#F59E0B`, lỗi `#E5484D` (`core/theme/app_theme.dart`) |
+| Dark mode | **Chưa làm** (chỉ theme sáng) |
+| Ngôn ngữ | Tiếng Việt toàn bộ; lỗi qua `userMessageFor` |
+| Thành phần chung | `async_views` (đang tải / lỗi / trống), `app_feedback` (snackbar), `circular_gauge` (nhiệt độ điều hoà), `option_picker`, `settings_tile` |
+| Đồng bộ với web | Cùng luồng và cùng tên tính năng; màu thương hiệu khác web (web dùng cam `#F4600E`) — **chưa thống nhất** |
+
+### 1.6. Hiệu năng, mở rộng, bảo trì
+
+- Provider `.autoDispose` giải phóng state khi rời màn; `.family` theo `deviceId`/`homeId`.
+- Một chỗ nhận sự kiện realtime (`realtime_controller.dart`) → không có nhiều kết nối WS song song.
+- Thêm feature: tạo `features/<f>/`, provider ở `application/`, kèm mock; route có tên nếu mở từ nơi khác (mobile README §5).
+- Luật kiến trúc chạy trong CI cùng `flutter analyze` và `flutter test`.
+
+### 1.7. State management
+
+Riverpod 3: `homesProvider`, `currentHomeProvider`, `homeOverviewProvider` (homes), `PendingCommandsNotifier`,
+`SetpointDraftsNotifier` (devices), provider Trợ lý (ai)… Màn hình chỉ `ref.watch` để đọc và gọi notifier để hành động —
+không tự gọi HTTP. Test override qua `ProviderScope(overrides: […])`: `appConfigProvider`, `sessionStorageProvider`,
+`mockBackendProvider`, `realtimeEnabledProvider`, `qrScannerBuilderProvider`, `<x>RepositoryProvider`.
+
+### 1.8. API, realtime, push, camera
+
+| Mục | Hiện trạng |
+|---|---|
+| REST | `ApiClient` Bearer + refresh single-flight (§17) |
+| Realtime | WebSocket `/api/mobile/ws` (khung `auth` đầu tiên), sự kiện `device_state`, `telemetry`, `notification`, `camera_snapshot`, `home_changed` |
+| Push | **Chưa làm** (FCM/APNs) — thông báo chỉ đến khi app đang mở (qua WS) |
+| Camera | Ảnh qua `ApiClient.getBytes` (kèm Bearer); trực tiếp qua `/api/mobile/cameras/:id/live` |
+
+### 1.9. Đối chiếu 8 vấn đề của app mockup cũ
+
+| # | Vấn đề (2026-10) | Trạng thái | Hiện trạng |
+|---|---|---|---|
+| 1 | Không có state management, network, MQTT, push, camera | **Phần lớn đã xử lý** | Riverpod, `ApiClient`, WebSocket, camera; MQTT cố ý không dùng; push chưa |
+| 2 | Không hỗ trợ deep link | **Chưa** | Route có tên nội bộ; chưa `go_router`/deep link |
+| 3 | Cấu trúc feature không nhất quán | **Đã xử lý** | 7 module cùng khuôn 5 lớp, luật A1–A6 |
+| 4 | Lẫn vai trò Operator (OTA Bluetooth) | **Đã xử lý** | Đã gỡ; app chỉ cho khách |
+| 5 | Phòng/thiết bị hard-code | **Đã xử lý** | Dữ liệu thật từ API (hoặc backend giả có cùng hợp đồng) |
+| 6 | Text debug sót lại | **Đã xử lý** | |
+| 7 | Không dark mode, không theo màu thương hiệu | **Chưa** | Theme sáng, màu riêng của app |
+| 8 | `MockAuthService` phụ thuộc cứng | **Đã xử lý** | Interface + Remote/Mock, override khi test |
 
 ---
 
-## 3. USER JOURNEY
+## 2. KIẾN TRÚC APP
+
+### 2.1. Năm lớp trong một module
+
+```
+modules/devices/
+├── devices.dart              barrel — cửa ra DUY NHẤT: domain/, application/, ui/, data/*_mapper.dart
+├── devices_module.dart       trang cho app/ + devicesRoute(settings) — CHỈ app/ import
+├── domain/                   entity (Device, CameraSnapshot…), interface DeviceRepository, logic thuần (ac_codes…)
+├── data/                     device_mapper.dart (JSON ↔ entity), device_remote_repository.dart, device_mock_repository.dart,
+│                             camera_live_ws_source.dart, camera_live_mock_source.dart
+├── application/              device_providers.dart, device_control_providers.dart, camera_live_providers.dart
+├── ui/                       DeviceTile, DeviceRow, CameraCard, DeviceListView (dùng ở ≥ 2 nơi)
+└── features/
+    ├── device_list/          trang "Thiết bị"
+    └── device_detail/        chi tiết: điều khiển theo loại, biểu đồ, hẹn giờ, camera
+```
+
+| Lớp | Được import | Vai trò |
+|---|---|---|
+| `domain/` | domain (+ `core/utils/`) | Entity, interface repository, logic thuần (mô tả luật, chuẩn hoá mã claim, bitmask IR) |
+| `data/` | domain, data | Mapper JSON ↔ entity, repository Remote/Mock, nguồn WS |
+| `application/` | domain, data, application | Provider/notifier; chọn Remote hay Mock |
+| `ui/` | domain, application, ui | Widget dùng chung |
+| `features/<f>` | domain, application, ui, chính nó | Một màn hình + màn con chỉ nó mở |
+
+### 2.2. Riverpod
+
+| Khái niệm | Ví dụ | Ý nghĩa |
+|---|---|---|
+| `Provider` | `deviceRepositoryProvider`, `apiClientProvider` | Tạo một lần, ai cần thì `watch` |
+| `Notifier` / `AsyncNotifier` | `PendingCommandsNotifier`, `homesProvider` | State đổi được; màn hình tự vẽ lại |
+| `.family` / `.autoDispose` | provider theo `deviceId` | State theo tham số; tự huỷ khi không còn ai dùng |
+
+### 2.3. Repository Remote / Mock
+
+```dart
+final deviceRepositoryProvider = Provider<DeviceRepository>((ref) {
+  final config = ref.watch(appConfigProvider);
+  if (config.useMock) return MockDeviceRepository(ref.watch(mockBackendProvider));
+  return RemoteDeviceRepository(ref.watch(apiClientProvider));
+});
+```
+
+- `test/contract_mapping_test.dart` kiểm mapper khớp hợp đồng API (cùng JSON mẫu backend trả).
+- Backend giả: `user01@smarthome.local` có một nhà "Nhà của Nguyễn Hoàng Đạt" (Gateway, phòng "Phòng khách" với cảm biến,
+  đèn, quạt, rèm, điều hoà; phòng "Camera"), thành viên Lan (CONTROLLER), Hoa (VIEWER), lời mời GUEST Minh, quy tắc, gợi ý,
+  thông báo, hẹn giờ mẫu; camera giả 5 ảnh + luồng ~5 hình/giây (ảnh vẽ bằng Dart, mã hoá PNG thuần → chạy trong widget test).
+- Quy ước: feature mới **luôn kèm mock**.
+
+### 2.4. Module và phụ thuộc
+
+| Module | Backend / web tương ứng | Feature | Công khai thêm qua barrel |
+|---|---|---|---|
+| `auth` | `identity` / `@shh/auth` | splash, login (+ Quên mật khẩu), register, profile (sửa hồ sơ, đổi mật khẩu, giới thiệu) | — |
+| `homes` | `homes` / `@shh/homes` | onboarding, home_dashboard (+ sheet đổi nhà, Điều khiển nhanh, mục Camera), room_detail, members, my_invitations, claim (+ quét QR) | `roomIcon`, mapper |
+| `devices` | `devices`, `telemetry`, `control`, `camera` / `@shh/devices`, `@shh/telemetry` | device_list, device_detail | `DeviceTile`, `DeviceRow`, `CameraCard`, `DeviceListView`, lệnh điều khiển |
+| `automation` | `automation`, `recommendations`, `schedules` / `@shh/automation` | rules, schedules | `SuggestionCard`, mục Hẹn giờ ở chi tiết thiết bị |
+| `notifications` | `notifications` | notification_center | mapper |
+| `ai` | `agent` + dịch vụ `agent/` / `@shh/ai` | assistant | provider Trợ lý, `AgentReply`, `AssistantNavMic` |
+| `realtime` | `realtime` | — | `realtimeSourceProvider`, `parseRealtimeEvent` |
+
+Phụ thuộc qua barrel (grep import thật): `homes` → auth, devices, automation, notifications, realtime · `devices` → auth,
+homes, automation · `automation` → auth, devices, homes · `ai` → auth, homes, devices, automation, notifications ·
+`notifications` → auth, homes · `auth` → homes · `realtime` → devices, notifications. Vòng import hợp lệ trong Dart.
+
+### 2.5. Luật kiến trúc (`dart run tool/check_architecture.dart`)
+
+| Mã | Luật |
+|---|---|
+| A1 | Tầng: `core/` → core · `mock/` → core, mock, barrel module · `modules/` → core, mock (chỉ từ `data/`, `application/`), module khác qua barrel · `app/` → core, app, barrel + `<m>_module.dart` (không dùng mock) |
+| A2 | Module khác chỉ qua `modules/<m>/<m>.dart`; `<m>_module.dart` chỉ `app/` import |
+| A3 | Hướng phụ thuộc 5 lớp như §2.1; barrel không công khai repository |
+| A4 | Feature không import feature khác; màn mở từ nhiều nơi → route có tên |
+| A5 | Trong `lib/` dùng import tương đối |
+| A6 | Không package MQTT (bất biến 7) |
+
+---
+
+## 3. HÀNH TRÌNH NGƯỜI DÙNG
+
+```mermaid
+flowchart LR
+  A["Mở app"] --> B{"Có phiên lưu?"}
+  B -- "có, refresh OK" --> D{"Có nhà?"}
+  B -- "không" --> C["Đăng nhập / Đăng ký"] --> D
+  D -- "chưa" --> E["Onboarding:<br/>nhập mã / quét QR / lời mời"] --> F
+  D -- "có" --> F["Trang chủ nhà đang chọn"]
+  F --> G["Điều khiển nhanh / Thiết bị / Camera"]
+  F --> H["Tự động: Hẹn giờ | Tự động hoá"]
+  F --> I["Mic: Trợ lý AI"]
+```
+
+| Bước | Màn | Ghi chú |
+|---|---|---|
+| 1 | Splash | Đọc phiên trong secure storage, thử refresh; lỗi mạng → nút Thử lại / Đăng xuất |
+| 2 | Đăng nhập | Email hoặc mã người dùng (`ten#1234`); Quên mật khẩu = hướng dẫn (chưa tự đặt lại) |
+| 3 | Onboarding | Chưa có nhà: claim bằng mã/QR hoặc mở "Lời mời của tôi" |
+| 4 | Trang chủ | Thống kê, gợi ý, Điều khiển nhanh, Camera; sheet đổi nhà |
+| 5 | Điều khiển | Lạc quan + hoàn tác; theo `appliance` |
+| 6 | Hẹn giờ / Tự động | Tab Tự động có 2 tab con |
+| 7 | Trợ lý | Giữ mic để nói, thả để gửi |
+| 8 | Hồ sơ | Thành viên, lời mời, thêm nhà, đổi mật khẩu, đăng xuất |
+
+---
+
+## 4. ĐIỀU HƯỚNG
+
+### 4.1. Navigator + route có tên (hiện tại) — `go_router` (đích)
+
+| Route | Tham số | Module dựng trang | Mở từ |
+|---|---|---|---|
+| `register` | — | auth | đăng nhập |
+| `claim` | — | homes | onboarding, sheet đổi nhà, hồ sơ |
+| `myInvitations` | — | homes | onboarding, sheet đổi nhà, hồ sơ |
+| `members` | `({int homeId})` | homes | hồ sơ |
+| `roomDetail` | `({int homeId, int roomId})` | homes | trang Thiết bị (chạm tên phòng) |
+| `deviceDetail` | `({int homeId, int deviceId})` | devices | trang chủ, chi tiết phòng |
+| `cameraLive` | `({int homeId, int deviceId})` | devices | trang chủ (nút "Xem trực tiếp", tự phát) |
+| `deviceList` | — | devices | trang chủ ("Tất cả thiết bị") |
+
+`AppRoot` đổi màn theo `AuthStatus` (`checking` → Splash, `failed` → Splash có Thử lại, `unauthenticated` → Đăng nhập,
+`authenticated` → Onboarding hoặc Shell); phiên kết thúc thì `popUntil(first)` để không còn màn dữ liệu cũ.
+
+**Chưa làm:** chuyển sang `go_router` (chỉ chạm `core/navigation`, `<m>Route`, `app/router.dart`).
+
+### 4.2. Thanh điều hướng đáy
+
+```
+┌──────────┬──────────┬────(🎤)────┬──────────┬──────────┐
+│ Trang chủ│  Tự động │  Trợ lý    │ Thông báo│  Hồ sơ   │
+└──────────┴──────────┴────────────┴──────────┴──────────┘
+```
+
+4 tab (key `nav-<nhãn>`) + nút mic Trợ lý giữa thanh (key `assistant-mic`, mép thanh nhô cong ôm nút). Đã bỏ tab "Phòng"
+của bản cũ — phòng mở từ trang Thiết bị.
+
+### 4.3. Deep link — **Chưa làm**
+
+Đích: `smarthome://home/<id>/device/<id>`, `…/schedules`, `…/agent/requests/<id>` để thông báo đẩy mở đúng màn (phụ thuộc
+FCM/APNs §16 và `go_router`).
+
+---
+
+## 5. KIẾN TRÚC THÔNG TIN
 
 ```mermaid
 flowchart TD
-    A["Tải App"] --> B["Đăng ký / Đăng nhập"]
-    B --> C{"Đã có Smart Home?"}
-    C -- "Chưa" --> D["Claim Smart Home\n(Scan QR / Nhập mã)"]
-    D --> E["Setup WiFi cho Gateway"]
-    E --> F["Pair Devices\n(tự động dò trong kit)"]
-    F --> G["Home Dashboard"]
-    C -- "Rồi" --> G
-    G --> H["Khám phá Rooms & Devices"]
-    H --> I["Tạo/Dùng Automation & Scene"]
-    I --> J["Nhận Notification"]
-    J --> K{"Đủ dữ liệu hành vi?"}
-    K -- "Có (sau vài tuần)" --> L["AI Recommendation\nAccept/Decline/Later"]
-    K -- "Chưa" --> G
-    L --> M["Automation Rule mới\n(nếu Accept)"]
-    G --> N["Family — mời thành viên"]
-    G --> O["Settings & Profile"]
+  U["Tài khoản"] --> H["Nhà (chọn 1)"]
+  H --> R["Phòng"] --> D["Thiết bị: đèn, quạt, rèm, điều hoà, cảm biến"]
+  H --> C["Camera"]
+  H --> S["Hẹn giờ một lần"]
+  H --> A["Tự động hoá + gợi ý"]
+  H --> N["Thông báo"]
+  H --> M["Thành viên & lời mời"]
+  U --> P["Hồ sơ, đổi mật khẩu"]
 ```
 
----
-
-## 4. NAVIGATION
-
-### 4.1. `go_router` — thay thế `Navigator.push` thủ công
-
-| Stack | Route | Guard |
-|---|---|---|
-| **Auth Stack** | `/login`, `/register`, `/verify-otp`, `/forgot-password` | Chưa đăng nhập |
-| **Onboarding Stack** | `/claim-home`, `/provision-wifi`, `/pair-devices` | Đã đăng nhập, chưa có Home nào |
-| **Main Shell (Bottom Nav)** | `/home`, `/rooms`, `/automation`, `/notifications`, `/profile` | Đã đăng nhập + đã có ≥1 Home |
-| **Chi tiết (push trên Shell)** | `/rooms/:roomId`, `/devices/:deviceId`, `/camera/:deviceId`, `/family`, `/settings/**` | Kế thừa guard Main Shell |
-
-Hiện trạng (2026-11-01): chưa dùng `go_router`; trang mở từ feature khác đi qua named route của `Navigator` (`core/navigation/app_routes.dart`, mỗi module dựng trang của mình trong `<m>_module.dart`, `app/router.dart` ghép), guard do `app/app_root.dart` đảm nhiệm. Chuyển sang `go_router` chỉ chạm các file đó.
-
-### 4.2. Bottom Navigation mới (thay thế 5 tab hiện tại)
-
-| Hiện tại | Mới | Lý do đổi |
-|---|---|---|
-| Home / Room / Notifications / **About** / Profile | Home / Room / **Automation** / Notifications / Profile | "About" (thông tin ứng dụng, kèm cả nút OTA Bluetooth sai đối tượng — mục 1.5) chuyển vào `Settings` (truy cập từ Profile), nhường chỗ tab cho "Automation" — chức năng lõi khách hàng dùng hàng ngày, xứng đáng ở bottom nav hơn "About" |
-
-### 4.3. Deep Link
-
-`go_router` hỗ trợ path pattern nhận từ Push Notification payload (Phần 16): `smarthome://devices/42` (Motion Detected → mở thẳng Camera của thiết bị đó), `smarthome://recommendations/17` (AI Recommendation → mở thẳng card đề xuất).
-
----
-
-## 5. INFORMATION ARCHITECTURE
-
-```mermaid
-flowchart TD
-    ROOT["Mobile App"]
-    ROOT --> AUTH["Auth"]
-    ROOT --> ONB["Onboarding"]
-    ROOT --> HOME["Home Dashboard"]
-    ROOT --> ROOMS["Rooms"]
-    ROOT --> AUTO["Automation & Scene"]
-    ROOT --> NOTIF["Notifications"]
-    ROOT --> PROFILE["Profile"]
-
-    AUTH --> A1["Register/Login"]
-    AUTH --> A2["Verify OTP"]
-    AUTH --> A3["Forgot Password"]
-    AUTH --> A4["Biometric Setup"]
-
-    ONB --> O1["Claim Home (QR/Code)"]
-    ONB --> O2["WiFi Provisioning"]
-    ONB --> O3["Pair Devices"]
-
-    HOME --> H1["Weather/Temperature/Humidity"]
-    HOME --> H2["Gateway Status"]
-    HOME --> H3["Quick Scene"]
-    HOME --> H4["Favorite Devices"]
-    HOME --> H5["Camera Preview"]
-    HOME --> H6["Recent Activities"]
-    HOME --> H7["AI Recommendation Card"]
-
-    ROOMS --> R1["Room List"]
-    R1 --> R2["Room Detail"]
-    R2 --> R3["Device Control"]
-    R2 --> R4["Camera Live View"]
-
-    AUTO --> AU1["Rule List (IF/THEN)"]
-    AUTO --> AU2["Rule Builder"]
-    AUTO --> AU3["Scene List"]
-    AUTO --> AU4["Scene Builder"]
-
-    PROFILE --> P1["Thông tin cá nhân"]
-    PROFILE --> P2["Smart Home đang sở hữu/tham gia"]
-    PROFILE --> P3["Family & Members"]
-    PROFILE --> P4["Settings"]
-    P4 --> P4a["WiFi/Gateway"]
-    P4 --> P4b["Notification"]
-    P4 --> P4c["Language/Theme"]
-    P4 --> P4d["Security"]
-    P4 --> P4e["About"]
-```
+Mọi màn trong shell làm việc trên **nhà đang chọn** (`currentHomeProvider`); đổi nhà ở sheet trên Trang chủ. Quyền theo role
+trong nhà (OWNER/CONTROLLER/VIEWER/GUEST) chỉ dùng để **ẩn/khoá nút**; backend cưỡng chế.
 
 ---
 
 ## 6. SITEMAP
 
-| Route | Màn hình | Ghi chú |
+| Khu vực | Màn | Màn con / sheet |
 |---|---|---|
-| `/login`, `/register`, `/verify-otp`, `/forgot-password` | Auth | Public |
-| `/claim-home` | Scan QR / Nhập Activation Code | Sau khi login, chưa có Home |
-| `/provision-wifi/:gatewayId` | Setup WiFi Gateway | Sau khi claim |
-| `/pair-devices/:gatewayId` | Pairing Node/Camera | Sau khi Gateway online |
-| `/home` | Home Dashboard | Tab chính |
-| `/rooms`, `/rooms/:id` | Danh sách/chi tiết phòng | Tab chính |
-| `/devices/:id` | Device Control | Push từ Room Detail |
-| `/camera/:id` | Camera Live View | Push từ Room/Home |
-| `/automation`, `/automation/new` | Rule Engine | Tab chính |
-| `/scenes`, `/scenes/new` | Scene | Trong tab Automation |
-| `/notifications` | Notification Center | Tab chính |
-| `/recommendations/:id` | AI Recommendation Detail | Push từ Notification/Home |
-| `/profile` | Hồ sơ | Tab chính |
-| `/family` | Quản lý thành viên | Từ Profile |
-| `/settings/**` | Cài đặt | Từ Profile |
+| Trước đăng nhập | Splash · Đăng nhập · Đăng ký · Quên mật khẩu | |
+| Chưa có nhà | Onboarding | Claim (nhập mã / quét QR) · Lời mời của tôi |
+| Trang chủ | Trang chủ | Sheet đổi nhà · Thiết bị (nhóm theo phòng, lọc Tất cả/Đang bật/Offline) · Chi tiết phòng · Chi tiết thiết bị · Camera trực tiếp |
+| Tự động | Hẹn giờ \| Tự động hoá | Sheet tạo hẹn giờ · Tạo quy tắc · Lịch sử quy tắc |
+| Trợ lý | Sheet Trợ lý | Thẻ xác nhận, đã làm, đã hẹn |
+| Thông báo | Trung tâm thông báo | |
+| Hồ sơ | Hồ sơ | Sửa hồ sơ · Đổi mật khẩu · Thành viên (mời, sửa role, xoá) · Lời mời · Thêm nhà · Giới thiệu |
 
 ---
 
-## 7. WIREFRAME DẠNG TEXT
+## 7. WIREFRAME DẠNG CHỮ
 
-### 7.1. Claim Smart Home
-
-```
-┌───────────────────────────────┐
-│  ←  Thêm Smart Home            │
-├───────────────────────────────┤
-│                                │
-│      [   QR Scanner Frame  ]   │
-│                                │
-│   Quét mã QR trên hộp sản phẩm │
-│                                │
-│   ── hoặc ──                   │
-│                                │
-│   [ Nhập mã kích hoạt: ____ ]  │
-│   [        Xác nhận        ]  │
-└───────────────────────────────┘
-```
-
-### 7.2. WiFi Provisioning
+### 7.1. Claim nhà (`homes/features/claim`)
 
 ```
-┌───────────────────────────────┐
-│  Kết nối Gateway                │
-├───────────────────────────────┤
-│  ● Đang tìm Gateway qua BLE...  │
-│  ✓ Đã tìm thấy: GW-7F3A         │
-│                                │
-│  Chọn WiFi:  [ Home_5G      ▾] │
-│  Mật khẩu:   [ ************  ] │
-│                                │
-│  [       Kết nối        ]      │
-│                                │
-│  ● Đang gửi thông tin...        │
-│  ● Đang kết nối Gateway...      │
-│  ✓ Gateway Online!              │
-└───────────────────────────────┘
+┌ Thêm Smart Home ─────────────────────────┐
+│ Nhập mã kích hoạt in trên hộp/tem        │
+│ ( XXXX-XXXX-XXXX )                       │
+│ [ Quét mã QR ]   (mobile_scanner)        │
+│ [ Kích hoạt ]                            │
+│ ⓘ Sai quá nhiều lần → "Thử lại sau N phút"│
+└──────────────────────────────────────────┘
 ```
 
-### 7.3. Home Dashboard
+### 7.2. Provisioning Wi-Fi — **Chưa làm** (thiết kế giữ ở [WiFi Provisioning](../firmware/SMART_HOME_WIFI_PROVISIONING.md) §16)
 
 ```
-┌───────────────────────────────┐
-│  Nhà Quận 7            🔔 3    │
-│  ☀ 29°C · Độ ẩm 68%            │
-├───────────────────────────────┤
-│  Gateway: ● Online              │
-├───────────────────────────────┤
-│  Quick Scene                    │
-│  [🌙 Ngủ] [🎬 Xem phim] [🏠 Về nhà]│
-├───────────────────────────────┤
-│  Thiết bị yêu thích              │
-│  [💡90%] [🌀 Lv2] [🔒 Đã khoá]   │
-├───────────────────────────────┤
-│  📷 Camera cửa chính     [Xem] │
-│  ┌─────────────────────────┐   │
-│  │      (preview ảnh)       │   │
-│  └─────────────────────────┘   │
-├───────────────────────────────┤
-│  💡 Gợi ý từ AI                 │
-│  "Bạn thường giảm đèn phòng     │
-│  khách còn 50% lúc 21:30."      │
-│  [Tạo Automation?] [Bỏ qua]     │
-├───────────────────────────────┤
-│  Hoạt động gần đây               │
-│  21:05 Cửa chính đã khoá         │
-│  20:40 Bật đèn phòng khách       │
-└───────────────────────────────┘
+Bước 1 Cắm Gateway → đèn chờ cấu hình   Bước 2 App tìm Gateway qua BLE/SoftAP
+Bước 3 Chọn Wi-Fi nhà + nhập mật khẩu    Bước 4 Gateway kết nối, báo kết quả   Bước 5 Ghép Node (cửa sổ 60 s)
 ```
 
-### 7.4. Room Detail (đầy đủ thiết bị, khác trạng thái rỗng hiện tại)
+Hiện Wi-Fi và danh tính thiết bị nạp vào NVS bằng `nvs_dev.csv` khi nạp firmware, rồi đăng ký trên console (Đăng ký Gateway).
+
+### 7.3. Trang chủ (`homes/features/home_dashboard`)
 
 ```
-┌───────────────────────────────┐
-│  ←  Phòng khách                │
-├───────────────────────────────┤
-│  💡 Đèn trần         [●━━━ 90%]│
-│  🌀 Quạt trần        [Lv 2  ▾] │
-│  🎛 Rèm cửa          [Mở  ▾]   │
-│  🌡 Nhiệt độ/Độ ẩm    28°C·65% │
-│  📷 Camera                     │
-│  ┌─────────────────────────┐   │
-│  │      (live preview)      │   │
-│  └─────────────────────────┘   │
-│  Automation của phòng này (2)   │
-└───────────────────────────────┘
+┌ Nhà của Nguyễn Hoàng Đạt ▾              (🔔) ┐
+│ [Online 6/7] [Đang bật 2] [28.4 °C · 61 %]   │
+│ ┌ Gợi ý: Bật đèn phòng khách lúc 19:05 ┐     │  ← SuggestionCard
+│ │ [Tạo quy tắc] [Bỏ qua]                │     │
+│ Điều khiển nhanh            [Tất cả thiết bị] │
+│ [💡 Đèn ⏻] [🌀 Quạt ⏻] [▤ Rèm 50%] [❄ 24°C]   │
+│ Camera                                        │
+│ ┌ [ảnh mới nhất 4:3]  Camera · ● Online ┐    │  ← CameraCard
+│ │ [▶ Xem trực tiếp]                     │    │
+└──────────────────────────────────────────────┘
 ```
 
-### 7.5. Device Control — theo loại thiết bị
+### 7.4. Chi tiết phòng (`homes/features/room_detail`)
 
-| Loại | UI điều khiển |
+```
+‹ Phòng khách                         [✎]
+28.4 °C · 61 %   (cảm biến của phòng)
+Đèn ⏻ · Quạt ⏻ · Rèm [Đóng|50%|100%] · Điều hoà 24 °C
+```
+
+### 7.5. Điều khiển theo loại (`devices/features/device_detail`)
+
+| `appliance` | Điều khiển | Lệnh |
+|---|---|---|
+| `lamp`, `fan` | Công tắc | `turn_on` / `turn_off` |
+| `curtain` | 3 nút Đóng / 50% / 100% | `set_pos_0|50|100` |
+| `ac` | BẬT/TẮT, −/+ 16–30 °C (gộp trong 600 ms thành 1 lệnh), đồng hồ tròn, lưới 16 ô mã IR, chế độ Học mã | `set_temp_<t>`, `learn_t<t>` / `learn_off` |
+| `camera` (category) | Ảnh mới nhất 4:3 + dải thumbnail, "Xem trực tiếp" | — |
+| cảm biến | Số đo + biểu đồ | — |
+
+```
+‹ Điều hòa phòng khách   ● Online
+      ( 24 °C )   [−] [+]      [BẬT] [TẮT]
+Mã IR: [TẮT✓][16][17]…[24✓]…[30]      [Học mã]
+Hẹn giờ ▸   Số đo 7 ngày ▸
+Offline → nút khoá, "Online lần cuối 10:42"
+```
+
+### 7.6. Thẻ gợi ý thói quen (`automation/ui/SuggestionCard`)
+
+```
+┌ ✨ Gợi ý ──────────────────────────────────────┐
+│ Bạn thường bật Đèn phòng khách khoảng 19:05     │
+│ (5 trong 7 ngày gần đây)                        │
+│ [Tạo quy tắc]  [Bỏ qua]                         │
+└─────────────────────────────────────────────────┘
+```
+
+### 7.7. Thành viên (`homes/features/members`)
+
+```
+Thành viên · Nhà của Nguyễn Hoàng Đạt               [+ Mời]
+Đạt (bạn) · OWNER
+Lan · CONTROLLER                    [Sửa] [Xoá]
+Hoa · VIEWER                        [Sửa] [Xoá]
+Minh · GUEST (đến 30/11) · Đèn phòng khách     (lời mời đang chờ)
+Mời: email hoặc mã người dùng · role · GUEST: hạn ≤ 30 ngày + chọn thiết bị
+```
+
+### 7.8. Hẹn giờ (`automation/features/schedules`)
+
+```
+Tự động: [Hẹn giờ] [Tự động hoá]
+[Sắp chạy] [Lịch sử]                                   [+]
+21:30 hôm nay · Tắt Đèn phòng khách             [Huỷ]
+22:00 · Tắt Quạt · (Trợ lý AI)                   [Huỷ]
+Sheet: Thiết bị ▾ · Hành động · (Lúc HH:MM | Sau N phút) — giờ theo múi giờ NHÀ
+```
+
+### 7.9. Trợ lý AI (`ai/features/assistant`)
+
+```
+Giữ nút mic ≥ 0,3 s:      ┌ Đang nghe… 0:04 / 0:30 ┐   thả tay = gửi · kéo xa 80 dp rồi thả = huỷ
+Sheet Trợ lý:
+  "bật quạt và tắt đèn lúc 10 giờ tối"
+  ✔ Đã thực hiện: Bật Quạt
+  ⏰ Đã hẹn: 22:00 Tắt Đèn                [Huỷ]
+  ? Cần xác nhận (4:52): ☑ Bật điều hoà   [Huỷ] [Xác nhận]
+  (Gõ yêu cầu…)                       (🎤) [Gửi]
+```
+
+### 7.10. Camera trực tiếp (route `cameraLive`)
+
+```
+‹ Camera            ● Đang phát · 6 hình/giây
+┌──────────────────────────────┐
+│        (khung JPEG)          │   trạng thái: Đang kết nối / Đang phát / Đang nối lại / Camera không phản hồi
+└──────────────────────────────┘
+```
+
+---
+
+## 8. CÂY COMPONENT
+
+```
+main.dart → ProviderScope
+└── SmartHomeApp (app/app.dart: MaterialApp, AppTheme.light, onGenerateRoute = router)
+    └── AppRoot (app/app_root.dart)
+        ├── SplashPage / LoginPage                       (auth)
+        ├── OnboardingPage                               (homes) — chưa có nhà
+        └── AppShellPage (app/shell)                     — có nhà; khởi động RealtimeController
+            ├── IndexedStack
+            │   ├── HomeDashboardPage                    (homes) → SuggestionCard (automation/ui), DeviceTile, CameraCard (devices/ui)
+            │   ├── AutomationTabs: SchedulesPage | RulesPage   (automation)
+            │   ├── NotificationCenterPage               (notifications)
+            │   └── ProfilePage                          (auth)
+            └── BottomNavBar + AssistantNavMic           (ai/ui/hold_to_talk_mic.dart)
+Route có tên (router.dart) → DeviceListPage, DeviceDetailPage, CameraLivePage (devices) · RoomDetailPage, MembersPage,
+                             MyInvitationsPage, ClaimPage (homes) · RegisterPage (auth)
+```
+
+---
+
+## 9. DANH SÁCH TÍNH NĂNG
+
+| Tính năng | FR (PRD) | Trạng thái | Ghi chú |
+|---|---|---|---|
+| Đăng nhập email / mã người dùng, đăng ký, đăng xuất | FR-1.x | **Có** | Refresh xoay vòng single-flight |
+| Quên mật khẩu tự đặt lại | — | **Chưa** | Màn hướng dẫn |
+| Mở khoá sinh trắc | — | **Chưa** | |
+| Danh sách nhà, đổi nhà, tổng quan | FR-4.x | **Có** | |
+| Phòng: xem, đổi tên | FR-4.x | **Có** | |
+| Thiết bị: danh sách theo phòng, lọc, chi tiết, đổi tên | FR-5.x | **Có** | |
+| Điều khiển lạc quan đèn/quạt/rèm/điều hoà, học mã IR | FR-5.3 | **Có** | |
+| Biểu đồ số đo | FR-5.x | **Có** | Nhiệt độ/độ ẩm |
+| Camera: ảnh chụp, xem trực tiếp | FR-5.8 | **Có** | |
+| Hẹn giờ một lần | FR-5.10 | **Có** | |
+| Tự động hoá (luật giờ/ngưỡng), lịch sử | FR-7.1–7.2 | **Có** | |
+| Gợi ý thói quen (chấp nhận/bỏ qua) | FR-7.4–7.7 | **Có** | |
+| Trợ lý AI giọng nói/chữ | FR-7.x | **Có** (chưa thử đầu-cuối) | |
+| Thông báo trong app (realtime) | FR-8.x | **Có** | |
+| Push khi app đóng | FR-8.x | **Chưa** | FCM/APNs |
+| Thành viên, lời mời, GUEST có hạn + thiết bị | FR-6.x | **Có** | |
+| Claim bằng mã / QR | FR-3.x | **Có** | |
+| Provisioning Wi-Fi, ghép Node | FR-2.x | **Chưa** | §12 |
+| Scene | — | **Chưa** | Backend chưa có |
+| Dark mode, tablet | — | **Chưa** | |
+
+---
+
+## 10. LUỒNG API
+
+### 10.1. Cấu hình (`--dart-define`)
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `API_BASE_URL` | `http://10.0.2.2:5000` (Android emulator) / `http://localhost:5000` | Origin backend, không kèm `/api`; REST = `<origin>/api/mobile` |
+| `AGENT_BASE_URL` | `<API_BASE_URL>/api/agent` | Trợ lý (qua nginx; gọi thẳng `:5000` thì không có agent → báo "chưa sẵn sàng") |
+| `API_CA_PEM_BASE64` | — | Base64 của `ca.crt` nội bộ khi nginx dùng cert do CA nội bộ cấp; thêm vào `SecurityContext` (vẫn kiểm chứng chỉ đầy đủ) |
+| `USE_MOCK` | `false` | Chạy hoàn toàn trên backend giả |
+
+Chạy qua nginx: `--dart-define=API_BASE_URL=https://<IP> --dart-define=API_CA_PEM_BASE64=<base64 ca.crt>` (nginx chỉ
+HTTPS; cổng 80 chỉ chuyển hướng). Bản phát hành trên VPS + Let's Encrypt: chỉ cần `API_BASE_URL=https://user.<domain>`.
+
+### 10.2. Endpoint app gọi
+
+| Nhóm | Endpoint (`/api/mobile` trừ khi ghi khác) |
 |---|---|
-| Light (on/off) | Toggle switch |
-| Dimmer/RGB Light | Slider độ sáng (0-100%) + color wheel picker |
-| Fan | Slider tốc độ (Off/1/2/3) hoặc dial |
-| Curtain | Slider vị trí (0-100% mở) + nút Mở hẳn/Đóng hẳn |
-| Door Lock | Toggle Khoá/Mở khoá + xác nhận (biometric nếu bật) trước khi mở khoá từ xa |
-| Relay (chung) | Toggle switch |
-| Temperature/Humidity (cảm biến, read-only) | Gauge/số hiển thị + biểu đồ xu hướng 24h |
-| Motion/Smoke/Gas (cảm biến an ninh) | Card trạng thái + lịch sử phát hiện + ngưỡng cảnh báo cấu hình được |
-| Camera | Nút "Xem trực tiếp", "Chụp ảnh", "Xem lịch sử" |
+| Phiên | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`; `GET /auth/me` |
+| Hồ sơ | `GET/PATCH /me/profile`, `POST /me/password` |
+| Nhà, phòng | `GET /homes`, `GET /homes/:id/overview`, `PATCH /homes/:id`, `GET/PATCH /rooms/:id` |
+| Thiết bị | `GET/PATCH /devices/:id`, `GET /devices/:id/telemetry`, `POST /devices/:id/commands` |
+| Camera | `GET /devices/:id/snapshots`, `GET /snapshots/:id/image` (bytes + Bearer), WS `/api/mobile/cameras/:id/live` |
+| Hẹn giờ | `GET/POST /homes/:id/schedules?scope=upcoming|history`, `POST /schedules/:id/cancel` |
+| Tự động hoá | `GET/POST /homes/:id/automations`, `PATCH/DELETE /automations/:id`, `GET /automations/:id/history` |
+| Gợi ý | `GET /homes/:id/suggestions`, `POST /suggestions/:id/accept|dismiss` |
+| Thông báo | `GET /notifications`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read` |
+| Thành viên | `GET /homes/:id/members`, `POST /homes/:id/members/invite`, `PATCH/DELETE /members/:id`, `POST /homes/:id/leave`, `GET /invitations`, `POST /invitations/:id/accept|decline` |
+| Claim | `POST /claim` |
+| Trợ lý | `POST <AGENT_BASE_URL>/homes/:id/voice?conversation_id=` (WAV), `POST <AGENT_BASE_URL>/homes/:id/messages`; `GET /agent/requests/:id`, `POST /agent/requests/:id/confirm|reject` |
+| Realtime | WS `/api/mobile/ws` |
 
-### 7.6. AI Recommendation Card
-
-```
-┌───────────────────────────────┐
-│  💡  Gợi ý từ AI                │
-│                                │
-│  "Bạn thường giảm độ sáng      │
-│  đèn phòng khách xuống 50%     │
-│  vào lúc 21:30 mỗi tối."        │
-│                                │
-│  Tạo Automation để tự động     │
-│  làm việc này?                  │
-│                                │
-│  [ Đồng ý ] [ Từ chối ] [Để sau]│
-└───────────────────────────────┘
-```
-
-### 7.7. Family & Members
-
-```
-┌───────────────────────────────┐
-│  Thành viên nhà                [+ Mời]│
-├───────────────────────────────┤
-│  👤 Bạn (Chủ nhà)      OWNER    │
-│  👤 Vợ                CONTROLLER│
-│  👤 Con                VIEWER   │
-│  👤 Người giúp việc    GUEST (hết hạn 18:00)│
-└───────────────────────────────┘
-```
+App **không bao giờ** gọi `/api/dashboard/**`, `/api/device/**` hay `/api/service/**`.
 
 ---
 
-## 8. COMPONENT TREE
+## 11. LUỒNG MQTT — VÌ SAO APP KHÔNG DÙNG MQTT
 
-> **Cập nhật 2026-11-01:** cây dưới đây theo bố cục **module → feature** (cùng ranh giới module với backend `backend/src/modules/` và web `@shh/*`), thay cho `features/<x>/{data,domain,presentation}` trước đây. Hiện trạng, bảng route và quy tắc phụ thuộc A1–A6 (kiểm bằng `dart run tool/check_architecture.dart`): [`mobile/README.md`](../../mobile/README.md). Đánh dấu *(dự kiến)* là chưa có code.
+### 11.1. Câu hỏi
 
-```
-mobile/lib/
-├── app/                 composition root — nơi duy nhất biết trang của mọi module
-│   ├── app.dart, app_root.dart (splash → login → onboarding → shell)
-│   ├── router.dart      ghép route của các module (đích: go_router + guard — Phần 4)
-│   ├── shell/           AppShellPage + BottomNavBar (giữ pattern cũ — đã tốt)
-│   └── realtime_controller.dart   1 chỗ nhận sự kiện WS → notifier của các module (Phần 11)
-├── core/
-│   ├── theme/           light/dark, color tokens Đỏ/Cam/Vàng/Xám
-│   ├── navigation/      tên route + tham số (đích: cấu hình go_router)
-│   ├── network/         api_client (Bearer + refresh token xoay vòng), error_messages
-│   ├── realtime/        WebSocket client + backoff (Phần 11)
-│   ├── storage/         secure storage (token); local cache offline (dự kiến)
-│   └── config/ widgets/ utils/
-├── mock/                backend giả (USE_MOCK, test)
-└── modules/<m>/         <m>.dart (barrel) · <m>_module.dart (trang + route, chỉ app/) · domain/ · data/ · application/ · ui/ · features/<màn hình>/
-    ├── auth/            login, register, profile (hồ sơ, đổi mật khẩu, giới thiệu) · verify_otp, forgot_password, biometric (dự kiến)
-    ├── homes/           onboarding, home_dashboard (đổi nhà), room_list, room_detail, members (Family), my_invitations, claim · wifi_provisioning, device_pairing (dự kiến — Phần 12)
-    ├── devices/         device_detail (telemetry) · điều khiển theo loại LightControl/FanControl/CurtainControl/LockControl/SensorCard (dự kiến)
-    ├── automation/      rules (Rule Builder) + thẻ gợi ý AI (Phần 14) · Scene Builder (dự kiến)
-    ├── notifications/   notification_center · phân loại severity, push FCM (dự kiến — Phần 16)
-    ├── realtime/        nguồn WebSocket/mock + kiểu sự kiện (không có màn hình)
-    ├── camera/          LiveView, Snapshot, History (dự kiến)
-    └── settings/        WiFi/Gateway/Notification/Language/Theme/Security/About (dự kiến — gộp "Giới thiệu" từ auth/profile)
-```
+App có nên nối thẳng broker MQTT để nhận trạng thái nhanh hơn?
 
-So với bản thiết kế trước: `smart_home/`, `rooms/`, `family/`, `onboarding/` gộp vào module `homes` (như backend/web); `recommendations/` là thẻ gợi ý trong `automation`; `profile/` thuộc `auth`; `shell/` chuyển lên `app/` vì ghép trang của nhiều module. UseCase (§2.1) hiện do notifier trong `application/` đảm nhiệm — tách class UseCase khi một logic được nhiều notifier dùng lại.
+### 11.2. Quyết định: **không bao giờ** (bất biến 7)
 
----
-
-## 9. FEATURE LIST
-
-| Nhóm | Tính năng |
+| Lý do | Giải thích |
 |---|---|
-| Auth | Đăng ký, Đăng nhập, OTP verify, Quên mật khẩu, Ghi nhớ đăng nhập, Đăng nhập sinh trắc học (FaceID/Fingerprint) |
-| Onboarding | Claim Home (QR/Code), WiFi Provisioning, Device Pairing |
-| Home Dashboard | Thời tiết, Nhiệt độ/Độ ẩm, Trạng thái Gateway, Quick Scene, Thiết bị yêu thích, Camera preview, Hoạt động gần đây, AI Recommendation |
-| Rooms | Danh sách phòng theo `room_type`, chi tiết phòng, danh sách thiết bị trong phòng |
-| Device Control | Light/Dimmer/RGB, Fan, Curtain, Door Lock, Relay, cảm biến (Temperature/Humidity/Motion/Smoke/Gas) |
-| Automation | Rule Builder (IF Condition → THEN Action), bật/tắt rule, lịch sử chạy |
-| Scene | Danh mục Scene dựng sẵn (Sleep/Movie/Reading/Away/Home/Party/Dinner/Morning) + tự tạo |
-| AI Recommendation | Card đề xuất, Accept/Decline/Later, xem giải thích ("vì sao AI đề xuất") |
-| Camera | Live View, Screenshot, Record, History, Motion Detection alert |
-| Notification Center | Phân loại severity, filter, đánh dấu đã đọc, deep link |
-| Family | Owner/Admin/Member/Guest, mời qua SĐT/email, thu hồi quyền, Guest có hạn dùng |
-| Profile | Thông tin cá nhân, đổi mật khẩu/avatar, danh sách Smart Home sở hữu/tham gia, Security (đăng xuất toàn bộ thiết bị) |
-| Settings | WiFi/Gateway (đổi WiFi, replace Gateway), Notification preference, Ngôn ngữ, Theme (Light/Dark), Privacy, About |
-| Offline handling | Banner trạng thái, cache trạng thái cuối, optimistic UI có rollback |
+| Danh tính broker | Broker dùng mTLS, mỗi client một chứng chỉ (CN) + ACL; mỗi điện thoại phải giữ chứng chỉ/khoá riêng → khó cấp, khó thu hồi khi mất máy |
+| Quyền theo nhà | RBAC 2 tầng (OWNER/CONTROLLER/VIEWER/GUEST + danh sách thiết bị GUEST, hạn GUEST) phải cưỡng chế ở **hai** nơi (backend và ACL broker) |
+| Bề mặt tấn công | Mở broker ra Internet cho hàng nghìn điện thoại; hiện broker chỉ cần nhận gateway + backend |
+| Lưu vết | Lệnh qua backend luôn ghi `device_commands`, `user_behavior_logs`, audit |
+
+Thay vào đó: REST cho lệnh (backend chờ ack ≤ 5 s rồi trả kết quả) + WebSocket `/api/mobile/ws` cho sự kiện (backend lọc theo
+nhà/thiết bị người dùng được phép). Cưỡng chế bằng luật **A6** của `tool/check_architecture.dart`.
+
+### 11.3. Khi không có WebSocket
+
+`realtime_source.dart` nối lại theo backoff 1, 2, 4, 8, 16, 30, 30… giây; trong lúc mất kết nối, `realtime_controller.dart`
+**poll REST 15 s** (tổng quan nhà, thông báo); có lại kết nối thì dừng poll.
 
 ---
 
-## 10. API FLOW
+## 12. LUỒNG PROVISIONING WI-FI
 
-App chỉ gọi đúng 1 namespace: **`/api/mobile/**`** (JWT Bearer — đã thiết kế đầy đủ ở `SMART_HOME_PRODUCT_ARCHITECTURE.md` mục 9.1 và `BACKEND_REFACTOR_SMARTHOME.md` mục 9.3) — không bao giờ gọi `/api/dashboard/**` hay `/api/device/**` (2 namespace đó dành cho Web Dashboard và Firmware).
+**Chưa làm.** Hiện trạng thay thế:
+
+1. Nạp firmware + NVS (`nvs_dev.csv`: Wi-Fi nhà, `device_id`, secret, chứng chỉ MQTT của gateway, LMK/secret node) bằng
+   `idf.py` + `nvs_partition_gen` ([ESP_IDF_BUILD](../guides/ESP_IDF_BUILD.md), [LEN_SERVER](../guides/LEN_SERVER.md)).
+2. Nhân viên đăng ký phần cứng cho tài khoản khách (Đăng ký Gateway trên console) → nhà có chủ.
+3. Khách mở app thấy nhà; hoặc nhà KIT chưa claim → khách claim bằng mã/QR (§13).
+
+Thiết kế đích (BLE/SoftAP provisioning, ghép Node qua ESP-NOW trong cửa sổ thời gian, không gửi mật khẩu Wi-Fi lên cloud):
+[WiFi Provisioning](../firmware/SMART_HOME_WIFI_PROVISIONING.md) §8–§11, §16.
+
+---
+
+## 13. LUỒNG CLAIM NHÀ
 
 ```mermaid
 sequenceDiagram
-    participant APP as Mobile App
-    participant API as Backend /api/mobile/**
-    participant SVC as Application Service
-
-    APP->>API: Request (Authorization: Bearer <access_token>)
-    API->>API: Verify JWT (15 phút)
-    alt Token hết hạn
-        API-->>APP: 401
-        APP->>API: POST /auth/refresh (refresh_token)
-        API-->>APP: access_token mới (rotate refresh_token)
-        APP->>API: Gọi lại request gốc
-    else Hợp lệ
-        API->>SVC: Xử lý theo Service tương ứng (Room/Device/Automation...)
-        SVC-->>API: Kết quả
-        API-->>APP: Response chuẩn hoá envelope { data, meta } / { error }
-    end
+  actor K as Khách
+  participant APP as App (homes/claim)
+  participant BE as Backend /api/mobile/claim
+  K->>APP: nhập mã hoặc quét QR (mobile_scanner)
+  APP->>APP: chuẩn hoá mã (bỏ khoảng trắng/gạch, viết hoa)
+  APP->>BE: POST /claim {code | qr_payload}
+  BE->>BE: giới hạn sai → tìm theo hash → 1 transaction gán OWNER
+  alt thành công
+    BE-->>APP: 200 {home}
+    APP->>APP: invalidate homesProvider → nhà mới thành nhà đang chọn → Shell
+  else mã sai / đã dùng / hết hạn / quá số lần
+    BE-->>APP: 404 / 409 / 410 / 429 {retry_after_seconds}
+    APP->>K: câu tiếng Việt có hướng dẫn
+  end
 ```
-
-Mọi lệnh điều khiển thiết bị (`POST /mobile/devices/:id/commands`) đi qua REST, **không đi qua kênh realtime** — kênh realtime (Phần 11) chỉ dùng để **nhận** trạng thái cập nhật, không dùng để **gửi** lệnh (giữ 1 đường ghi duy nhất qua REST để dễ áp RBAC/rate-limit/audit, tách biệt đường đọc real-time tốc độ cao).
 
 ---
 
-## 11. MQTT FLOW
+## 14. LUỒNG AI: GỢI Ý THÓI QUEN VÀ TRỢ LÝ
 
-### 11.1. Câu hỏi cốt lõi: App có nên kết nối MQTT trực tiếp không?
+Nguyên tắc (bất biến 8): **AI không tự điều khiển khi lệnh chưa rõ**. App chỉ hiển thị và chuyển quyết định của người dùng;
+backend + agent quyết định.
 
-| Tiêu chí | Phương án A — Mobile kết nối MQTT trực tiếp | Phương án B — Mobile không kết nối MQTT, chỉ qua Backend |
-|---|---|---|
-| Độ trễ | Thấp nhất (1 hop) | Thêm 1 hop qua Backend relay (chục-trăm ms, không đáng kể cho use-case Smart Home) |
-| Bảo mật | Phải mở Broker ra Internet công cộng cho hàng nghìn Mobile client — bề mặt tấn công lớn; cần TLS + ACL theo `home_id` cho **mỗi thiết bị di động** (không chỉ Gateway cố định) | Broker chỉ giao tiếp nội bộ Backend↔Gateway (đã thiết kế TLS+ACL ở `BACKEND_REFACTOR_SMARTHOME.md` Phần 17) — Mobile không bao giờ chạm trực tiếp Broker |
-| Quản lý credential | Cần cấp + xoay vòng MQTT credential riêng cho **hàng nghìn thiết bị di động** (phức tạp hơn nhiều so với quản lý JWT vốn đã có sẵn) | Dùng lại đúng JWT/RBAC đã có — không thêm cơ chế auth mới |
-| Ổn định kết nối | Mobile network chuyển đổi WiFi↔4G liên tục → connect/disconnect dồn dập vào Broker, tốn tài nguyên Broker ở quy mô lớn | Backend (server, mạng ổn định) là client MQTT duy nhất — Mobile chỉ giữ 1 kết nối HTTP/WebSocket bền hơn nhiều so với giữ phiên MQTT trên mạng di động |
-| Kiểm soát/Audit | Khó áp dụng lại toàn bộ RBAC theo Home đã thiết kế ở tầng Backend (phải làm lại ở tầng Broker ACL) | Tái sử dụng 100% RBAC/Audit đã có ở Backend |
-| Enrich dữ liệu trước khi hiển thị | Không — Mobile nhận telemetry thô, phải tự xử lý | Có — Backend có thể lọc/tổng hợp trước khi đẩy (chỉ đẩy state đã đổi, không đẩy toàn bộ luồng thô) |
-
-### 11.2. Quyết định: **Phương án B — Mobile không bao giờ kết nối MQTT trực tiếp**
-
-Backend là **client MQTT duy nhất** (đúng kiến trúc đã chốt ở `BACKEND_REFACTOR_SMARTHOME.md`). Mobile nhận cập nhật realtime qua **kênh WebSocket riêng do chính Backend cung cấp** (tận dụng lại đúng hạ tầng WebSocket Gateway đã thiết kế cho Monitoring Service ở `BACKEND_REFACTOR_SMARTHOME.md` Phần 15 — dùng chung 1 hạ tầng cho cả Dashboard lẫn Mobile, không xây 2 kênh realtime song song).
-
-```mermaid
-flowchart LR
-    DEV["Device"] --> MQTT["MQTT Broker\n(nội bộ, TLS)"]
-    MQTT --> BE["Backend\n(client MQTT duy nhất)"]
-    BE --> WSGW["WebSocket Gateway"]
-    WSGW -->|"chỉ đẩy delta đã lọc theo home_id\ncủa đúng user đang subscribe"| APP["Mobile App"]
-    APP -->|"Lệnh điều khiển"| RESTAPI["REST /api/mobile/devices/:id/commands"]
-    RESTAPI --> BE
-```
-
-### 11.3. Fallback khi không có WebSocket (mạng yếu)
-
-Mobile tự động **fallback sang polling REST định kỳ** (VD mỗi 10-15 giây cho trạng thái thiết bị đang mở trên màn hình) khi kết nối WebSocket bị rớt — không chặn UI, chỉ giảm độ tươi (freshness) của dữ liệu hiển thị.
-
----
-
-## 12. PROVISION FLOW
-
-> Chi tiết kỹ thuật đầy đủ (BLE/SoftAP, ECDH, ESP-NOW) đã có ở `SMART_HOME_WIFI_PROVISIONING.md` Phần 7-9. Phần dưới đây là **luồng UI/UX cụ thể phía Mobile**.
+### 14.1. Gợi ý thói quen
 
 ```mermaid
 sequenceDiagram
-    actor U as User
-    participant APP as Mobile App
-    participant GW as Gateway (BLE/SoftAP)
-    participant API as Backend
-
-    Note over APP: Sau khi Claim Home thành công (Phần 13)
-    APP->>GW: Quét BLE tìm gateway_uuid đã claim
-    APP-->>U: "Đang tìm Gateway..."
-    GW-->>APP: Tìm thấy
-    APP->>GW: ECDH Handshake
-    U->>APP: Chọn WiFi + nhập Password
-    APP->>GW: Gửi {ssid,password} mã hoá qua kênh BLE
-    GW->>GW: Kết nối WiFi Station
-    par Polling trạng thái
-        APP->>API: GET /mobile/provision/status (poll mỗi 2s)
-    and
-        GW->>API: Báo cáo online (qua kênh Gateway→Backend)
-    end
-    API-->>APP: status=connected
-    APP-->>U: "Gateway Online! Tiếp tục ghép nối thiết bị →"
-    APP->>API: POST /mobile/pair-node
-    Note over APP,GW: Pairing tự động (Phần 9 tài liệu WiFi Provisioning)
-    APP-->>U: Danh sách thiết bị trong kit, mỗi cái chuyển "Đang tìm..." → "✅ Đã kết nối"
+  participant JOB as Backend habitSuggestionJob (6 h)
+  participant APP as App
+  actor U as Người dùng
+  JOB->>JOB: ≥ 5/7 ngày có thao tác ±15 phút cùng giờ → recommendation_history (pending)
+  JOB-->>APP: thông báo SUGGESTION_NEW (WS)
+  APP->>APP: SuggestionCard ở Trang chủ + tab Tự động hoá
+  U->>APP: Tạo quy tắc / Bỏ qua
+  APP->>JOB: POST /suggestions/:id/accept → backend tạo automation_rule (origin ai_suggested)
+  APP->>JOB: POST /suggestions/:id/dismiss → user_feedback (rejected)
 ```
 
-**Nguyên tắc UX cốt lõi (kế thừa nguyên vẹn từ `SMART_HOME_WIFI_PROVISIONING.md`):** màn hình nhập WiFi chỉ xuất hiện **đúng 1 lần** trong toàn bộ luồng — Pairing Node/Camera hoàn toàn tự động, không có màn hình nhập thông tin mạng nào khác.
-
----
-
-## 13. CLAIM SMART HOME FLOW
+### 14.2. Trợ lý AI giữ-để-nói
 
 ```mermaid
 sequenceDiagram
-    actor U as User
-    participant APP as Mobile App
-    participant API as Backend
-
-    U->>APP: Đăng ký/Đăng nhập thành công
-    APP-->>U: "Bạn chưa có Smart Home nào — Thêm nhà?"
-    U->>APP: Chọn "Quét QR" (mặc định) hoặc "Nhập mã"
-    alt Quét QR
-        APP->>APP: Đọc QR bằng camera (mobile_scanner)
-        APP->>API: POST /mobile/scan-qr (preview trước khi xác nhận)
-        API-->>APP: "Bạn sắp thêm nhà: KIT_A #1204"
-        U->>APP: Xác nhận
-        APP->>API: POST /mobile/claim-home
-    else Nhập mã
-        U->>APP: Nhập Activation Code dạng XXXX-XXXX-XXXX
-        APP->>API: POST /mobile/claim-home {code}
-    end
-    alt Hợp lệ
-        API-->>APP: 200 { home }
-        APP-->>U: "Nhà của bạn đã sẵn sàng!" → chuyển Provision Flow (Phần 12)
-    else Không hợp lệ (hết hạn/đã dùng/không tìm thấy)
-        API-->>APP: 4xx { error }
-        APP-->>U: Thông báo lỗi cụ thể + gợi ý thử lại/nhập mã thủ công
-    end
+  actor U as Người dùng
+  participant MIC as AssistantNavMic
+  participant AG as Agent (qua nginx /api/agent)
+  participant BE as Backend
+  U->>MIC: giữ ≥ 300 ms (rung) → nói → thả
+  MIC->>MIC: record PCM 16 kHz mono → WAV trong RAM (≤ 30 s, ≤ 1 MB); < 0,6 s thì bỏ
+  MIC->>AG: POST /homes/:id/voice (Bearer)
+  AG->>BE: /api/service/agent/... thay mặt người dùng
+  BE-->>AG: executed / scheduled / pending / rejected
+  AG-->>MIC: AgentReply
+  MIC->>U: sheet: Đã thực hiện · Đã hẹn (Huỷ) · Cần xác nhận · chip hỏi lại
+  U->>BE: POST /api/mobile/agent/requests/:id/confirm (request_hash + step_indexes)
 ```
 
----
-
-## 14. AI RECOMMENDATION FLOW
-
-> Ràng buộc cứng kế thừa từ `BACKEND_REFACTOR_SMARTHOME.md` mục 18.6: **AI không bao giờ tự điều khiển** — Mobile chỉ hiển thị đề xuất và gửi phản hồi người dùng.
-
-```mermaid
-sequenceDiagram
-    participant BE as Backend (Recommendation Service)
-    participant PUSH as Push Notification (FCM)
-    participant APP as Mobile App
-    actor U as User
-
-    BE->>PUSH: Gửi khi có recommendation mới (status=pending)
-    PUSH->>APP: Notification "Bạn có đề xuất Automation mới"
-    U->>APP: Mở notification (deep link → /recommendations/:id)
-    APP->>BE: GET /mobile/recommendations/:id
-    BE-->>APP: { predicted_habit, suggested_rule_config, confidence_score }
-    APP-->>U: Hiển thị Card (Phần 7.6) — ngôn ngữ tự nhiên, không thuật ngữ kỹ thuật
-    alt Đồng ý
-        U->>APP: Nhấn "Đồng ý"
-        APP->>BE: POST /mobile/recommendations/:id/confirm
-        BE-->>APP: automation_rules mới đã tạo (origin=ai_suggested)
-        APP-->>U: "Đã tạo Automation! Bạn có thể chỉnh sửa trong tab Automation."
-    else Từ chối
-        U->>APP: Nhấn "Từ chối" (tuỳ chọn nhập lý do)
-        APP->>BE: POST /mobile/recommendations/:id/reject {reason?}
-    else Để sau
-        U->>APP: Nhấn "Để sau"
-        APP->>BE: PATCH /mobile/recommendations/:id (status vẫn pending, nhắc lại sau)
-    end
-```
-
-**Nguyên tắc UX:** Card đề xuất luôn diễn đạt bằng **ngôn ngữ hành vi tự nhiên** ("Bạn thường...") thay vì thuật ngữ kỹ thuật ("Model dự đoán với confidence 0.87...") — độ tin cậy kỹ thuật chỉ hiển thị khi người dùng bấm "Vì sao AI đề xuất điều này?" (progressive disclosure).
+- Agent trả 401 `SESSION_EXPIRED` → `ApiClient` refresh rồi gửi lại **đúng một lần**.
+- Không lưu file âm thanh, không log nội dung; quyền micro chỉ xin khi bấm mic lần đầu (Android `RECORD_AUDIO`, iOS
+  `NSMicrophoneUsageDescription`).
+- Bearer chỉ gắn cho origin đã cấu hình (`trustedOrigins`) — không gửi token tới server lạ.
 
 ---
 
-## 15. OFFLINE FLOW
+## 15. LUỒNG MẤT MẠNG
 
-| Tình huống | Biểu hiện | Xử lý UX |
-|---|---|---|
-| **App mất mạng** (không gọi được Backend API) | Không tải được gì | Banner đỏ cố định "Không có kết nối Internet" + hiển thị dữ liệu cache cuối cùng (đọc từ Local DataSource) ở trạng thái mờ (dimmed), không cho thao tác điều khiển |
-| **Backend còn sống nhưng Gateway offline** (`device_status.mqtt_connected=false`) | API vẫn trả dữ liệu, nhưng trạng thái thiết bị là "cuối cùng biết được", không realtime | Banner vàng "Gateway ngoại tuyến — dữ liệu có thể không cập nhật" trên toàn bộ màn hình Home/Room của đúng Smart Home đó; nút điều khiển vẫn hiện nhưng disable kèm tooltip giải thích |
-| **WebSocket rớt nhưng Backend/Gateway vẫn ổn** | Không nhận cập nhật realtime | Tự động fallback polling REST (Phần 11.3), không hiện banner (người dùng không cần biết chi tiết kỹ thuật này) |
-| **Gửi lệnh điều khiển nhưng không nhận ack kịp thời** | Optimistic UI đã đổi trạng thái ngay khi bấm | Timeout (VD 5s) → nếu không nhận `command/ack` tương ứng, tự động rollback UI về trạng thái trước đó + toast "Không thể thực hiện, vui lòng thử lại" |
-
-**Nguyên tắc:** phân biệt rõ ràng 3 tầng lỗi (App↔Backend, Backend↔Gateway, Lệnh↔Ack) — không gộp chung thành 1 thông báo lỗi mơ hồ, vì mỗi loại cần hành động khắc phục khác nhau từ phía người dùng (kiểm tra mạng điện thoại / kiểm tra Internet nhà / thử lại thao tác).
-
----
-
-## 16. PUSH NOTIFICATION FLOW
-
-| Hạng mục | Thiết kế |
+| Tình huống | Hành vi |
 |---|---|
-| **Nhà cung cấp** | Firebase Cloud Messaging (Android + iOS qua APNs) |
-| **Background** | FCM background handler nhận payload, cập nhật badge count, không cần mở app |
-| **Foreground** | Hiển thị in-app banner tuỳ biến (không dùng notification hệ thống khi app đang mở) — cho phép hành động ngay (VD "Xem Camera" khi có Motion Detected) |
-| **Deep Link** | Payload chứa `route` (VD `/recommendations/17`, `/devices/42`) → `go_router` điều hướng thẳng khi user tap notification, kể cả khi app đã bị kill hoàn toàn (cold start) |
-| **Action Button** | Native notification action: "Xem" / "Bỏ qua" cho Motion; "Đồng ý" / "Từ chối" cho AI Recommendation — xử lý được **ngay trên notification** không cần mở app (Android quick reply actions, iOS notification actions) |
-| **Phân loại theo severity** | Nhất quán với `BACKEND_REFACTOR_SMARTHOME.md` Phần 13 — Critical (Cửa mở bất thường, Khói/Gas) rung + âm thanh riêng; Info/Success chỉ badge, không làm phiền |
+| WebSocket rớt | Nối lại backoff 1→30 s; poll REST 15 s trong lúc chờ |
+| WS đóng mã 4401 (token hết hạn) | Refresh một lần rồi nối lại ngay |
+| Lệnh điều khiển lỗi/hết giờ | Hoàn tác trạng thái lạc quan + thông báo tiếng Việt (`TIMEOUT`, `DEVICE_OFFLINE`…) |
+| Thiết bị offline | Khoá nút, hiện "online lần cuối" |
+| Mất mạng lúc mở app | Splash báo lỗi, nút Thử lại / Đăng xuất (không xoá phiên vì lỗi mạng) |
+| Refresh bị từ chối | Xoá phiên → về Đăng nhập |
+| **Chưa làm** | Hàng đợi lệnh offline, cache dữ liệu nhà khi mở app không mạng |
 
 ---
 
-## 17. SECURITY FLOW
+## 16. LUỒNG THÔNG BÁO
 
-| Hạng mục | Thiết kế |
-|---|---|
-| **Access Token** | JWT 15 phút, giữ trong RAM (Riverpod state), không ghi ổ đĩa |
-| **Refresh Token** | 30 ngày, rotate mỗi lần dùng, lưu trong **Keychain (iOS) / Keystore (Android)** qua `flutter_secure_storage` — không bao giờ lưu Local Storage/SharedPreferences thường |
-| **Biometric Login** | `local_auth` — FaceID/Fingerprint **không thay thế** bước đăng nhập đầu tiên bằng mật khẩu, chỉ dùng để **mở khoá lại phiên đã đăng nhập** (unlock refresh token đã lưu) sau khi app bị khoá/thoát |
-| **Remember Login** | Refresh token còn hạn + biometric bật → tự động khôi phục phiên khi mở app, không cần nhập lại mật khẩu |
-| **Certificate Pinning** | Khuyến nghị bật cho production (chống MITM trên mạng công cộng) — không bắt buộc MVP |
-| **Không lưu secret Gateway/Device** | Kế thừa nguyên tắc `SMART_HOME_PRODUCT_ARCHITECTURE.md` mục 5.3 — Mobile không bao giờ nhận/lưu `gateway_secret` dưới bất kỳ hình thức nào |
-| **Đăng xuất toàn bộ thiết bị** | Trong Settings → Security — gọi API thu hồi toàn bộ refresh token của user (phát hiện thiết bị lạ đăng nhập) |
+**Hiện tại:** backend ghi `notifications` + phát sự kiện `notification` → WS `/api/mobile/ws` (chỉ tới đúng `user_id`) →
+`realtime_controller.dart` làm mới trung tâm thông báo và các danh sách liên quan (vd `SCHEDULE_*`, `AGENT_SCHEDULED` làm mới
+hẹn giờ). Chỉ nhận khi app đang mở.
+
+**Chưa làm — Push (FCM/APNs):**
+
+```mermaid
+sequenceDiagram
+  participant BE as Backend notifications
+  participant PUSH as FCM / APNs
+  participant APP as App
+  BE->>BE: notifyUser → notifications + notification_logs
+  BE->>PUSH: gửi theo device token của user (bảng mới)
+  PUSH-->>APP: thông báo hệ điều hành (kể cả khi app đóng)
+  APP->>APP: chạm → deep link (§4.3) mở đúng màn
+```
+
+Cần: bảng token thiết bị đẩy theo user, đăng ký token khi đăng nhập/xoá khi đăng xuất, mức ưu tiên theo `severity`.
 
 ---
 
-## 18. ROADMAP PHÁT TRIỂN
+## 17. LUỒNG BẢO MẬT
 
-| Version | Nội dung | Điều kiện |
+| Lớp | Hiện thực | File |
 |---|---|---|
-| **V0 (hiện tại)** | UI mockup tĩnh, mock auth, không nối Backend | Baseline đang review |
-| **V1 — Nền tảng thật** | Clean Architecture 3 lớp, Riverpod, `go_router`, Auth thật (JWT+Refresh+Biometric), Claim Home, WiFi Provisioning, Device Pairing | Phụ thuộc Backend đã có `/api/mobile/**` (Phần 9 `BACKEND_REFACTOR_SMARTHOME.md` Phase 3) |
-| **V2 — Điều khiển thiết bị thật** | Room/Device thật (thay hard-code), Device Control theo từng loại, kênh Realtime (WebSocket), Offline handling | Phụ thuộc `device_commands` + MQTT `command` topic đã triển khai ở Backend |
-| **V3 — Automation & Scene** | Rule Builder, Scene, Family/Member (Owner/Controller/Viewer/Guest) | Phụ thuộc `automation_rules`/`scenes` Backend đã có |
-| **V4 — Camera & Notification đầy đủ** | Live View, Snapshot, Push Notification (FCM) với Deep Link + Action Button | Phụ thuộc Camera Service Backend |
-| **V5 — AI Recommendation** | Card đề xuất, Accept/Decline/Later, giải thích "vì sao" | Phụ thuộc đủ dữ liệu hành vi tích luỹ (`BACKEND_REFACTOR_SMARTHOME.md` mục 18 — tối thiểu 30-60 ngày Behavior Log) |
-| **V6 — Hoàn thiện trải nghiệm** | Dark Mode đầy đủ theo Design System (Đỏ/Cam/Vàng/Xám), Responsive Tablet, Certificate Pinning, đa ngôn ngữ | Không chặn tính năng lõi — hoàn thiện sau khi V1-V5 ổn định |
+| Lưu bí mật | Access + refresh token trong `flutter_secure_storage` (Keychain/Keystore); không log token/mật khẩu | `core/storage/session_storage.dart` |
+| Phiên | Access 15 phút; refresh 30 ngày **xoay vòng**, lưu token mới ngay khi nhận; **single-flight** (`_refreshing` dùng chung một Future; `staleAccessToken` tránh refresh thừa) — vì backend thu hồi cả họ khi thấy token cũ bị dùng lại | `core/network/api_client.dart` |
+| Gắn Bearer | Chỉ cho `/api/mobile` và origin trong `trustedOrigins` (agent); URL lạ → ném lỗi | `api_client.dart` |
+| TLS | Không có chỗ bỏ kiểm chứng chỉ (bất biến 3); CA nội bộ qua `API_CA_PEM_BASE64` → thêm vào `SecurityContext.defaultContext` | `core/config/trusted_ca_io.dart` |
+| WebSocket | Token trong **khung đầu tiên** `{"type":"auth"}`, không trong URL (URL hay bị proxy ghi log) | `core/realtime/realtime_source.dart`, `camera_live_ws_source.dart` |
+| Ảnh camera | Tải bằng `getBytes` có Bearer (không `Image.network` không header) | `devices/data` |
+| Quyền | UI ẩn/khoá theo role trong nhà; backend trả 403/404 là nguồn sự thật | `homes/application` |
+| Không MQTT | Luật A6 | `tool/check_architecture.dart` |
+| Lỗi | `userMessageFor` → câu tiếng Việt, không mã thô | `core/network/error_messages.dart` |
+| **Chưa làm** | Bản release chỉ nhận `https://` (V-15 — mặc định dev là `http://10.0.2.2:5000`); pinning chỉ tin CA nội bộ; mở khoá sinh trắc; phát hiện root/jailbreak | |
 
-**Nguyên tắc xuyên suốt:** mỗi version phụ thuộc trực tiếp vào 1 phần tương ứng đã sẵn sàng ở Backend (đã thiết kế ở 4 tài liệu trước) — Mobile không nên "đi trước" xây UI cho tính năng mà Backend chưa có API tương ứng, tránh lặp lại đúng sai lầm hiện tại (UI đẹp nhưng rỗng, không nối được gì thật).
+---
+
+## 18. LỘ TRÌNH
+
+| Phiên bản | Nội dung | Trạng thái |
+|---|---|---|
+| **V0** | UI mockup tĩnh, mock auth | Đã thay thế |
+| **V1 — Nền tảng thật** | Module → feature, Riverpod, Auth thật (JWT + refresh xoay vòng), Claim nhà | **Xong** (2026-11-01 → 11-15); `go_router`, sinh trắc, provisioning Wi-Fi **chưa** |
+| **V2 — Điều khiển thật** | Phòng/thiết bị thật, điều khiển theo loại, realtime WebSocket, xử lý mất mạng | **Xong** (chưa thử với phần cứng qua app) |
+| **V3 — Automation** | Luật, hẹn giờ một lần, thành viên/lời mời/GUEST | **Xong**; scene **chưa** |
+| **V4 — Camera & thông báo** | Ảnh chụp, xem trực tiếp, thông báo trong app | **Xong**; push FCM + deep link **chưa** |
+| **V5 — AI** | Thẻ gợi ý, Trợ lý giữ-để-nói | **Xong** (chưa chạy với OpenAI thật từ app) |
+| **V6 — Hoàn thiện** | Dark mode, tablet, HTTPS bắt buộc ở release, pinning, đa ngôn ngữ | Chưa |
+
+**Việc kế tiếp theo thứ tự** (từ `mobile/TIEP_TUC.md`): (1) chạy trên máy ảo Android với Docker qua nginx HTTPS + phần cứng
+thật; (2) kiểm camera trực tiếp, rèm/điều hoà/học mã IR, hẹn giờ "Sau 1 phút", Trợ lý với OpenAI thật; (3) build release ép
+HTTPS; (4) FCM + deep link; (5) dark mode, thống nhất màu thương hiệu với web.
+

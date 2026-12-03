@@ -9,6 +9,14 @@
 #  Chạy mosquitto_sub/pub trong container tạm (image eclipse-mosquitto:2) nối vào mạng của broker — không cần cài
 #  client MQTT trên máy. LƯU Ý: dùng chứng chỉ của gateway thật thì gateway đó bị broker ngắt vài giây (client id = CN,
 #  phiên mới thay phiên cũ) rồi tự nối lại.
+#
+#  5 phép thử: (1) không chứng chỉ client · (2) publish topic gateway khác · (3) publish topic của chính nó (đối chứng)
+#  · (4) nghe '#', $SYS, lệnh gateway khác · (5) giả client id của backend.
+#  Chứng chỉ đã THU HỒI (FR-12.4): nếu mqtt_client.crt nằm trong ca.crl, script chỉ chạy phép thử R (broker phải từ chối).
+#  Thử bằng một danh tính tạm, không đụng gateway thật:
+#    PKI_GW_DIR=/tmp/acl-probe bash infra/pki/gen_mqtt_client.sh acl-probe-revoked
+#    bash infra/pki/gen_mqtt_client.sh --revoke acl-probe-revoked && docker compose restart mqtt-broker
+#    bash tests/security/check_mqtt_acl.sh acl-probe-revoked /tmp/acl-probe
 # =============================================================================
 set -uo pipefail
 export MSYS_NO_PATHCONV=1   # Git Bash: không đổi đường dẫn /certs/... trong tham số docker
@@ -21,7 +29,7 @@ CERTS="${PKI_CERT_DIR:-$ROOT/infra/mosquitto/certs}"
 BROKER_CONTAINER="${BROKER_CONTAINER:-iot-mosquitto}"
 OTHER="acl-probe-other-gateway"
 
-GREEN='\033[0;32m'; RED='\033[0;31m'; NC='\033[0m'
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then GREEN='\033[0;32m'; RED='\033[0;31m'; NC='\033[0m'; else GREEN=''; RED=''; NC=''; fi
 PASS=0; FAIL=0
 ok()  { echo -e "  ${GREEN}[PASS]${NC} $1"; PASS=$((PASS + 1)); }
 bad() { echo -e "  ${RED}[FAIL]${NC} $1"; FAIL=$((FAIL + 1)); }
@@ -44,6 +52,24 @@ GWC=(--cert /gw/mqtt_client.crt --key /gw/mqtt_client.key)
 
 echo "Broker: $BROKER_CONTAINER (mạng $NET) · gateway: $GW"
 echo
+
+# Chứng chỉ đã bị thu hồi (gen_mqtt_client.sh --revoke) → chỉ kiểm broker từ chối nó (các phép thử dưới cần cert còn hiệu lực)
+# winpath: MSYS_NO_PATHCONV=1 ở trên tắt việc Git Bash tự đổi /c/... cho openssl (bản Windows) → tự đổi ở đây
+verify_out="$(openssl verify -crl_check -CAfile "$(winpath "$CERTS/ca.crt")" -CRLfile "$(winpath "$CERTS/ca.crl")" \
+  "$(winpath "$GW_DIR/mqtt_client.crt")" 2>&1)" || true
+if grep -qi "revoked" <<<"$verify_out"; then
+  echo "R. Chứng chỉ $GW đã bị THU HỒI trong ca.crl → broker phải từ chối kết nối"
+  out="$(mq mosquitto_sub "${GWC[@]}" -t "home/+/gateway/$GW/device/+/command" -W 4)"
+  if grep -qiE "lost|refused|error|revoked|not authori" <<<"$out"; then
+    ok "Bị từ chối ($(head -c 80 <<<"$out"))"
+  else
+    bad "Vẫn kết nối được bằng chứng chỉ đã thu hồi — đã 'docker compose restart mqtt-broker' sau --revoke chưa? (${out:-<không lỗi>})"
+  fi
+  echo
+  echo "Kết quả: $PASS đạt, $FAIL không đạt"
+  [[ $FAIL -eq 0 ]]
+  exit
+fi
 
 echo "1. Không có chứng chỉ client → không kết nối được"
 out="$(mq mosquitto_sub -t '#' -W 3)"

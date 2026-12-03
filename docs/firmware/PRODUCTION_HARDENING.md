@@ -7,6 +7,26 @@
 >
 > Tên tuỳ chọn Kconfig và cú pháp lệnh trong tài liệu theo ESP-IDF 5.4; khi hiện thực phải đối chiếu lại với
 > `idf.py menuconfig` và tài liệu Espressif *Security Features Enablement Workflows* của đúng phiên bản IDF đang dùng.
+>
+> **Cập nhật 2026-11-24:** thêm §0 (cấu hình bảo mật thật của 3 board theo `sdkconfig.defaults`, `partitions_*.csv`,
+> `infra/pki/lib.sh`), chi tiết phân vùng `nvs` từng board ở §4.2 và §8. Kiến trúc firmware: [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md)
+> §15–§19; lỗ hổng liên quan trong audit: V-02 (High), V-09, V-11, V-14 ([SECURITY_AUDIT_2026-11-22](../reviews/SECURITY_AUDIT_2026-11-22.md)).
+
+## 0. Hiện trạng cấu hình bảo mật trên 3 board
+
+| Hạng mục | Gateway (ESP32-S3) | Node (ESP32-S3) | Camera (ESP32) | Production cần |
+|---|---|---|---|---|
+| Secure Boot | Tắt | Tắt | Tắt | v2 RSA-3072 (§3) |
+| Flash Encryption | Tắt | Tắt | Tắt | Release mode |
+| Mã hoá NVS | Tắt | Tắt | Tắt | HMAC eFuse (S3) / `nvs_keys` (ESP32) |
+| Rollback ứng dụng | **Bật** (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`), app tự xác nhận hợp lệ khi khởi động xong | **Bật** | **Bật** | Giữ + thêm `CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK` |
+| 2 slot OTA | 6 MB × 2 | 3 MB × 2 | 1920 KB × 2 | Giữ |
+| Console | USB-Serial-JTAG (`CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG`) | USB-Serial-JTAG | UART0 | Chỉ log WARN; khoá JTAG + Secure Download Mode |
+| Cờ DEV (mặc định) | `GW_DEV_ALLOW_PLAINTEXT=n`, `GW_ESPNOW_ALLOW_UNENCRYPTED=n` | `NODE_ESPNOW_ALLOW_UNENCRYPTED=n`, `NODE_CMD_REQUIRE_TS=n` | `CAM_ESPNOW_ALLOW_UNENCRYPTED=n` | Cấm bật bằng `#error` (PH-5); cân nhắc bật `NODE_CMD_REQUIRE_TS` |
+| Kiểm chứng TLS | Luôn bật, CA nhúng `certs/mqtt_ca.crt`, **không có tuỳ chọn tắt** | — | — | Giữ (bất biến 3) |
+| Chứng chỉ client MQTT | EC P-256, hạn 825 ngày (`LEAF_DAYS`), khoá riêng trong NVS `cloud/mqtt_key` dạng rõ | — | — | Mã hoá NVS hoặc DS peripheral (§4.3) |
+| CA | RSA-2048, 10 năm (`CA_DAYS`), `ca.key` mã hoá khi đặt `CA_KEY_PASS` | | | CA gốc offline + CA trung gian (§7) |
+| PMK ESP-NOW | Mặc định | Mặc định | Mặc định | PMK riêng (V-09) |
 
 ## 1. Bối cảnh: đã bảo vệ gì, còn hở gì
 
@@ -20,6 +40,7 @@
 | Dữ liệu | Chữ ký v2 phủ nội dung + bộ đếm chống phát lại cho telemetry, heartbeat; ack/sự kiện camera ký v2 (chưa có bộ đếm); Camera ↔ Gateway ký `v2\|cam-up`/`v2\|cam-stream` có bộ đếm; Gateway không giữ secret Node |
 | Server | Secret thiết bị trong DB mã hoá AES-256-GCM (`DEVICE_SECRET_KEY`) |
 | Vận hành | Xoay vòng secret/LMK (`npm run hw:rotate`), thu hồi chứng chỉ (`gen_mqtt_client.sh --revoke`) |
+| Firmware | Secret mỗi project chỉ nằm trong một file (`gw_config.c`, `gw_registry.c`, `node_config.c`, `cam_config.c`), tầng khác chỉ gọi hàm ký/kiểm; bộ đệm bí mật xoá bằng `mbedtls_platform_zeroize`; không log bí mật; không có tuỳ chọn tắt kiểm chứng TLS; bộ đếm chống phát lại có sàn NVS (`sec/ctr_floor`) |
 
 **Còn hở (tấn công vật lý):** chip ESP32/ESP32-S3 chạy chương trình và đọc NVS từ **chip flash SPI rời, lưu dạng rõ**.
 Ai cầm được board có thể:
@@ -120,7 +141,9 @@ Thêm kiểm tra lúc build (PH-5): `#if defined(CONFIG_SECURE_FLASH_ENC_ENABLED
 
 ### 4.2 Bảng phân vùng
 
-Hiện tại `nvs` nằm ở 0x9000 ngay sau bảng phân vùng 0x8000. Khi bật Secure Boot + Flash Encryption:
+Hiện tại `nvs` nằm ở 0x9000 ngay sau bảng phân vùng 0x8000 (bảng mặc định `CONFIG_PARTITION_TABLE_OFFSET=0x8000`), kích thước
+theo board: Gateway 24 KB (`partitions_gateway.csv`), Node 64 KB, Camera 16 KB (`partitions_node.csv` của từng project). Khi bật
+Secure Boot + Flash Encryption:
 
 - Bootloader lớn hơn → có thể phải dời `CONFIG_PARTITION_TABLE_OFFSET` (ví dụ `0xC000` hoặc `0x10000`); `idf.py build` báo
   lỗi nếu bootloader chồng lên bảng phân vùng.
@@ -186,6 +209,7 @@ một số lần), sau đó mới Release.
 espefuse.py --chip esp32s3 -p COMx summary
 
 # 1. TRƯỚC khi bật: chứng minh flash đọc được dạng rõ
+#    (độ dài = kích thước nvs của firmware đã nạp: Gateway 0x6000, Node 0x10000, Camera 0x4000)
 esptool.py --chip esp32s3 -p COMx read_flash 0x9000 0x6000 nvs_before.bin
 strings nvs_before.bin | grep -E "device_uuid|BEGIN"      # thấy dữ liệu
 
@@ -211,7 +235,7 @@ Bằng chứng nộp kèm luận văn: ảnh chụp/ log của bước 1, 4, 5 v
 |---|---|---|
 | Gia hạn chứng chỉ | Hạn 825 ngày, cấp tay | Thiết bị tự gia hạn trước hạn 30 ngày (CSR mới qua kênh đã xác thực); cảnh báo trên Dashboard |
 | Phân phối CRL | `ca.crl` nạp khi broker khởi động | Quy trình thu hồi tự động: cập nhật CRL + khởi động lại/nạp lại broker, ngắt phiên đang mở |
-| OTA | Có tab OTA, chưa có trên thiết bị | OTA qua HTTPS, ảnh ký Secure Boot, `secure_version` chống hạ cấp, tự quay về bản cũ khi khởi động lỗi |
+| OTA | Có tab OTA trên console (upload, triển khai, rollback). Gateway nhận `…/ota/command`, kiểm HMAC `job:version:ts` rồi **chỉ ghi log**; 2 slot OTA + rollback bootloader đã bật, app tự xác nhận hợp lệ | OTA qua HTTPS (`esp_https_ota`), chữ ký phủ toàn manifest (V-06), ảnh ký Secure Boot, `secure_version` chống hạ cấp, báo `ota/progress`/`ota/result` — [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) §14 |
 | Phát hiện nhân bản | Đã có phát hiện **nghi vấn** ở backend từ heartbeat đúng chữ ký (uptime lùi, IP đổi qua lại, `ctr` phát lại) → audit `GATEWAY_DUPLICATE_SUSPECTED` + thông báo nhân viên, không tự khoá (`devices/domain/gateway-clone-detector.ts`, trạng thái chỉ trong RAM). Chưa có phát hiện ở broker | Phát hiện chắc chắn: cảnh báo khi một chứng chỉ/`gateway_id` kết nối từ 2 nơi cùng lúc (broker/CRL tự động), kèm quy trình cấp lại + thu hồi |
 | Ghép nối ESP-NOW | LMK nạp qua NVS | Ghép nối ECDH tại chỗ (khung `PAIR_*` đã dành sẵn) thay cho LMK cấp sẵn |
 | Kiểm định | Kịch bản `tests/security/` | Pentest độc lập; đối chiếu tiêu chuẩn ETSI EN 303 645 |

@@ -18,8 +18,47 @@ static const char *TAG = "node_audio";
 #define SELFTEST_CHUNK_MS 100
 #define SELFTEST_LOG_EVERY 50   /* 50 × 100 ms = 5 s */
 
+#if CONFIG_NODE_SPK_ENABLE
+#define SPK_ENABLED true
+#else
+#define SPK_ENABLED false
+#endif
+
+#if CONFIG_NODE_MIC_ENABLE
+#define MIC_ENABLED true
+#else
+#define MIC_ENABLED false
+#endif
+
+/* Một nốt của âm báo; freq_hz = 0 là khoảng lặng. */
+typedef struct {
+    uint16_t freq_hz;
+    uint16_t ms;
+} note_t;
+
+static const note_t NOTES_BOOT[] = {{1047, 80}, {1319, 80}, {1568, 80}};
+static const note_t NOTES_ON[] = {{1047, 60}, {1568, 80}};
+static const note_t NOTES_OFF[] = {{1568, 60}, {1047, 80}};
+static const note_t NOTES_ERROR[] = {{660, 110}, {0, 70}, {660, 110}};
+
+#define PLAY_NOTES(arr) play_notes((arr), sizeof(arr) / sizeof((arr)[0]))
+
 static QueueHandle_t s_queue;   /* node_audio_beep_t */
 static atomic_bool s_ready;
+
+/* Phát lần lượt các nốt; board_audio_tone đã có vào/ra mềm 5 ms nên các nốt liền nhau vẫn tách tiếng. Lỗi ở 1 nốt thì
+ * dừng chuỗi. */
+static void play_notes(const note_t *notes, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        esp_err_t err = notes[i].freq_hz == 0 ? board_audio_silence(notes[i].ms)
+                                              : board_audio_tone(notes[i].freq_hz, notes[i].ms);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "beep stopped at note %u: %s", (unsigned)i, esp_err_to_name(err));
+            return;
+        }
+    }
+}
 
 static void play_beep(node_audio_beep_t kind)
 {
@@ -27,17 +66,25 @@ static void play_beep(node_audio_beep_t kind)
         return;
     }
     switch (kind) {
+    case NODE_AUDIO_BEEP_BOOT:
+        PLAY_NOTES(NOTES_BOOT);
+        break;
     case NODE_AUDIO_BEEP_ON:
-        board_audio_tone(1320, 70);
+        PLAY_NOTES(NOTES_ON);
         break;
     case NODE_AUDIO_BEEP_OFF:
-        board_audio_tone(880, 70);
+        PLAY_NOTES(NOTES_OFF);
         break;
     case NODE_AUDIO_BEEP_ERROR:
     default:
-        board_audio_tone(330, 250);
+        PLAY_NOTES(NOTES_ERROR);
         break;
     }
+}
+
+static const char *state_str(bool enabled, bool ready)
+{
+    return ready ? "ok" : (enabled ? "FAILED" : "off");
 }
 
 #if CONFIG_NODE_AUDIO_MIC_SELFTEST
@@ -101,7 +148,7 @@ esp_err_t node_audio_start(void)
     }
     esp_err_t err = board_audio_init();
     if (err != ESP_OK) {
-        return err;   /* ESP_ERR_NOT_SUPPORTED: tắt trong menuconfig (mặc định) */
+        return err;   /* ESP_ERR_NOT_SUPPORTED: loa và mic cùng tắt trong menuconfig */
     }
     s_queue = xQueueCreate(AUDIO_QUEUE_LEN, sizeof(node_audio_beep_t));
     if (s_queue == NULL || xTaskCreate(audio_task, "audio", AUDIO_TASK_STACK, NULL, AUDIO_TASK_PRIO, NULL) != pdPASS) {
@@ -109,8 +156,8 @@ esp_err_t node_audio_start(void)
         return ESP_ERR_NO_MEM;
     }
     atomic_store(&s_ready, true);
-    ESP_LOGI(TAG, "audio ready: mic %s, speaker %s, %u Hz", board_audio_mic_ready() ? "ok" : "missing",
-             board_audio_speaker_ready() ? "ok" : "missing", (unsigned)board_audio_sample_rate());
+    ESP_LOGI(TAG, "audio ready: speaker %s, mic %s, %u Hz", state_str(SPK_ENABLED, board_audio_speaker_ready()),
+             state_str(MIC_ENABLED, board_audio_mic_ready()), (unsigned)board_audio_sample_rate());
     return ESP_OK;
 }
 
@@ -127,6 +174,16 @@ void node_audio_beep(node_audio_beep_t kind)
     }
 #else
     (void)kind;
+#endif
+}
+
+void node_audio_play_boot_chime(void)
+{
+#if CONFIG_NODE_AUDIO_BOOT_CHIME
+    if (atomic_load(&s_ready)) {
+        const node_audio_beep_t kind = NODE_AUDIO_BEEP_BOOT;
+        xQueueSend(s_queue, &kind, 0);
+    }
 #endif
 }
 

@@ -450,7 +450,7 @@ static void start_audio(void)
 {
     esp_err_t err = node_audio_start();
     if (err == ESP_ERR_NOT_SUPPORTED) {
-        ESP_LOGI(TAG, "mic/speaker disabled in menuconfig (Node S3: âm thanh)");
+        ESP_LOGI(TAG, "speaker and mic disabled in menuconfig (Node S3: âm thanh)");
     } else if (err != ESP_OK) {
         ESP_LOGW(TAG, "audio not started: %s", esp_err_to_name(err));
     }
@@ -481,5 +481,6 @@ esp_err_t node_app_start(void)
         ESP_LOGE(TAG, "cannot start climate/report task (no memory)");
         return ESP_ERR_NO_MEM;
     }
+    node_audio_play_boot_chime();   /* âm khởi động, không chờ Gateway */
     return ESP_OK;
 }

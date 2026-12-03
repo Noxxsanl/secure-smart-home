@@ -7,7 +7,8 @@
 #   board_loads     relay HF46F 12 V đèn (GPIO41) / quạt (GPIO42) + động cơ bước 28BYJ-48 qua ULN2003 cho rèm
 #                   (IN1..IN4 = GPIO8, 18, 17, 16), menuconfig "Node S3: relay" / "Node S3: rèm cửa".
 #   board_led       LED RGB WS2812 báo trạng thái (DIN GPIO40), menuconfig "Node S3: LED debug".
-#   board_audio     mic INMP441 (I2S1) + loa NS4168 (I2S0), menuconfig "Node S3: âm thanh" — MẶC ĐỊNH TẮT.
+#   board_audio     loa qua ampli MAX98357A (I2S0, bật mặc định) + mic INMP441 (I2S1, chưa gắn — tắt), menuconfig
+#                   "Node S3: âm thanh".
 #
 # Không biết services/ui/application.
 idf_component_register(SRCS "src/board_display.c"

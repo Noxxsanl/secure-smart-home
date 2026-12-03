@@ -1,6 +1,6 @@
 # Node phòng khách ESP32-S3
 
-Firmware ESP-IDF v5.4.4 cho Node phòng khách: cảm biến SHT31 (I2C), màn hình TFT 3.5" ILI9488 SPI + cảm ứng XPT2046, LED phát hồng ngoại 940 nm + mắt thu VS1838B (điều hòa), relay HF46F 12 V (đèn, quạt), động cơ bước 28BYJ-48 qua ULN2003 (rèm cửa), LED RGB WS2812 (báo trạng thái), mic INMP441 + loa NS4168 qua I2S (viết sẵn, mặc định tắt). Node chỉ nói chuyện với Gateway qua **ESP-NOW**: không giữ WiFi thật của nhà, không biết broker MQTT hay địa chỉ Server.
+Firmware ESP-IDF v5.4.4 cho Node phòng khách: cảm biến SHT31 (I2C), màn hình TFT 3.5" ILI9488 SPI + cảm ứng XPT2046, LED phát hồng ngoại 940 nm + mắt thu VS1838B (điều hòa), relay HF46F 12 V (đèn, quạt), động cơ bước 28BYJ-48 qua ULN2003 (rèm cửa), LED RGB WS2812 (báo trạng thái), loa qua ampli I2S MAX98357A (âm báo, bật mặc định), mic INMP441 (viết sẵn, chưa gắn — mặc định tắt). Node chỉ nói chuyện với Gateway qua **ESP-NOW**: không giữ WiFi thật của nhà, không biết broker MQTT hay địa chỉ Server.
 
 Thiết kế: [IOT_NODE_NETWORK](../../docs/firmware/IOT_NODE_NETWORK.md) §4.1, §4.3, §5.1, §6.1, §6.3, §7. Hợp đồng ESP-NOW: [API_DESIGN](../../docs/API_DESIGN.md) §11. Lệnh build/nạp chung: [ESP_IDF_BUILD](../../docs/guides/ESP_IDF_BUILD.md).
 
@@ -8,7 +8,7 @@ Thiết kế: [IOT_NODE_NETWORK](../../docs/firmware/IOT_NODE_NETWORK.md) §4.1,
 > - **Màn hình** TFT 3.5" + cảm ứng + LVGL 8.4.0 (cùng bản Gateway), tiếng Việt: 2 ô **nhiệt độ / độ ẩm từ SHT31**, 4 ô **Đèn / Quạt / Rèm cửa / Điều hòa** nhận chạm (mục [Màn hình](#màn-hình)).
 > - **Điều hòa qua hồng ngoại** (VS1838B GPIO1 học mã remote, LED IR GPIO2 phát lại — [Học mã IR điều hòa](../../docs/guides/HOC_MA_IR_DIEU_HOA.md)).
 > - **Đèn, quạt** qua relay HF46F 12 V (GPIO41, GPIO42), **rèm** qua động cơ bước 28BYJ-48 + ULN2003 (GPIO8/18/17/16, hiệu chuẩn trên màn hình); đèn/quạt khôi phục trạng thái khi có điện lại (mục [Đèn, quạt, rèm cửa](#đèn-quạt-rèm-cửa)).
-> - **LED WS2812** (GPIO40) báo trạng thái (mục [LED debug](#led-debug-ws2812)); **mic INMP441 + loa NS4168** viết sẵn, mặc định tắt (mục [Mic và loa](#mic-và-loa-mặc-định-tắt)).
+> - **LED WS2812** (GPIO40) báo trạng thái (mục [LED debug](#led-debug-ws2812)); **loa MAX98357A** (âm báo bật/tắt/lỗi + âm khởi động, bật mặc định), **mic INMP441** viết sẵn, chưa gắn (mục [Loa và mic](#loa-max98357a-và-mic-inmp441)). Loa MAX98357A (2026-11-29) mới biên dịch, chưa nạp thử trên mạch.
 > - Số đo + trạng thái tải gửi về Gateway qua **ESP-NOW** (`TELEMETRY_V2`: chữ ký HMAC phủ nội dung + bộ đếm chống phát lại, xem mục [Bảo mật](#bảo-mật)); Server điều khiển mọi tải qua Gateway (mục [Hợp đồng lệnh và telemetry](#hợp-đồng-lệnh-và-telemetry)).
 >
 > Đã chạy trên PCB (2026-11-09, COM8): màn hình, SHT31, đầu-cuối Node → Gateway (`TELEMETRY node-living-01 verified` mỗi 10 s), điều hòa IR. **Relay, rèm, LED WS2812 mới biên dịch (ESP-IDF 5.4.4, 0 warning, cả cấu hình bật mic/loa), chưa nạp thử trên mạch** — làm theo mục [Chạy thử trên mạch](#chạy-thử-trên-mạch-sau-khi-nạp). Cảm ứng: T_DO luôn 0 khi SDO của LCD còn nối chung GPIO12; nay SDO để trống, GPIO12 chỉ nối T_DO — chưa thử lại trên board.
@@ -27,14 +27,14 @@ esp32_s3_firmware_node/
 │   └── app_main.c               # chỉ gọi node_app_start()
 └── components/
     ├── application/             # luồng nghiệp vụ, chỗ duy nhất nối board ↔ services ↔ ui
-    │   ├── Kconfig.projbuild    # menu "Node S3: ứng dụng": chu kỳ gửi, khôi phục đèn/quạt, bíp, thử mic
+    │   ├── Kconfig.projbuild    # menu "Node S3: ứng dụng": chu kỳ gửi, khôi phục đèn/quạt, bíp, âm khởi động, thử mic
     │   └── src/
     │       ├── node_app.c       # LED → NVS → màn hình → ESP-NOW → tải; task climate (SHT31), task report (TELEMETRY, LED)
     │       ├── node_ac.c        # điều hòa IR: học mã remote, phát mã
     │       ├── node_switches.c  # đèn, quạt (relay), khôi phục sau mất điện
     │       ├── node_curtain.c   # rèm (động cơ bước): lệnh, vị trí + hiệu chuẩn lưu NVS
     │       ├── node_status_led.c # LED WS2812 báo trạng thái
-    │       └── node_audio.c     # mic + loa — mặc định TẮT
+    │       └── node_audio.c     # loa (âm báo, âm khởi động) + mic — loa bật, mic tắt mặc định
     ├── board/                   # chỗ DUY NHẤT có số chân GPIO
     │   ├── Kconfig.projbuild    # menu "Node S3: màn hình", "cảm biến I2C", "hồng ngoại", "relay", "rèm cửa",
     │   │                        # "LED debug", "âm thanh"
@@ -45,7 +45,7 @@ esp32_s3_firmware_node/
     │       ├── board_ir.c       # VS1838B (RMT RX + DMA, GPIO1) + LED IR 940 nm (RMT TX 38 kHz, GPIO2)
     │       ├── board_loads.c    # relay đèn GPIO41 / quạt GPIO42 + ULN2003 IN1..IN4 = GPIO8/18/17/16
     │       ├── board_led.c      # WS2812 GPIO40 (RMT TX), độ sáng theo menuconfig
-    │       └── board_audio.c    # INMP441 (I2S1: 4/5/6) + NS4168 (I2S0: 10/11/9)
+    │       └── board_audio.c    # MAX98357A (I2S0: DIN 9, BCLK 10, LRC 11) + INMP441 (I2S1: 4/5/6, chưa gắn)
     ├── drivers/                 # phần cứng, chia theo THIẾT BỊ; chân GPIO truyền qua *_config_t
     │   ├── idf_component.yml    # lvgl/lvgl ~8.4.0 từ ESP Registry (cùng bản Gateway)
     │   ├── include/             # drv_bus.h, drv_sht3x.h, drv_aht20.h, drv_bh1750.h, drv_mic.h,
@@ -107,7 +107,7 @@ main ──► application ──► services ──► common/security_manager,
 | `drv_aht20` | AHT20/21, 0x38 | `drv_aht20_init`, `drv_aht20_read` | Tự hiệu chuẩn nếu cần, kiểm CRC. Chọn SHT3x **hoặc** AHT20 tuỳ mạch |
 | `drv_bh1750` | BH1750/GY-302, 0x23/0x5C | `drv_bh1750_init`, `drv_bh1750_read(lux)` | Đo 1 lần ~180 ms, tự tắt sau đo |
 | `drv_mic` | INMP441 (I2S RX) | `drv_mic_init`, `drv_mic_read(int16)`, `drv_mic_rms_dbfs` | 16 kHz mono, 24→16 bit có hệ số khuếch đại, lọc DC |
-| `drv_speaker` | Ampli I2S (MAX98357A, NS4168…) | `drv_speaker_init`, `_write`, `_tone`, `_set_volume`, `_enable` | Mono gửi lên cả 2 khe; tắt ampli qua chân SD khi không phát |
+| `drv_speaker` | Ampli I2S (MAX98357A; NS4168… cũng chạy) | `drv_speaker_init`, `_write`, `_tone`, `_silence`, `_set_volume`, `_enable` | Mono gửi lên cả 2 khe (BCLK 32 × fs, không cần MCLK); chân SD tuỳ chọn (mức cao = bật) |
 | `drv_ir_tx` | LED IR 940 nm (RMT TX) | `drv_ir_tx_send_nec`, `drv_ir_tx_send_raw` | Sóng mang 38 kHz duty 33%, đổi được tần số theo từng mã |
 | `drv_ir_rx` | VS1838B (RMT RX) | `drv_ir_rx_receive` → chuỗi mark/space µs | 192 ký hiệu không DMA, bật `use_dma` để học mã điều hoà dài |
 | `drv_ir_nec` | Giao thức NEC | `drv_ir_nec_encode`, `drv_ir_nec_decode` | Cùng định dạng mark/space với TX/RX |
@@ -338,13 +338,61 @@ LED RGB WS2812 1 bóng ở **GPIO40** (`node_status_led`, task vẽ 50 ms/lần)
 
 LED không sáng: nguồn LED, chiều DIN/DOUT, trở 330 Ω nối tiếp DIN. WS2812 cấp 5 V nhận tín hiệu 3,3 V của ESP32-S3 được với hầu hết LED; dây dài thì thêm IC dịch mức.
 
-## Mic và loa (mặc định tắt)
+## Loa MAX98357A và mic INMP441
 
-Mic **INMP441** (I2S1 RX: SCK GPIO4, WS GPIO5 — net MIC_SW, SD GPIO6, L/R nối GND → kênh trái) và loa qua ampli **NS4168** (I2S0 TX: BCLK GPIO10, LRCLK GPIO11, SDATA GPIO9, CTRL không nối vào ESP32). Code viết sẵn (`board_audio` + `node_audio`) nhưng **mặc định TẮT**: không khởi tạo I2S, `node_audio_*` không làm gì.
+Loa qua ampli I2S **MAX98357A** (module 7 chân, I2S0 TX) phát âm báo khi bật/tắt đèn, quạt, rèm và âm khởi động — **bật mặc định**. Mic **INMP441** (I2S1 RX) viết sẵn nhưng **chưa gắn**, mặc định tắt. Đường code: `board_audio` (chân, khởi tạo) → `drv_speaker` / `drv_mic` → `node_audio` (task `audio` phát âm báo, không làm chậm relay / rèm / ack). Loa (2026-11-29, thay NS4168) **mới biên dịch, chưa nạp thử trên mạch**.
 
-Bật khi phát triển tính năng giọng nói: menuconfig **Node S3: âm thanh** → *Bật mic + loa (I2S)* (chân mặc định theo PCB, 16 kHz, âm lượng 60 %). Thêm ở **Node S3: ứng dụng**: *Bíp khi bật/tắt đèn, quạt, rèm* (bật sẵn), *[Thử mic] In mức âm (dBFS) ra log mỗi 5 giây* — dùng để kiểm mic sau khi lắp (im lặng ~ −70 dBFS, nói gần ~ −40..−20).
+### Đấu dây loa
 
-API cho tính năng mới (`components/application/src/node_audio.h`): `node_audio_play_pcm` (phát PCM 16 bit mono), `node_audio_read_mic` (đọc PCM đã lọc DC), `node_audio_beep`. Truyền âm thanh lên Server không đi ESP-NOW (250 byte/gói) — dùng Local AP của Gateway như Camera (IOT_NODE_NETWORK §5.2).
+Nối theo tên tín hiệu — thứ tự chân khác module NS4168 cũ:
+
+| Chân module | Nối tới | Ghi chú |
+|---|---|---|
+| VIN | 5 V | 2,5–5,5 V; ở 5 V ra ~3 W với loa 4 Ω, ~1,8 W với 8 Ω. Chung nguồn 5 V với động cơ rèm thì thêm tụ 220–470 µF + 100 nF sát VIN–GND |
+| GND | GND chung ESP32 | |
+| LRC | GPIO11 (net LRCLK) | Tín hiệu 3,3 V của ESP32 nối thẳng được |
+| BCLK | GPIO10 (net BCLK) | |
+| DIN | GPIO9 (net DIN) | |
+| SD | để trống | Module có trở kéo lên VIN → ampli luôn bật, ra (L+R)/2. Điện áp chân SD: < 0,16 V tắt; 0,16–0,77 V (L+R)/2; 0,77–1,4 V kênh phải; > 1,4 V kênh trái |
+| GAIN | để trống = 9 dB | Nối GND 12 dB · nối VIN 6 dB (loa rè thì chọn) · 100 kΩ xuống GND 15 dB · 100 kΩ lên VIN 3 dB |
+| Cọc loa + / − | Loa 4–8 Ω | Ngõ ra kiểu cầu: không nối cực nào của loa xuống GND |
+
+Firmware phát PCM 16 bit mono, cùng mẫu lên cả 2 khe I2S (BCLK = 32 × fs, không cần MCLK) nên MAX98357A ở chế độ kênh nào cũng đủ to; lúc im lặng gửi mẫu 0.
+
+### Âm báo
+
+| Âm | Khi nào | Nốt (Hz, ms) |
+|---|---|---|
+| Khởi động (`NODE_AUDIO_BEEP_BOOT`) | 1 lần cuối `node_app_start` (sau màn hình, ESP-NOW, khôi phục đèn/quạt; không chờ Gateway) | (1047, 80) (1319, 80) (1568, 80) |
+| Bật (`NODE_AUDIO_BEEP_ON`) | Đèn, quạt bật; rèm bắt đầu mở — bấm trên Node, lệnh web/app, màn hình Gateway | (1047, 60) (1568, 80) |
+| Tắt (`NODE_AUDIO_BEEP_OFF`) | Đèn, quạt tắt; rèm bắt đầu đóng | (1568, 60) (1047, 80) |
+| Lỗi (`NODE_AUDIO_BEEP_ERROR`) | Bấm lại trong 0,5 s; relay / động cơ rèm lỗi | (660, 110) (lặng, 70) (660, 110) |
+
+Khôi phục đèn/quạt lúc khởi động không bíp. Điều hòa không bíp (máy lạnh tự kêu khi nhận mã).
+
+### Cấu hình
+
+menuconfig **Node S3: âm thanh (loa MAX98357A + mic INMP441)**: *Bật loa* (bật), chân BCLK 10 / LRC 11 / DIN 9, *SD* (-1 = để trống), âm lượng 60 %, *Bật mic INMP441* (tắt — chưa gắn) + chân SCK 4 / WS 5 / SD 6, tần số lấy mẫu 16 kHz. **Node S3: ứng dụng**: *Bíp khi bật/tắt đèn, quạt, rèm* (bật), *Phát âm báo khi khởi động xong* (bật), *[Thử mic]…* (chỉ khi bật mic).
+
+Đổi tên 2026-11-29: `NODE_AUDIO_ENABLE` (chung mic + loa, mặc định tắt) → `NODE_SPK_ENABLE` + `NODE_MIC_ENABLE`; `NODE_SPK_PIN_CTRL` → `NODE_SPK_PIN_SD`. Có `sdkconfig` cũ: chạy `idf.py reconfigure build`, kiểm `findstr NODE_SPK sdkconfig` thấy `CONFIG_NODE_SPK_ENABLE=y` (giá trị cũ của `NODE_AUDIO_ENABLE` không chuyển sang, tên mới nhận mặc định bật).
+
+### API
+
+`components/application/src/node_audio.h`: `node_audio_beep` (bật/tắt/lỗi, không chặn), `node_audio_play_boot_chime`, `node_audio_play_pcm` (PCM 16 bit mono), `node_audio_read_mic` (khi bật mic). Truyền âm thanh lên Server không đi ESP-NOW (250 byte/gói) — dùng Local AP của Gateway như Camera (IOT_NODE_NETWORK §5.2).
+
+### Khi lắp mic
+
+Bật *Bật mic INMP441*, chân theo PCB (SCK 4, WS 5 — net MIC_SW, SD 6, L/R nối GND → kênh trái), bật *[Thử mic]* xem mức âm trong log (im lặng ~ −70 dBFS, nói gần ~ −40..−20), tắt *[Thử mic]* khi một tính năng khác cần đọc mic.
+
+### Sự cố loa
+
+| Hiện tượng | Kiểm |
+|---|---|
+| Không nghe gì, log vẫn `speaker MAX98357A on I2S0 …` | Firmware không biết module có cắm hay không (I2S không có tín hiệu trả về): VIN 5 V, GND chung, BCLK / LRC / DIN đúng chân, loa nối 2 cọc. Đo chân SD: gần 0 V (module không có trở kéo lên → ampli tắt) thì nối SD lên 3,3 V |
+| Rè, tiếng "tích" mỗi lần Node gửi ESP-NOW (~10 s/lần) | Dây ngắn lại, tụ ở VIN, GAIN nối VIN (6 dB), nguồn 5 V riêng cho loa |
+| Quá to / quá nhỏ | *Âm lượng loa* trong menuconfig (60 %) hoặc chân GAIN |
+| Log `speaker MAX98357A not started` | Chân trùng / sai trong menuconfig |
+| Log `speaker and mic disabled in menuconfig` | sdkconfig cũ chưa `idf.py reconfigure`, hoặc đã tắt *Bật loa* |
 
 ## Sơ đồ chân (PCB Node phòng khách)
 
@@ -352,18 +400,18 @@ Module **ESP32-S3-WROOM-1 N16R8**. Chân nào cũng chỉnh được trong menuc
 
 | Chân module | GPIO | Net trên PCB | Thiết bị | Ngoại vi | menuconfig "Node S3: …" |
 |---|---|---|---|---|---|
-| 4 | IO4 | MIC_SCK | INMP441 SCK | I2S1 | âm thanh |
-| 5 | IO5 | MIC_SW | INMP441 WS | I2S1 | âm thanh |
-| 6 | IO6 | MIC_SD | INMP441 SD | I2S1 | âm thanh |
+| 4 | IO4 | MIC_SCK | INMP441 SCK (chưa gắn) | I2S1 | âm thanh |
+| 5 | IO5 | MIC_SW | INMP441 WS (chưa gắn) | I2S1 | âm thanh |
+| 6 | IO6 | MIC_SD | INMP441 SD (chưa gắn) | I2S1 | âm thanh |
 | 7 | IO7 | SCL | SHT31 | I2C0 | cảm biến I2C |
 | 8 | IO15 | SDA | SHT31 | I2C0 | cảm biến I2C |
 | 9 | IO16 | IN4 | ULN2003 | GPIO | rèm cửa |
 | 10 | IO17 | IN3 | ULN2003 | GPIO | rèm cửa |
 | 11 | IO18 | IN2 | ULN2003 | GPIO | rèm cửa |
 | 12 | IO8 | IN1 | ULN2003 | GPIO | rèm cửa |
-| 17 | IO9 | DIN | NS4168 SDATA | I2S0 | âm thanh |
-| 18 | IO10 | BCLK | NS4168 BCLK | I2S0 | âm thanh |
-| 19 | IO11 | LRCLK | NS4168 LRCLK | I2S0 | âm thanh |
+| 17 | IO9 | DIN | MAX98357A DIN | I2S0 | âm thanh |
+| 18 | IO10 | BCLK | MAX98357A BCLK | I2S0 | âm thanh |
+| 19 | IO11 | LRCLK | MAX98357A LRC | I2S0 | âm thanh |
 | 20 | IO12 | LCD_MISO | T_DO (MISO duy nhất của bus) | SPI2 | màn hình |
 | 21 | IO13 | LCD_MOSI | LCD SDI + T_DIN | SPI2 | màn hình |
 | 22 | IO14 | LCD_T_CS | T_CS | SPI2 | màn hình |
@@ -382,7 +430,7 @@ Module **ESP32-S3-WROOM-1 N16R8**. Chân nào cũng chỉnh được trong menuc
 
 Không dùng: IO19/IO20 (USB native — nạp + log), IO35–37 (PSRAM Octal), IO3/IO45/IO46 (strapping, để trống). PCB **không còn GPIO trống**: cảm biến I2C mới (BH1750, AHT20…) nối chung SDA 15 / SCL 7.
 
-Ngoại vi đã dùng: RMT TX 3/4 khối (LED IR 2 khối, WS2812 1 khối), RMT RX 1 kênh + DMA (VS1838B), I2S0 + I2S1 (khi bật âm thanh), SPI2, I2C0, LEDC timer 0 kênh 0, esp_timer (tick LVGL 2 ms, nhịp động cơ bước).
+Ngoại vi đã dùng: RMT TX 3/4 khối (LED IR 2 khối, WS2812 1 khối), RMT RX 1 kênh + DMA (VS1838B), I2S0 (loa, bật mặc định), I2S1 (mic, khi bật), SPI2, I2C0, LEDC timer 0 kênh 0, esp_timer (tick LVGL 2 ms, nhịp động cơ bước).
 
 ## Ghi chú phần cứng
 
@@ -393,8 +441,8 @@ Ngoại vi đã dùng: RMT TX 3/4 khối (LED IR 2 khối, WS2812 1 khối), RMT
 | WS2812 | Trở 330 Ω nối tiếp DIN, tụ 100 nF–10 µF ở chân nguồn LED |
 | LED IR 940 nm | Xung ~100 mA để phát xa: kích qua transistor, điện trở hạn dòng theo nguồn (VD 5 V → 22–47 Ω) |
 | VS1838B | Cấp **3,3 V** (cấp 5 V thì ngõ ra lên 5 V, quá áp chân S3). RC 100 Ω + 4,7 µF ở chân nguồn |
-| INMP441 | 3,3 V; L/R nối GND → kênh trái (mặc định driver) |
-| NS4168 | Cấp 5 V; chân CTRL chọn tắt/kênh theo mức điện áp (datasheet). CTRL không nối ESP32 thì ampli luôn bật — lúc im lặng firmware gửi mẫu 0 |
+| INMP441 (chưa gắn) | 3,3 V; L/R nối GND → kênh trái (mặc định driver) |
+| MAX98357A | VIN 5 V; chung nguồn 5 V với động cơ rèm thì thêm tụ 220–470 µF + 100 nF sát VIN–GND. SD + GAIN để trống = ampli luôn bật, 9 dB; lúc im lặng firmware gửi mẫu 0. Loa 4–8 Ω nối 2 cọc, không nối cực loa xuống GND |
 | ILI9488 + XPT2046 | Không nối SDO của LCD vào bus; MISO chỉ nối T_DO. Đèn nền 60–100 mA: module thường có sẵn transistor ở chân LED, nếu không thì tự kích qua transistor |
 | I2C | Trở kéo lên 4,7 kΩ (module cảm biến thường có sẵn — nhiều module cùng bus thì trở song song, kiểm lại) |
 
@@ -427,7 +475,7 @@ idf.py build
 
 Có sẵn `components/lvgl__lvgl/` thì build không cần mạng. Chưa có (máy mới clone) thì lần build đầu cần Internet để tải LVGL (mục [LVGL](#lvgl)).
 
-Sau khi kéo code có menu mới (relay, rèm, LED, âm thanh — 2026-11-13) mà đã có `sdkconfig` cũ: chạy `idf.py reconfigure build` để các tuỳ chọn mới vào `sdkconfig` với giá trị mặc định theo PCB (kiểm lại: `findstr NODE_RELAY sdkconfig`).
+Sau khi kéo code có menu mới (relay, rèm, LED, âm thanh — 2026-11-13; âm thanh tách loa / mic, loa bật — 2026-11-29) mà đã có `sdkconfig` cũ: chạy `idf.py reconfigure build` để các tuỳ chọn mới vào `sdkconfig` với giá trị mặc định theo PCB (kiểm lại: `findstr NODE_RELAY sdkconfig`, `findstr NODE_SPK sdkconfig` phải có `CONFIG_NODE_SPK_ENABLE=y`).
 
 Đổi tuỳ chọn không bí mật: `idf.py menuconfig` → các menu *Node S3: …* (màn hình, cảm biến I2C, hồng ngoại, relay, rèm cửa, LED debug, âm thanh, services, ứng dụng); LVGL ở *Component config → LVGL configuration*.
 
@@ -499,9 +547,9 @@ Còn mở:
 ## Chạy thử trên mạch (sau khi nạp)
 
 1. `idf.py reconfigure build`, rồi `idf.py -p COM8 flash monitor`. Không cần nạp lại NVS (namespace `loads` tự tạo).
-2. Log khởi động có: `drv_ws2812: 1 LED(s) on GPIO 40`, `board_loads: relays: lamp GPIO 41, fan GPIO 42 (active high)`, `drv_stepper: ULN2003 on GPIO 8/18/17/16, 1000 us per half-step`, `node_curtain: curtain at 0% (...)`, `node_app: mic/speaker disabled in menuconfig`. LED: xanh dương → vàng nháy → xanh lá.
+2. Log khởi động có: `drv_ws2812: 1 LED(s) on GPIO 40`, `board_loads: relays: lamp GPIO 41, fan GPIO 42 (active high)`, `drv_stepper: ULN2003 on GPIO 8/18/17/16, 1000 us per half-step`, `node_curtain: curtain at 0% (...)`, `board_audio: speaker MAX98357A on I2S0: BCLK 10, LRC 11, DIN 9, SD not connected (amp always on)`, `node_audio: audio ready: speaker ok, mic off, 16000 Hz`. LED: xanh dương → vàng nháy → xanh lá. Khởi động xong nghe 3 nốt đi lên.
 3. Cấp điện / nhấn reset: relay không "tách".
-4. Gạt công tắc **Đèn**: relay đóng, ô chuyển nền xanh, log `node_cmd: [2] lamp -> ON (relay switched)   [screen]`, trang Living Room của Gateway đổi theo trong ~1 s. Tương tự **Quạt**.
+4. Gạt công tắc **Đèn**: relay đóng, ô chuyển nền xanh, log `node_cmd: [2] lamp -> ON (relay switched)   [screen]`, trang Living Room của Gateway đổi theo trong ~1 s. Tương tự **Quạt**. Bật nghe 2 nốt đi lên, tắt nghe 2 nốt đi xuống; gạt lại trong 0,5 s nghe "bíp-bíp".
 5. Bật đèn → rút điện → cắm lại: đèn sáng lại, log `lamp restored ON`.
 6. Rèm: hiệu chuẩn 2 bước (mục trên) → công tắc, 50% / 100%; trên bảng Rèm kéo thanh rồi thả tay (rèm chỉ chạy khi thả, núm theo mức đích), DỪNG giữa chừng; LED tím khi chạy. Rút điện khi đang chạy → cắm lại → % gần đúng chỗ dừng.
 7. Từ web (backend đã chạy migration `set_node_appliances_real_2026_11`): bật/tắt Đèn, Quạt, rèm Đóng / 50% / 100% → Node chạy, web báo thành công, LED chớp trắng, log hiện đủ 4 dòng `node_cmd` (mục [Theo dõi lệnh trên terminal](#theo-dõi-lệnh-trên-terminal)). Bấm trên Node → web tự cập nhật.

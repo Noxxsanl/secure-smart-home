@@ -9,7 +9,7 @@
 >
 > Bản máy đọc được nằm ở `contracts/` (`asyncapi.yaml` cho MQTT, `datapoints.yaml`, `openapi.json` sẽ sinh từ backend). Hiện các file đó mới là bản tạm, nên **tài liệu này vẫn là nguồn hợp đồng** cho tới khi chúng được viết đầy đủ.
 >
-> Tài liệu liên quan: [Backend](architecture/BACKEND_REFACTOR_SMARTHOME.md) §9–10 (API và MQTT đích), [IoT Node Network](firmware/IOT_NODE_NETWORK.md) (phần cứng và giao thức từng chặng), [WiFi Provisioning](firmware/SMART_HOME_WIFI_PROVISIONING.md) §15 (API provisioning), [Bảo mật](SECURITY_ARCHITECTURE.md), `backend/src/modules/README.md` (quy ước code).
+> Tài liệu liên quan: [Backend](architecture/BACKEND_REFACTOR_SMARTHOME.md) §9–10 (bản đồ API theo kênh và topic MQTT — đang chạy + dự kiến), [IoT Node Network](firmware/IOT_NODE_NETWORK.md) (phần cứng và giao thức từng chặng), [WiFi Provisioning](firmware/SMART_HOME_WIFI_PROVISIONING.md) §15 (API provisioning), [Bảo mật](SECURITY_ARCHITECTURE.md), `backend/src/modules/README.md` (quy ước code).
 >
 > Cập nhật: 2026-10-26; hẹn giờ một lần và dữ liệu hành vi cho AI (mục 5.1): 2026-11-14; Trợ lý AI giọng nói/chữ — kênh `/api/agent/*` và 2 endpoint service (mục 5.1): 2026-11-14; luật "lệnh rõ → làm ngay" của Trợ lý (`executed`, type `done`): 2026-11-15; WebSocket xem camera trên Mobile (`/api/mobile/cameras/:deviceId/live`) và đường Mobile tới Trợ lý qua nginx cổng 80 (Bearer): 2026-11-15; telemetry chữ ký v2, mTLS + ACL cho broker, gỡ `GET /device/sensors`: 2026-11-16.
 

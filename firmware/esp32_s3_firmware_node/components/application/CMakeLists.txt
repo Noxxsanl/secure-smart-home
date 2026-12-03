@@ -6,7 +6,7 @@
 #   node_switches    đèn, quạt qua relay (board_loads), khôi phục trạng thái sau mất điện (node_state_store)
 #   node_curtain     rèm qua động cơ bước (board_loads): vị trí + hành trình hiệu chuẩn lưu NVS, bảng Rèm trên màn hình
 #   node_status_led  LED WS2812 báo trạng thái (board_led)
-#   node_audio       mic + loa (board_audio) — mặc định TẮT, viết sẵn cho tính năng giọng nói
+#   node_audio       loa MAX98357A (âm báo bật/tắt/lỗi + âm khởi động, board_audio) + mic INMP441 (chưa gắn, tắt)
 idf_component_register(SRCS "src/node_app.c"
                             "src/node_ac.c"
                             "src/node_switches.c"

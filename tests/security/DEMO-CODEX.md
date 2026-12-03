@@ -1,5 +1,7 @@
 # Demo Threat Model va kich ban tan cong
 
+> **Luu y (2026-11-28):** tai lieu nay viet cho ban Prototype (MQTT 1883, firmware Arduino, route `/api/auth` · `/api/devices`, role viewer, brute force HTTP lam khoa gateway). Kich ban, tham so va ket qua ky vong HIEN HANH cua `attack_demo.sh` · `attack_demo_extended.sh` · `check_mqtt_*.sh` nam o [ATTACK_SIMULATION_GUIDE.md — muc 0](ATTACK_SIMULATION_GUIDE.md).
+
 Tai lieu nay mo ta threat model va cach demo cac kich ban tan cong cho repo
 `managerDeviceIoT`. Noi dung duoc viet lai theo code hien tai:
 
