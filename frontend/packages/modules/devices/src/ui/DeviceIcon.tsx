@@ -1,5 +1,5 @@
 import {
-  Blinds, Camera, Cpu, DoorClosed, DoorOpen, Fan, Lightbulb, Power, Router, Snowflake, Thermometer,
+  Camera, Cpu, DoorClosed, DoorOpen, Fan, Lightbulb, Power, Router, Snowflake, Thermometer,
 } from "lucide-react";
 import type { CustomerDevice } from "@shh/api-client/portal";
 import { applianceKind } from "../model/appliance";
@@ -19,8 +19,6 @@ export default function DeviceIcon({ device, className }: DeviceIconProps) {
           return <Lightbulb className={className} />;
         case "fan":
           return <Fan className={className} />;
-        case "curtain":
-          return <Blinds className={className} />;
         case "ac":
           return <Snowflake className={className} />;
         default:

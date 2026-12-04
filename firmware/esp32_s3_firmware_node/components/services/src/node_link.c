@@ -24,7 +24,7 @@
 #include "sdkconfig.h"
 
 static const char *TAG = "node_link";
-/* Vết của 1 lệnh từ Server (README, mục Theo dõi lệnh): cùng tag với node_app / node_switches / node_curtain / node_ac. */
+/* Vết của 1 lệnh từ Server (README, mục Theo dõi lệnh): cùng tag với node_app / node_switches / node_ac. */
 static const char *CMD_TAG = "node_cmd";
 
 #define RX_QUEUE_LEN 8

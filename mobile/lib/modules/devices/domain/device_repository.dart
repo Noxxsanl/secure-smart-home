@@ -27,8 +27,8 @@ abstract class DeviceRepository {
   /// `PATCH /devices/:id { device_name }` (OWNER/CONTROLLER).
   Future<CustomerDevice> renameDevice(int deviceId, String name);
 
-  /// `POST /devices/:id/commands`: on/off, curtain position, air-conditioner
-  /// set point or IR code learning. The server acks within 5 s (learning: 15 s)
+  /// `POST /devices/:id/commands`: on/off, air-conditioner set point or
+  /// IR code learning. The server acks within 5 s (learning: 15 s)
   /// or answers `504 TIMEOUT`; the client gives up after
   /// [DeviceCommand.timeout] — 8 s, 20 s for learning (FR-5.3).
   Future<CommandResult> sendCommand(int deviceId, DeviceCommand command);

@@ -638,7 +638,7 @@ khoá).
 ```ts
 const payload = {
   command_id: commandUuid,          // UUID v4, dùng một lần
-  action,                           // turn_on | turn_off | set_temp_24 | set_pos_50 | learn_t24 | learn_off
+  action,                           // turn_on | turn_off | set_temp_24 | learn_t24 | learn_off
   ts,
   hmac: signer.sign(`${commandUuid}:${device.device_id}:${action}:${ts}`),
 };
@@ -648,15 +648,15 @@ Chuỗi ký lệnh vẫn ở dạng cũ (không có tiền tố `v2|`) — ghi r
 phát lại bằng ts ±300 s + nhớ 16 `command_id` gần nhất.
 
 `sendDeviceCommand` là **cửa duy nhất** gửi lệnh: người dùng bấm, automation engine, lịch hẹn và Trợ lý AI đều gọi nó.
-Nó kiểm (theo thứ tự): là relay · `set_temp`/`learn_*` chỉ cho điều hoà, `set_pos` chỉ cho rèm · không bị khoá · nhà
+Nó kiểm (theo thứ tự): là relay · `set_temp`/`learn_*` chỉ cho điều hoà · không bị khoá · nhà
 không tạm ngưng · online (thấy trong 90 s). Quyền người dùng **không** kiểm ở đây — người gọi phải gọi
 `requireDeviceAccess(..., "control_device")` trước.
 
-Thành công: trong một transaction cập nhật `power_state` (+ `ac_setpoint`, `curtain_pos` tuỳ lệnh), `device_commands =
+Thành công: trong một transaction cập nhật `power_state` (+ `ac_setpoint` khi đặt nhiệt độ), `device_commands =
 acked`; ngoài transaction ghi `user_behavior_logs` (kèm khí hậu phòng lúc đó — dữ liệu học thói quen), audit
 `DEVICE_COMMAND`, phát `device_state`. Lệnh học mã IR không đổi trạng thái, chỉ bật bit ô đã học trong `ac_codes`.
 
-Thiết bị `is_simulated = 1` (đèn/quạt/rèm mô phỏng khi chưa có phần cứng) đi đường `control/domain/simulated-command.ts`,
+Thiết bị `is_simulated = 1` (thiết bị mô phỏng khi chưa có phần cứng) đi đường `control/domain/simulated-command.ts`,
 không qua MQTT.
 
 ## 10. Bảo vệ secret thiết bị
@@ -792,7 +792,7 @@ Dịch vụ Python ([AGENT.md](AGENT.md)) gửi lên `POST /api/service/agent/ho
   "input_kind": "voice",
   "utterance": "tắt đèn phòng khách lúc 10 giờ tối",
   "summary": "Tắt đèn phòng khách lúc 22:00",
-  "steps": [{ "device_id": 42, "action": "turn_off", "temperature": null, "position": null,
+  "steps": [{ "device_id": 42, "action": "turn_off", "temperature": null,
               "when": {"at": "22:00", "day_offset": null}, "reason": "Theo yêu cầu",
               "evidence_span": "tắt đèn phòng khách lúc 10 giờ tối" }]
 }
@@ -900,7 +900,7 @@ Trong container production không có `tsc`: `docker compose -f compose.prod.yam
 ```bash
 npx tsc --noEmit       # kiểu
 npm run check:arch     # luật phụ thuộc
-npm test               # node:test — 74 test đơn vị: chữ ký v2, mã hoá secret, parse envelope, phát hiện nhân bản, heartbeat…
+npm test               # node:test — 85 test đơn vị: chữ ký v2, mã hoá secret, parse envelope, phát hiện nhân bản, heartbeat, luật "lệnh rõ" của Trợ lý…
 ```
 
 Chưa có test tích hợp với DB; luồng thật kiểm bằng `tests/security/*.sh` khi stack đang chạy.

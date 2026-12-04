@@ -1,25 +1,17 @@
 import 'device.dart';
 
 /// What a relay drives. The backend gives each relay an `appliance`
-/// (`lamp|fan|curtain|ac`, or `null` for data created before the field
-/// existed); only then are the extra commands (`set_pos`, `set_temp`,
-/// `learn_code`) and the one-off schedule accepted. When it is missing the kind
-/// is guessed from the name the kit (or `npm run hw:register`) gives it —
-/// "Đèn phòng khách", "Rèm cửa phòng khách"… — to pick the icon and the state
+/// (`lamp|fan|ac`, or `null` for data created before the field existed); only
+/// then are the extra commands (`set_temp`, `learn_code`) and the one-off
+/// schedule accepted. When it is missing the kind is guessed from the name the
+/// kit (or `npm run hw:register`) gives it —
+/// "Đèn phòng khách", "Quạt phòng khách"… — to pick the icon and the state
 /// words; such a device can only be switched on/off. A renamed device without a
 /// keyword falls back to [ApplianceKind.plainSwitch] (same rule as the web,
 /// `@shh/devices` model/appliance).
 enum ApplianceKind {
   lamp(label: 'Đèn', on: 'Đang bật', off: 'Đang tắt', apiValue: 'lamp'),
   fan(label: 'Quạt', on: 'Đang chạy', off: 'Đang tắt', apiValue: 'fan'),
-  curtain(
-    label: 'Rèm cửa',
-    on: 'Đang mở',
-    off: 'Đang đóng',
-    turnOn: 'Mở',
-    turnOff: 'Đóng',
-    apiValue: 'curtain',
-  ),
   airConditioner(
     label: 'Điều hòa',
     on: 'Đang chạy',
@@ -32,21 +24,15 @@ enum ApplianceKind {
     required this.label,
     required this.on,
     required this.off,
-    this.turnOn = 'Bật',
-    this.turnOff = 'Tắt',
     this.apiValue,
   });
 
   /// Device type shown on the detail page.
   final String label;
 
-  /// State words: "Đang bật" / "Đang tắt", a curtain is "Đang mở" / "Đang đóng".
+  /// State words, e.g. "Đang bật" / "Đang tắt".
   final String on;
   final String off;
-
-  /// Verbs for buttons: "Bật" / "Tắt", a curtain is "Mở" / "Đóng".
-  final String turnOn;
-  final String turnOff;
 
   /// Value of `appliance` in the API; `null` for [plainSwitch] (never sent).
   final String? apiValue;
@@ -56,7 +42,7 @@ enum ApplianceKind {
   /// Kinds the backend accepts a one-off schedule for.
   bool get isSchedulable => apiValue != null;
 
-  /// `lamp|fan|curtain|ac` → kind; anything else (including `null`) → `null`,
+  /// `lamp|fan|ac` → kind; anything else (including `null`) → `null`,
   /// meaning "the backend has not assigned one".
   static ApplianceKind? fromApi(String? value) {
     for (final kind in values) {
@@ -65,7 +51,6 @@ enum ApplianceKind {
     return null;
   }
 
-  static final _curtain = RegExp(r'rèm|curtain|blind', caseSensitive: false);
   static final _airConditioner = RegExp(
     r'điều hoà|điều hòa|máy lạnh|\bac\b|air',
     caseSensitive: false,
@@ -75,7 +60,6 @@ enum ApplianceKind {
 
   /// Guess from a device name; [plainSwitch] when no keyword matches.
   static ApplianceKind guessFromName(String name) {
-    if (_curtain.hasMatch(name)) return ApplianceKind.curtain;
     if (_airConditioner.hasMatch(name)) return ApplianceKind.airConditioner;
     if (_fan.hasMatch(name)) return ApplianceKind.fan;
     if (_lamp.hasMatch(name)) return ApplianceKind.lamp;

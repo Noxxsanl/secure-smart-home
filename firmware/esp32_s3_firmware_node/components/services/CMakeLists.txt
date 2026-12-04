@@ -4,7 +4,7 @@
 #   node_link       ESP-NOW tới Gateway: dò kênh, peer mã hoá, heartbeat, lệnh + ack, chống trùng
 #   node_telemetry  dựng khung TELEMETRY_V2: chữ ký v2 phủ data + ctr (khớp backend, Gateway không giữ secret Node)
 #   node_ir_store   lưu mã IR đã học vào NVS
-#   node_state_store trạng thái tải giữ qua mất điện (relay đèn/quạt, vị trí + hành trình rèm) trong NVS
+#   node_state_store trạng thái tải giữ qua mất điện (relay đèn/quạt) trong NVS
 #
 # Không biết drivers/application. json (cJSON) public vì callback lệnh trả `params` dạng cJSON.
 idf_component_register(SRCS "src/node_config.c"

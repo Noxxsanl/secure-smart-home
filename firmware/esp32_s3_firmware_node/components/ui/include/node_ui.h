@@ -4,14 +4,12 @@
  * Bố cục (ngang 480×320):
  *   ┌ Living Room                       Th 7, 14/11/2026  21:05  ● ┐   tiêu đề, ngày giờ, chấm kết nối Gateway
  *   │ [ Nhiệt độ            °C ]   [ Độ ẩm                   % ]    │
- *   │ [ Đèn          (switch) ]   [ Quạt             (switch) ]    │   lưới 2×2, mỗi ô 1 công tắc gạt
- *   │ [ Rèm cửa      (switch) ]   [ Điều hòa         (switch) ]    │   ô rèm: 2 nút mức 50% / 100%
+ *   │ [ Đèn          (switch) ]   [ Quạt             (switch) ]    │   hàng 1: Đèn | Quạt, mỗi ô 1 công tắc gạt
+ *   │ [ Điều hòa                                     (switch) ]    │   hàng 2: Điều hòa rộng hết hàng
  *   └ (wifi)  dòng thông báo ───────────────────────────────────────┘
- * Dữ liệu đẩy vào qua node_ui_set_* như gw_ui của Gateway; ui không biết relay/IR/động cơ — chỉ báo ý định qua callback,
+ * Dữ liệu đẩy vào qua node_ui_set_* như gw_ui của Gateway; ui không biết relay/IR — chỉ báo ý định qua callback,
  * application làm rồi đẩy trạng thái thật về (công tắc luôn quay về trạng thái đã xác nhận).
  *   - Đèn / Quạt: gạt công tắc hoặc chạm ô = bật/tắt (node_ui_set_switch_callbacks).
- *   - Rèm: công tắc = mở lại mức vừa dùng / đóng hẳn, 2 nút mức 50% / 100%; chạm ô mở bảng Rèm (thanh kéo 0-100 %,
- *     DỪNG, Hiệu chuẩn 2 bước) (node_ui_set_curtain_callbacks).
  *   - Điều hòa: công tắc = bật/tắt; chạm ô mở bảng Điều hòa (nhiệt độ, học mã IR) (node_ui_set_ac_callbacks).
  * Ngày giờ lấy từ đồng hồ hệ thống (application đặt TZ; giờ do Gateway cấp) — chưa có giờ thì hiện "--/--/----".
  *
@@ -60,11 +58,10 @@ typedef enum {
  */
 void node_ui_set_notice(node_ui_msg_t level, const char *text);
 
-/* 4 thiết bị điều khiển — cùng khoá telemetry Gateway đọc ở trang Living Room (gw_ui.h): lamp, fan, curtain, ac. */
+/* 3 thiết bị điều khiển — cùng khoá telemetry Gateway đọc ở trang Living Room (gw_ui.h): lamp, fan, ac. */
 typedef enum {
     NODE_UI_DEV_LAMP = 0,   /* Đèn (relay) */
     NODE_UI_DEV_FAN,        /* Quạt (relay) */
-    NODE_UI_DEV_CURTAIN,    /* Rèm cửa — trạng thái đẩy bằng node_ui_set_curtain */
     NODE_UI_DEV_AC,         /* Điều hòa (IR) */
     NODE_UI_DEV_COUNT,
 } node_ui_dev_t;
@@ -88,54 +85,6 @@ typedef struct {
 
 /** Callback chạy trong task LVGL (đang giữ khoá màn hình): chỉ được đẩy việc sang task khác, không chặn. */
 void node_ui_set_switch_callbacks(const node_ui_switch_callbacks_t *cbs);
-
-/*
- * Rèm cửa. Trên ô: công tắc (bật = mở lại mức vừa dùng, tắt = đóng hẳn) và 2 nút mức 50% / 100%. Chạm phần còn
- * lại của ô mở bảng Rèm. Màn điều khiển: số % lớn + trạng thái, nút DỪNG, thanh kéo 0-100 % (rèm chỉ chạy khi thả
- * tay) và nút Hiệu chuẩn (rèm không có công tắc hành trình). Màn Hiệu chuẩn (2 bước): giữ nút Đóng tới khi rèm khép
- * kín rồi "Lưu mốc đóng hẳn"; giữ nút Mở tới khi rèm mở hết cỡ rồi "Lưu mốc mở hẳn". Application báo kết quả
- * "Lưu mốc" bằng node_ui_set_curtain_mark_result; màn chỉ sang bước kế khi kết quả là thành công.
- */
-typedef enum {
-    NODE_UI_CURTAIN_OPEN = 0,      /* gạt công tắc sang bật: mở lại mức vừa dùng (application nhớ, mặc định 100 %) */
-    NODE_UI_CURTAIN_CLOSE,         /* gạt công tắc sang tắt: đóng hẳn */
-    NODE_UI_CURTAIN_STOP,
-    NODE_UI_CURTAIN_SET_PERCENT,   /* value 0..100 (nút mức 50 / 100 trên ô; thanh kéo trên bảng Rèm: gửi khi thả tay) */
-    NODE_UI_CURTAIN_JOG_OPEN,      /* đang giữ nút Mở ở màn Hiệu chuẩn: gửi khi chạm rồi lặp ~100 ms/lần khi giữ lâu */
-    NODE_UI_CURTAIN_JOG_CLOSE,     /* đang giữ nút Đóng ở màn Hiệu chuẩn */
-    NODE_UI_CURTAIN_JOG_RELEASE,   /* thả nút Đóng / Mở */
-    NODE_UI_CURTAIN_MARK_CLOSED,   /* "Lưu mốc đóng hẳn": vị trí hiện tại = ĐÓNG hẳn */
-    NODE_UI_CURTAIN_MARK_OPEN,     /* "Lưu mốc mở hẳn": vị trí hiện tại = MỞ hẳn (ghi hành trình) */
-} node_ui_curtain_op_t;
-
-typedef struct {
-    void (*on_op)(node_ui_curtain_op_t op, int value, void *ctx);
-    void *ctx;
-} node_ui_curtain_callbacks_t;
-
-/** Callback chạy trong task LVGL (đang giữ khoá màn hình): chỉ được đẩy việc sang task khác, không chặn. */
-void node_ui_set_curtain_callbacks(const node_ui_curtain_callbacks_t *cbs);
-
-/**
- * Trạng thái rèm cho ô Rèm cửa + bảng Rèm: percent 0..100 = vị trí hiện tại (-1 = chưa biết); moving = đang chạy, khi
- * đó target_percent là đích (công tắc và nút mức theo ĐÍCH lúc đang chạy, theo vị trí lúc đứng yên); position / travel
- * (nửa bước) và calibrated hiện ở bảng Rèm. Gọi được từ task bất kỳ.
- */
-void node_ui_set_curtain(int percent, int target_percent, bool moving, int32_t position, int32_t travel, bool calibrated);
-
-/**
- * Dòng gợi ý ở đáy màn điều khiển của bảng Rèm (ghi đè tới lần đặt lại kế tiếp: mở bảng, quay về từ màn Hiệu chuẩn,
- * hoặc `calibrated` đổi); nếu màn Hiệu chuẩn đang hiện thì ghi vào dòng hướng dẫn của màn đó. Gọi được từ task bất kỳ.
- */
-void node_ui_set_curtain_message(node_ui_msg_t level, const char *text);
-
-/**
- * Kết quả "Lưu mốc" ở màn Hiệu chuẩn — application gọi sau khi xử lý NODE_UI_CURTAIN_MARK_CLOSED / _MARK_OPEN.
- * ok = true: đã đặt mốc `mark`; nếu màn đang ở đúng bước của mốc đó thì chuyển bước (ĐÓNG xong → bước MỞ; MỞ xong →
- * hoàn tất). Kết quả của mốc không khớp bước đang hiện (VD bấm Lưu 2 lần) không làm chuyển bước.
- * text (NULL = hướng dẫn mặc định của bước hiện tại) hiện ở dòng hướng dẫn, màu theo level. Gọi được từ task bất kỳ.
- */
-void node_ui_set_curtain_mark_result(node_ui_curtain_op_t mark, bool ok, node_ui_msg_t level, const char *text);
 
 /** Nhiệt độ đặt của điều hòa (°C), hiện ở ô Điều hòa khi đang bật và trên bảng Điều hòa; NAN = không hiện. */
 void node_ui_set_ac_setpoint(float setpoint_c);

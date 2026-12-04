@@ -171,7 +171,7 @@ Kết quả mong đợi: **31 bảng** (`users`, `customers`, `smart_homes`, `ro
 Danh sách đầy đủ theo module: [Database](../architecture/DATABASE_REFACTOR_SMARTHOME.md) §1.2.
 
 > `001_schema.sql` là baseline PostgreSQL đầy đủ (đã gộp toàn bộ migration MySQL cũ). Mảng `migrations` trong
-> `backend/src/infrastructure/database/migrate.ts` (append-only, 1 câu SQL/entry) hiện có **41 entry**; backend chạy nó mỗi
+> `backend/src/infrastructure/database/migrate.ts` (append-only, 1 câu SQL/entry) hiện có **51 entry**; backend chạy nó mỗi
 > lần khởi động (bảng `_migrations` ghi entry đã chạy). DB tạo từ baseline mới thì các entry gặp đối tượng đã tồn tại được ghi
 > nhận là đã áp dụng. Seed demo chỉ tạo **tài khoản** khi `SEED_DEMO_DATA` bật — xem "Dữ liệu demo" bên dưới.
 
@@ -538,7 +538,7 @@ Với `DEVICE_SIMULATOR` bật, backend tự mô phỏng các thiết bị `is_s
 trong cửa sổ 90 s), số đo nhiệt/ẩm mỗi 60 s (đi bộ ngẫu nhiên quanh 25–31 °C, 55–75 %), ack lệnh bật/tắt sau 300–900 ms, tiến
 độ OTA mỗi 5 s. Thiết bị mô phỏng chỉ sinh ra khi tạo **nhà KIT** bằng API `POST /api/dashboard/smart-homes` (nút tạo nhà KIT
 đã gỡ khỏi console bản cơ bản 2026-11-13); seed demo không tạo thiết bị nào. Phần cứng thật đăng ký qua trang **Đăng ký
-Gateway** luôn là thiết bị thật (cả 4 tải của Node phòng khách) và simulator không đụng tới.
+Gateway** luôn là thiết bị thật (cả 3 tải của Node phòng khách) và simulator không đụng tới.
 
 Giả lập sự cố từ console (đăng nhập Admin/Operator), trong chi tiết thiết bị mô phỏng:
 - **Mất điện:** tắt "nguồn" thiết bị (`POST /api/dashboard/simulator/devices/:id/power` `{ "online": false }`) — thiết bị chuyển offline sau khoảng 90 s, khách hàng nhận thông báo "offline". Bật lại để online.
@@ -619,7 +619,7 @@ flutter run --dart-define=USE_MOCK=true
 - **Trợ lý AI** (nút mic giữa thanh điều hướng): Mobile gọi agent tại `AGENT_BASE_URL`, mặc định `<API_BASE_URL>/api/agent`. nginx (cổng 443; cổng 80 chỉ 301 sang https) (`docker compose up`) chỉ chuyển `/api/agent/` sang agent khi request có `Authorization: Bearer …`; gọi thẳng backend `:5000` thì Trợ lý báo "chưa sẵn sàng trên máy chủ này". Muốn dùng Trợ lý khi chạy backend `:5000` + agent trên máy (Bước 6c): máy ảo Android thêm `--dart-define=AGENT_BASE_URL=http://10.0.2.2:8000/v1` (gọi thẳng agent dev). Cần `OPENAI_API_KEY` ở `agent/.env`, nếu không agent báo chưa bật.
 - **Micro:** lần đầu giữ nút mic app xin quyền ghi âm (Android `RECORD_AUDIO`, iOS `NSMicrophoneUsageDescription`). Âm thanh ghi tối đa 30 giây, giữ trong RAM, gửi agent rồi bỏ, không lưu file. Cách dùng: giữ nút mic để nói, thả tay để gửi, kéo ngón tay ra xa rồi thả để huỷ; chạm nhanh chỉ mở Trợ lý. Lần đầu hộp thoại quyền làm tay nhả ra thì giữ lại lần nữa.
 - **Camera xem trực tiếp:** chi tiết thiết bị camera có khung "Xem trực tiếp" (WebSocket `/api/mobile/cameras/:id/live`); cần camera thật đã gán Gateway (camera mô phỏng báo không hỗ trợ). Trang chủ có mục **Camera** (ảnh mới nhất + nút "Xem trực tiếp" mở thẳng và tự phát). Ở chế độ dữ liệu giả (`USE_MOCK=true`) camera là camera giả: có vài ảnh chụp mẫu và "Xem trực tiếp" phát hình mô phỏng (~5 hình/giây), không phải hình từ camera thật.
-- Kiểm tra: `flutter analyze && dart run tool/check_architecture.dart && flutter test` (236 test).
+- Kiểm tra: `flutter analyze && dart run tool/check_architecture.dart && flutter test` (229 test).
 
 ---
 

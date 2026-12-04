@@ -1,6 +1,6 @@
 // GET /api/service/agent/homes/:homeId/context — ngữ cảnh nhà cho agent soạn kế hoạch (hợp đồng §2.2).
 // Quyền: thành viên hiệu lực của nhà (không phải → 404). KHÔNG trả tên nhà, tên/email thành viên (agent chuyển cho LLM).
-// `devices` chỉ gồm relay đèn/quạt/rèm/điều hoà mà người dùng XEM được (GUEST: thiết bị được cấp, còn hạn).
+// `devices` chỉ gồm relay đèn/quạt/điều hoà mà người dùng XEM được (GUEST: thiết bị được cấp, còn hạn).
 import type { AuthContext } from "../../../../core/auth/auth-context";
 import { homeLocalParts } from "../../../../shared/time";
 import { toCustomerDevices, listHomeDeviceRows } from "../../../devices";
@@ -10,7 +10,7 @@ import type { ScheduleAction } from "../../../schedules";
 import { getRoomClimate } from "../../../telemetry";
 import { formatLocalIso } from "../../domain/local-time";
 
-const ALL_ACTIONS: readonly ScheduleAction[] = ["turn_on", "turn_off", "set_pos", "set_temp"];
+const ALL_ACTIONS: readonly ScheduleAction[] = ["turn_on", "turn_off", "set_temp"];
 
 export interface AgentContext {
   home: { id: number; timezone: string; local_now: string; iso_weekday: number; status: string };
@@ -66,7 +66,7 @@ export async function getAgentContext(auth: AuthContext, homeId: number): Promis
         room_id: device.room_id,
         appliance,
         power: device.power === true,
-        level: appliance === "curtain" ? device.curtain_pos : appliance === "ac" ? device.ac_setpoint : null,
+        level: appliance === "ac" ? device.ac_setpoint : null,
         online: device.online,
         can_control: device.can_control,
         actions: device.can_control ? ALL_ACTIONS.filter((action) => isActionAllowed(appliance, action)) : [],

@@ -212,8 +212,10 @@ menu "Node S3: hồng ngoại (điều hòa)"
             Để tắt với LED nối thẳng GPIO hoặc qua NPN/MOSFET kéo xuống. Bật khi dùng PNP / module kích mức thấp.
 endmenu
 
-# Relay HF46F 12 V cho đèn và quạt, kích qua transistor (mức CAO = relay đóng). Mặc định = PCB Node phòng khách:
-# Relay_1 GPIO41 = Đèn, Relay_2 GPIO42 = Quạt. Trạng thái khi có điện lại: menu "Node S3: ứng dụng".
+# Relay đèn và quạt: hai chân GPIO đưa ra header (Relay_1, Relay_2) nối thẳng sang module relay rời 2 kênh 12 V
+# (mỗi kênh có opto + transistor + jumper chọn mức kích). Mặc định = PCB Node phòng khách: Relay_1 GPIO41 = Đèn,
+# Relay_2 GPIO42 = Quạt, mức CAO = relay đóng (jumper S1, S2 của module đặt High). Trạng thái khi có điện lại: menu
+# "Node S3: ứng dụng".
 menu "Node S3: relay (đèn, quạt)"
     config NODE_RELAY_ENABLE
         bool "Bật relay đèn, quạt"
@@ -236,7 +238,10 @@ menu "Node S3: relay (đèn, quạt)"
         depends on NODE_RELAY_ENABLE
         default y
         help
-            Mạch kích qua transistor NPN / MOSFET kéo xuống (PCB Node): bật. Module relay kích mức thấp: tắt.
+            Bật khi jumper chọn mức kích của module relay đặt High (mặc định, khớp PCB Node). Đừng đặt jumper Low khi
+            nối thẳng GPIO vào module: mức Low của module tính theo nguồn 12 V, chân 3,3 V có thể không nhả được relay
+            và 12 V có thể đẩy dòng ngược vào GPIO. Cần kích mức thấp thì thêm transistor NPN giữa header và IN, đặt
+            jumper Low, giữ tuỳ chọn này BẬT (GPIO cao vẫn là relay đóng).
 
     config NODE_RELAY_MIN_SWITCH_MS
         int "Khoảng cách tối thiểu giữa 2 lần đóng/cắt cùng 1 relay (ms)"
@@ -245,61 +250,6 @@ menu "Node S3: relay (đèn, quạt)"
         default 500
         help
             Bảo vệ tiếp điểm và tải (quạt) khỏi lệnh dồn dập. Lệnh tới sớm hơn bị từ chối: ack lỗi, màn hình báo.
-endmenu
-
-# Rèm cửa: động cơ bước 28BYJ-48 bản 5 V qua ULN2003, KHÔNG có công tắc hành trình — vị trí là số bước đếm được, lưu NVS,
-# hiệu chuẩn trên màn hình (bảng Rèm cửa → Hiệu chuẩn). Mặc định = PCB: IN1 GPIO8, IN2 GPIO18, IN3 GPIO17, IN4 GPIO16.
-menu "Node S3: rèm cửa (ULN2003 + động cơ bước)"
-    config NODE_CURTAIN_ENABLE
-        bool "Bật điều khiển rèm"
-        default y
-
-    config NODE_CURTAIN_IN1_GPIO
-        int "ULN2003 IN1"
-        depends on NODE_CURTAIN_ENABLE
-        range 0 48
-        default 8
-
-    config NODE_CURTAIN_IN2_GPIO
-        int "ULN2003 IN2"
-        depends on NODE_CURTAIN_ENABLE
-        range 0 48
-        default 18
-
-    config NODE_CURTAIN_IN3_GPIO
-        int "ULN2003 IN3"
-        depends on NODE_CURTAIN_ENABLE
-        range 0 48
-        default 17
-
-    config NODE_CURTAIN_IN4_GPIO
-        int "ULN2003 IN4"
-        depends on NODE_CURTAIN_ENABLE
-        range 0 48
-        default 16
-
-    config NODE_CURTAIN_STEP_US
-        int "Thời gian 1 nửa bước (µs): lớn hơn = chậm hơn nhưng khoẻ hơn"
-        depends on NODE_CURTAIN_ENABLE
-        range 800 20000
-        default 1000
-        help
-            28BYJ-48 bản 5 V: 4096 nửa bước ≈ 1 vòng trục ra, 1000 µs ≈ 4 giây/vòng (nhanh nhất mà bản 5 V còn đủ lực).
-            Động cơ kêu mà không quay hoặc rèm lệch dần sau vài lần chạy (trượt bước vì rèm nặng) thì tăng lên 1500–3000.
-
-    config NODE_CURTAIN_INVERT
-        bool "Đảo chiều quay (bấm MỞ mà rèm đóng lại thì bật)"
-        depends on NODE_CURTAIN_ENABLE
-        default n
-
-    config NODE_CURTAIN_TRAVEL_STEPS
-        int "Hành trình mặc định: số nửa bước từ ĐÓNG hẳn tới MỞ hẳn"
-        depends on NODE_CURTAIN_ENABLE
-        range 512 1000000
-        default 20480
-        help
-            Chỉ dùng khi chưa hiệu chuẩn trên màn hình. 20480 = 5 vòng trục ra. Hiệu chuẩn xong thì hành trình đo được
-            lưu NVS và thay giá trị này.
 endmenu
 
 # LED RGB WS2812 1 bóng báo trạng thái (debug). Mặc định = PCB: DIN GPIO40. Bảng màu: README, mục LED debug.

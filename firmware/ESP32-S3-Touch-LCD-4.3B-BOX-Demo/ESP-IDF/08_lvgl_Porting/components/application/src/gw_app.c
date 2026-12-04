@@ -81,7 +81,7 @@ typedef enum {
     EV_DEVICE_CMD,
     EV_GATEWAY_CMD,
     EV_PAGE,         /* người dùng chạm 1 mục trên nav */
-    EV_LOCAL_CMD,    /* người dùng gạt công tắc / chạm nút mức rèm ở trang LIVING ROOM */
+    EV_LOCAL_CMD,    /* người dùng gạt công tắc ở trang LIVING ROOM */
     EV_LIVE_STATE,   /* gw_camera_live đổi trạng thái */
     EV_RELAY_ENDED,  /* phiên xem từ xa tự kết thúc (Server đóng, bị từ chối, hết số lần nối lại) */
 } ev_type_t;
@@ -160,7 +160,7 @@ typedef struct {
     int64_t deadline_us;
     /* Lệnh cục bộ từ màn hình: không có home/MQTT, kết quả báo lên dòng trạng thái thay vì ack lên Server. */
     bool local;
-    /* Thiết bị con ("fan|ac|lamp|curtain") và action — cả lệnh cục bộ lẫn lệnh Server; dùng cập nhật màn hình ngay khi ack. */
+    /* Thiết bị con ("fan|ac|lamp") và action — cả lệnh cục bộ lẫn lệnh Server; dùng cập nhật màn hình ngay khi ack. */
     char target[ACTION_MAX + 1];
     char action[ACTION_MAX + 1];
 } pending_t;
@@ -633,10 +633,9 @@ typedef enum {
     LOCAL_TIMEOUT,
 } local_result_t;
 
-/* "bật quạt", "tắt điều hòa", "mở rèm 50%", "đóng rèm" — chỉ để hiện trên dòng trạng thái. */
+/* "bật quạt", "tắt điều hòa" — chỉ để hiện trên dòng trạng thái. */
 static void local_describe(const pending_t *p, char *buf, size_t cap)
 {
-    const bool curtain = strcmp(p->target, "curtain") == 0;
     const char *name = "thiết bị";
     if (strcmp(p->target, "fan") == 0) {
         name = "quạt";
@@ -644,16 +643,11 @@ static void local_describe(const pending_t *p, char *buf, size_t cap)
         name = "điều hòa";
     } else if (strcmp(p->target, "lamp") == 0) {
         name = "đèn";
-    } else if (curtain) {
-        name = "rèm";
     }
-    int pos = -1;
-    if (curtain && sscanf(p->action, "set_pos_%d", &pos) == 1) {
-        snprintf(buf, cap, "mở rèm %d%%", pos);
-    } else if (strcmp(p->action, "turn_on") == 0) {
-        snprintf(buf, cap, "%s %s", curtain ? "mở" : "bật", name);
+    if (strcmp(p->action, "turn_on") == 0) {
+        snprintf(buf, cap, "bật %s", name);
     } else if (strcmp(p->action, "turn_off") == 0) {
-        snprintf(buf, cap, "%s %s", curtain ? "đóng" : "tắt", name);
+        snprintf(buf, cap, "tắt %s", name);
     } else {
         snprintf(buf, cap, "%s", name);
     }
@@ -748,8 +742,8 @@ static void handle_local_cmd(const app_event_t *ev)
 
 /*
  * CMD_ACK ok → cập nhật mô hình màn hình NGAY (không chờ telemetry kế tiếp của Node): công tắc và nền ô đổi tức thì.
- * Chỉ áp cho node phòng khách (node mà trang LIVING ROOM đang hiện). Rèm: trạng thái lấy từ action (mang cả mức mở),
- * thiết bị khác: ack.power, không có thì theo action turn_on/turn_off. Action khác (set_temp, learn_...) → bỏ qua.
+ * Chỉ áp cho node phòng khách (node mà trang LIVING ROOM đang hiện). Trạng thái lấy từ ack.power, không có thì theo
+ * action turn_on/turn_off. Action khác (set_temp, learn_...) → bỏ qua.
  */
 static void apply_ack_to_ui(const pending_t *p, int power)
 {
@@ -757,18 +751,7 @@ static void apply_ack_to_ui(const pending_t *p, int power)
         return;
     }
     int state;
-    if (strcmp(p->target, "curtain") == 0) {
-        int pos;
-        if (sscanf(p->action, "set_pos_%d", &pos) == 1) {
-            state = pos;
-        } else if (strcmp(p->action, "turn_on") == 0) {
-            state = 100;
-        } else if (strcmp(p->action, "turn_off") == 0) {
-            state = 0;
-        } else {
-            return;
-        }
-    } else if (power >= 0) {
+    if (power >= 0) {
         state = power != 0 ? 1 : 0;
     } else if (strcmp(p->action, "turn_on") == 0) {
         state = 1;
@@ -840,7 +823,7 @@ static int find_cmd_target(const char *device_id, const char **target)
     if (idx >= 0) {
         return idx;
     }
-    static const char *const subs[] = {"lamp", "fan", "curtain", "ac"};
+    static const char *const subs[] = {"lamp", "fan", "ac"};
     const char *dash = strrchr(device_id, '-');
     if (dash == NULL || dash == device_id) {
         return -1;

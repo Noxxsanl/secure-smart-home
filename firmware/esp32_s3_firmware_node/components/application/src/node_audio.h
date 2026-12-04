@@ -3,10 +3,10 @@
  * (riêng của application).
  *
  * Loa và mic cùng tắt trong menuconfig ("Node S3: âm thanh"): node_audio_start trả ESP_ERR_NOT_SUPPORTED và mọi hàm
- * khác không làm gì / trả ESP_ERR_INVALID_STATE — nơi gọi (node_switches, node_curtain, node_app) không cần kiểm.
+ * khác không làm gì / trả ESP_ERR_INVALID_STATE — nơi gọi (node_switches, node_app) không cần kiểm.
  *
  * Có sẵn:
- *   - bíp xác nhận khi bật/tắt đèn, quạt, rèm và khi lỗi (NODE_AUDIO_BEEP_ON_ACTION) — phát trong task riêng, không
+ *   - bíp xác nhận khi bật/tắt đèn, quạt và khi lỗi (NODE_AUDIO_BEEP_ON_ACTION) — phát trong task riêng, không
  *     chặn người gọi;
  *   - âm khởi động (NODE_AUDIO_BOOT_CHIME): node_audio_play_boot_chime;
  *   - node_audio_play_pcm / node_audio_read_mic cho tính năng mới (VD nhận lệnh giọng nói, đọc thông báo);

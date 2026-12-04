@@ -393,8 +393,6 @@ class MockAssistantRepository implements AssistantRepository {
       kind = ApplianceKind.lamp;
     } else if (clause.contains('quạt')) {
       kind = ApplianceKind.fan;
-    } else if (clause.contains('rèm')) {
-      kind = ApplianceKind.curtain;
     } else if (clause.contains('điều hòa') || clause.contains('máy lạnh')) {
       kind = ApplianceKind.airConditioner;
     }

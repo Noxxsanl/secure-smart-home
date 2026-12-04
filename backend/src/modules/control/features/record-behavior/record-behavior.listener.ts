@@ -1,4 +1,4 @@
-// Đường 2 của nhật ký hành vi: trạng thái tải (đèn/quạt/rèm/điều hoà) của Node đổi, server thấy qua telemetry
+// Đường 2 của nhật ký hành vi: trạng thái tải (đèn/quạt/điều hoà) của Node đổi, server thấy qua telemetry
 // (devices/domain/appliance-sync phát `appliance_changed`). Có hai trường hợp:
 //   (a) người dùng bấm TẠI CHỖ trên màn hình Gateway/Node hoặc remote — lệnh đi thẳng ESP-NOW, server không có
 //       device_commands nào → source 'local', user_id NULL;

@@ -13,7 +13,7 @@
 | **MOCKUP** | Dữ liệu hoặc hành vi giả phục vụ demo | xanh dương nhạt |
 | **NOT IMPLEMENTED** | Chưa có code | đỏ |
 
-Lưu ý về mức kiểm chứng: firmware chữ ký v2 đã build đạt nhưng **chưa nạp lại lên board**; app Mobile mới chạy test trên backend giả, **chưa chạy trên điện thoại thật**; các kịch bản tấn công (`tests/security/*.sh`) đã có script và đã thử broker/ACL trên container tạm, nhưng **chưa lưu kết quả chạy trên stack + phần cứng thật** trong repo. Kiểm tự động hiện có: 74 unit test backend (chữ ký v2, mã hoá secret, parse envelope, khoá lỗi, phát hiện nhân bản), `bash tests/security/lib_v2.sh --selftest`.
+Lưu ý về mức kiểm chứng: firmware chữ ký v2 đã build đạt nhưng **chưa nạp lại lên board**; app Mobile mới chạy test trên backend giả, **chưa chạy trên điện thoại thật**; các kịch bản tấn công (`tests/security/*.sh`) đã có script và đã thử broker/ACL trên container tạm, nhưng **chưa lưu kết quả chạy trên stack + phần cứng thật** trong repo. Kiểm tự động hiện có: 85 unit test backend (chữ ký v2, mã hoá secret, parse envelope, khoá lỗi, phát hiện nhân bản, luật "lệnh rõ" của Trợ lý), `bash tests/security/lib_v2.sh --selftest`.
 
 ## 1. Tổng quan một trang
 
@@ -97,7 +97,7 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph T1["Tầng thiết bị — firmware C, ESP-IDF 5.4"]
-    A1["Node: SHT3x, AHT20, BH1750<br/>relay đèn/quạt, rèm, điều hoà IR"]
+    A1["Node: SHT3x, AHT20, BH1750<br/>relay đèn/quạt, điều hoà IR"]
     A2["Camera: PIR, chụp ảnh, phát video"]
   end
   subgraph T2["Tầng Gateway — firmware C, ESP-IDF 5.4, LVGL"]
@@ -128,7 +128,7 @@ flowchart TB
 
 | Thành phần | Vai trò | Công nghệ | Trạng thái | Bằng chứng |
 |---|---|---|---|---|
-| Node phòng khách | Đo nhiệt độ, độ ẩm, ánh sáng; bật/tắt đèn, quạt; kéo rèm; điều hoà IR; màn hình bấm tại chỗ | ESP32-S3, ESP-IDF 5.4 | DONE (bản v2 chưa nạp lại board) | `firmware/esp32_s3_firmware_node/` |
+| Node phòng khách | Đo nhiệt độ, độ ẩm, ánh sáng; bật/tắt đèn, quạt; điều hoà IR; màn hình bấm tại chỗ | ESP32-S3, ESP-IDF 5.4 | DONE (bản v2 chưa nạp lại board) | `firmware/esp32_s3_firmware_node/` |
 | Camera | Phát hiện chuyển động, chụp ảnh, phát video MJPEG | ESP32-CAM, ESP-IDF | DONE (bản v2 chưa nạp lại board) | `firmware/esp32_cam/` |
 | Gateway | Trung tâm nhà, cầu nối ESP-NOW ↔ máy chủ, màn hình điều khiển | ESP32-S3-Touch-LCD-4.3B, LVGL | DONE (bản v2 chưa nạp lại board) | `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting/` |
 | MQTT Broker | Trung chuyển tin nhắn Gateway ↔ Backend | Mosquitto 2, TLS 8883, mTLS bắt buộc | DONE | `infra/mosquitto/mosquitto.conf`, `infra/mosquitto/acl` |
@@ -244,7 +244,7 @@ flowchart TB
   end
   subgraph NF["Node"]
     N1["node_link, node_telemetry<br/>ESP-NOW, ký số đo"]
-    N2["driver cảm biến, relay<br/>động cơ rèm, IR, LCD"]
+    N2["driver cảm biến, relay<br/>IR, LCD"]
   end
   subgraph CF["Camera"]
     C1["cam_espnow, cam_snapshot<br/>cam_stream"]
@@ -318,7 +318,7 @@ Topic MQTT đang dùng (`infra/mosquitto/acl`):
 | Gateway → Server | `home/<home>/gateway/<gw>/heartbeat` | Gateway còn sống, danh sách Node |
 | Gateway → Server | `home/<home>/gateway/<gw>/device/<dev>/command/ack` | Kết quả chạy lệnh |
 | Gateway → Server | `home/<home>/gateway/<gw>/device/<cam>/camera/event` | Sự kiện chuyển động |
-| Server → Gateway | `home/<home>/gateway/<gw>/device/<dev>/command` | Lệnh bật/tắt, đặt nhiệt độ/mức rèm, học mã IR, mở/đóng luồng camera |
+| Server → Gateway | `home/<home>/gateway/<gw>/device/<dev>/command` | Lệnh bật/tắt, đặt nhiệt độ, học mã IR, mở/đóng luồng camera |
 | Server → Gateway | `home/<home>/gateway/<gw>/command` | Lệnh cho chính Gateway: khởi động lại, factory reset (console) |
 | Server → Gateway | `home/<home>/gateway/<gw>/ota/command` | Lệnh OTA (Gateway mới ghi log) |
 
@@ -398,7 +398,7 @@ sequenceDiagram
   participant U as App / Web
 
   Note over N: GĐ1 · Đo và ký
-  N->>N: Đọc cảm biến + trạng thái đèn, quạt, rèm, điều hoà<br/>mỗi 10 s, hoặc gửi ngay khi tải đổi
+  N->>N: Đọc cảm biến + trạng thái đèn, quạt, điều hoà<br/>mỗi 10 s, hoặc gửi ngay khi tải đổi
   N->>N: ctr = sm_counter_next (tăng dần)<br/>chữ ký Node = HMAC(secret Node, v2 sn, ts, ctr, SHA-256 số đo)
 
   Note over N,G: GĐ2 · ESP-NOW tới Gateway
@@ -478,7 +478,7 @@ sequenceDiagram
 
   Note over N: GĐ5 · Node thực hiện
   N->>N: Chỉ nhận từ MAC Gateway<br/>command_id trùng thì gửi lại ack cũ, không chạy lại
-  N->>N: Bật relay / chạy động cơ rèm / phát IR
+  N->>N: Bật relay / phát IR
   N->>G: CMD_ACK (quá 3 s Gateway tự báo lỗi)
 
   Note over G,U: GĐ6 · Kết quả quay về

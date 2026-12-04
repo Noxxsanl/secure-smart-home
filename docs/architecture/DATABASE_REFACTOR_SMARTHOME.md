@@ -43,7 +43,7 @@
 | Hệ quản trị | PostgreSQL 16 (container `postgres`, cổng host dev 5433), extension `unaccent`, session ép UTC |
 | Truy cập | Driver `pg`, SQL viết tay (không ORM), placeholder `?` tự đổi sang `$n`, pool `max: 10` |
 | Quy mô schema | **31 bảng + 1 view** (`v_behavior_training`) + bảng hệ thống `_migrations`; mỗi bảng có đúng **một module chủ** (`TABLE_OWNERS`) |
-| Thay đổi schema | Baseline `001_schema.sql` (chạy 1 lần khi volume trống) + **41 entry** runtime migration append-only (mỗi entry 1 câu SQL) — hai nơi luôn khớp |
+| Thay đổi schema | Baseline `001_schema.sql` (chạy 1 lần khi volume trống) + **51 entry** runtime migration append-only (mỗi entry 1 câu SQL) — hai nơi luôn khớp |
 | Quyền DB | Backend chạy bằng **role ứng dụng không phải superuser**, sở hữu database (để chạy DDL của migration); PUBLIC bị thu quyền kết nối |
 | Mô hình thiết bị | **Một bảng `devices`** cho gateway, node, tải, camera — phân biệt bằng `device_type` (danh tính ký), `category` (vai trò), `appliance` (loại tải) |
 | Số đo | `sensor_data` (JSONB nguyên văn Node đã ký, giữ 8 ngày) + `telemetry_history` (nhiệt độ/độ ẩm tổng hợp theo giờ, giữ lâu) |
@@ -123,7 +123,7 @@ await withTransaction(async (conn) => { await a(conn); await b(conn); });   // n
 |---|---|---|
 | `backend/src/seed/demo-seed.ts` (marker `seed_demo_v3`) | **Chỉ tài khoản demo** (admin, operator, khách) — không nhà/thiết bị/số đo giả | Khởi động backend khi `SEED_DEMO_DATA` bật (mặc định khi không production) |
 | `npm run seed` | Admin từ `ADMIN_USERNAME`/`ADMIN_PASSWORD` | Production |
-| Trang **Đăng ký Gateway** (console) / `npm run hw:register` | Nhà + OWNER + phòng + gateway + node + 4 tải + camera thật (secret đã nạp NVS) | Khi gắn phần cứng thật |
+| Trang **Đăng ký Gateway** (console) / `npm run hw:register` | Nhà + OWNER + phòng + gateway + node + 3 tải + camera thật (secret đã nạp NVS) | Khi gắn phần cứng thật |
 | Migration `seed_ai_model_prices_2026_11` | Giá LLM mặc định cho tab AI Usage | Runtime migration |
 | `POST /api/dashboard/smart-homes` | Nhà KIT (`KIT_A`/`KIT_B`) theo mẫu `homes/domain/kit-templates.ts` | Luồng thương mại |
 
@@ -147,7 +147,7 @@ await withTransaction(async (conn) => { await a(conn); await b(conn); });   // n
 | # | Vấn đề (schema MySQL 5 bảng, 2026-10) | Trạng thái | Hiện trạng |
 |---|---|---|---|
 | 1 | Không có Customer/Smart Home/Room | **Đã xử lý** | `customers`, `smart_homes`, `rooms`, `smart_home_members` (§7.1–7.3) |
-| 2 | `device_type` ENUM gộp Gateway + Sensor | **Một phần** | Thêm `category` (5 loại) + `appliance` (4 loại tải) + `gateway_device_id`; vẫn một bảng, vẫn CHECK (chưa `device_types`) |
+| 2 | `device_type` ENUM gộp Gateway + Sensor | **Một phần** | Thêm `category` (5 loại) + `appliance` (3 loại tải) + `gateway_device_id`; vẫn một bảng, vẫn CHECK (chưa `device_types`) |
 | 3 | `secret_key` dạng rõ | **Đã xử lý** | Bản mã `enc1:` AES-256-GCM (AAD gắn `device_id`), cột nới `VARCHAR(255)` (`widen_devices_secret_key`). Chưa tách bảng secret |
 | 4 | `location` text tự do | **Đã xử lý** | `room_id` FK; `location` còn giữ (mô tả tự do) |
 | 5 | `sensor_data.payload` JSON tự do | **Giữ có chủ đích** | Payload là **chuỗi Node đã ký** (phải giữ nguyên byte để kiểm chữ ký); chuẩn hoá theo chỉ số làm ở `telemetry_history` (`metric`) |
@@ -199,7 +199,7 @@ flowchart TD
   H --> R["rooms"]
   H --> G["devices: gateway"]
   R --> N["devices: node (sensor)"]
-  N --> L["devices: relay lamp / fan / curtain / ac"]
+  N --> L["devices: relay lamp / fan / ac"]
   G -. "gateway_device_id" .-> N
   G -. "gateway_device_id" .-> L
   R --> CAM["devices: camera"]
@@ -221,7 +221,7 @@ Ví dụ một nhà demo sau khi Đăng ký Gateway:
 |---|---|---|---|---|
 | `gw-s3-demo-01` | `gateway` | `gateway` | — | — |
 | `node-living-01` | `sensor` | `sensor` | — | gateway |
-| `node-living-01-lamp` · `-fan` · `-curtain` · `-ac` | `sensor` | `relay` | `lamp` · `fan` · `curtain` · `ac` | gateway; thuộc node theo tiền tố UID `<node>-<appliance>` |
+| `node-living-01-lamp` · `-fan` · `-ac` | `sensor` | `relay` | `lamp` · `fan` · `ac` | gateway; thuộc node theo tiền tố UID `<node>-<appliance>` |
 | `camera-01` | `sensor` | `camera` | — | gateway (phòng "Camera") |
 
 ---
@@ -472,7 +472,7 @@ Một dòng = một thiết bị logic (gateway, node, tải, camera).
 | `device_name` | VARCHAR(128) | NOT NULL | Tên hiển thị (khách đổi được) |
 | `device_type` | VARCHAR(16) | `sensor`/`gateway` | Danh tính giao thức: ai ký gói |
 | `category` | VARCHAR(16) | `gateway`/`sensor`/`relay`/`camera`/`door_contact`, index | Vai trò sản phẩm |
-| `appliance` | VARCHAR(16) | `lamp`/`fan`/`curtain`/`ac` hoặc NULL | Loại tải của relay |
+| `appliance` | VARCHAR(16) | `lamp`/`fan`/`ac` hoặc NULL | Loại tải của relay |
 | `secret_key` | VARCHAR(255) | NOT NULL | Secret HMAC — bản mã `enc1:<iv>.<ciphertext>.<tag>` (AES-256-GCM, AAD `device-secret|<device_id>`) khi có `DEVICE_SECRET_KEY`; dòng cũ dạng rõ được worker `secretSealer` mã hoá dần. Chỉ `device-secret.repository.ts` SELECT |
 | `status` | VARCHAR(16) | `inactive`/`active`/`blocked`, index | `blocked` sau 5 lần sai chữ ký quy được trách nhiệm |
 | `fail_count` | SMALLINT | ≥ 0 | Đếm lỗi chữ ký; Admin mở khoá thì reset |
@@ -485,7 +485,6 @@ Một dòng = một thiết bị logic (gateway, node, tải, camera).
 | `power_state` | BOOLEAN | NULL | Trạng thái bật/tắt của tải |
 | `ac_setpoint` | SMALLINT | 16–30 | Nhiệt độ đặt điều hoà IR |
 | `ac_codes` | INTEGER | 0–65535 | Bitmask mã IR đã học: bit 0 = TẮT, bit (t − 15) = BẬT làm lạnh ở t °C |
-| `curtain_pos` | SMALLINT | 0–100 | % mở rèm (`set_pos_<N>`) |
 | `firmware_version`, `rssi`, `wifi_ssid` | | NULL | Thông tin thiết bị (xem [Backend](BACKEND_REFACTOR_SMARTHOME.md) §15 về mức cập nhật) |
 | `provision_status` | VARCHAR(16) | `pending`/`provisioned` | |
 | `is_simulated`, `sim_online` | BOOLEAN | | Thiết bị ảo cho demo (`simulator`); chỉ đổi một chiều mô phỏng → thật |
@@ -510,7 +509,7 @@ Sổ lệnh điều khiển (mọi lệnh tới thiết bị hoặc gateway).
 | `issued_by` | INT | FK `users` SET NULL | NULL khi hệ thống phát |
 | `source` | VARCHAR(16) | `user`/`automation`/`operator`/`schedule`/`ai_agent` | Ai/cơ chế nào ra lệnh |
 | `channel` | VARCHAR(16) | `mobile`/`web`/`dashboard`/`system` | Qua kênh nào |
-| `command` | VARCHAR(32) | NOT NULL | `turn_on`, `turn_off`, `set_temp_<16..30>`, `set_pos_<0..100>`, `learn_t<16..30>`, `learn_off`, `restart`, `factory_reset` |
+| `command` | VARCHAR(32) | NOT NULL | `turn_on`, `turn_off`, `set_temp_<16..30>`, `learn_t<16..30>`, `learn_off`, `restart`, `factory_reset` |
 | `status` | VARCHAR(16) | `pending`/`sent`/`acked`/`failed`/`timeout` | `pending` (đã ghi) → `sent` (đã publish) → `acked` / `timeout` / `failed` |
 | `error_code` | VARCHAR(32) | NULL | `ACK_TIMEOUT`, `NO_GATEWAY`, `BROKER_DOWN`, `PUBLISH_FAILED`, `DEVICE_ERROR`, `NO_HOME`… |
 | `issued_at`, `acked_at` | TSTZ(3) | | Độ trễ lệnh tính được |
@@ -529,7 +528,7 @@ Index: (`device_id`, `status`), `issued_at`, `issued_by`. Lệnh phiên camera (
 | `id` | BIGINT identity | PK | |
 | `device_id` | INT | FK CASCADE | Node gửi số đo |
 | `gateway_id` | INT | FK CASCADE, index | Gateway đã ký lớp 2 |
-| `payload` | JSONB | NOT NULL | Object `data_raw` Node đã ký, vd `{"temperature":28.4,"humidity":61.0,"lamp":1,"fan":0,"curtain":50,"ac":1,"ac_temp":24,"ac_codes":3}` — khoá đúng như firmware gửi; kiểm không có ký tự NUL |
+| `payload` | JSONB | NOT NULL | Object `data_raw` Node đã ký, vd `{"temperature":28.4,"humidity":61.0,"lamp":1,"fan":0,"ac":1,"ac_temp":24,"ac_codes":3}` — khoá đúng như firmware gửi; kiểm không có ký tự NUL |
 | `received_at` | TSTZ | mặc định NOW() | |
 
 Index: (`device_id`, `received_at DESC`) cho "N số đo gần nhất", `received_at` cho job dọn, `gateway_id`. Giữ
@@ -632,7 +631,7 @@ Hẹn giờ **một lần** — của người dùng và của Trợ lý AI.
 |---|---|---|---|
 | `home_id` | INT | FK CASCADE | |
 | `device_id` | INT | FK SET NULL | Thiết bị bị xoá → lịch chạy ra `failed NO_DEVICE` |
-| `action` | VARCHAR(32) | NOT NULL | `turn_on`, `turn_off`, `set_temp_<NN>`, `set_pos_<N>` |
+| `action` | VARCHAR(32) | NOT NULL | `turn_on`, `turn_off`, `set_temp_<NN>` |
 | `run_at` | TSTZ | NOT NULL | Thời điểm tuyệt đối (UTC), ≤ 7 ngày tới |
 | `status` | VARCHAR(16) | `scheduled`/`running`/`done`/`skipped`/`failed`/`cancelled`/`missed` | Runner giành `scheduled → running` bằng UPDATE có điều kiện |
 | `origin` | VARCHAR(16) | `user`/`ai_agent` | |
@@ -750,7 +749,7 @@ Index: (`event_type`, `created_at DESC`), (`category`, `created_at`), (`home_id`
 
 #### `user_behavior_logs` (module `control`)
 
-Mỗi lần trạng thái tải (đèn/quạt/rèm/điều hoà) đổi = **đúng một dòng**, bất kể nguồn. Chỉ FK `smart_home_id`; user/room/
+Mỗi lần trạng thái tải (đèn/quạt/điều hoà) đổi = **đúng một dòng**, bất kể nguồn. Chỉ FK `smart_home_id`; user/room/
 device không FK để log sống sau khi xoá.
 
 | Cột | Kiểu | Ràng buộc | Ý nghĩa |
@@ -760,10 +759,10 @@ device không FK để log sống sau khi xoá.
 | `user_id` | INT | NULL | NULL = bấm tại chỗ / hệ thống |
 | `smart_home_id` | INT | FK CASCADE | |
 | `room_id`, `device_id` | INT | NULL | |
-| `device_type`, `appliance` | VARCHAR | `appliance` ∈ `lamp`/`fan`/`curtain`/`ac` | |
-| `action` | VARCHAR(64) | NOT NULL | `turn_on`, `turn_off`, `set_temp_24`, `set_pos_50`… |
+| `device_type`, `appliance` | VARCHAR | `appliance` ∈ `lamp`/`fan`/`ac` | |
+| `action` | VARCHAR(64) | NOT NULL | `turn_on`, `turn_off`, `set_temp_24`… |
 | `previous_state`, `new_state` | VARCHAR(128) | NULL | |
-| `level_before`, `level_after` | SMALLINT | NULL | Mức rèm (%) / nhiệt độ đặt (°C) |
+| `level_before`, `level_after` | SMALLINT | NULL | Nhiệt độ đặt của điều hoà (°C) |
 | `weekday`, `minute_of_day`, `is_weekend` | | NOT NULL | Tính theo **múi giờ nhà** lúc ghi |
 | `is_holiday` | BOOLEAN | mặc định FALSE | Chưa có bảng ngày lễ → luôn FALSE |
 | `source` | VARCHAR(16) | `manual`/`mobile`/`dashboard`/`local`/`schedule`/`automation`/`ai_agent`/`voice`/`ai_suggested` | Nguồn hành động (2 giá trị cuối để dành) |
@@ -948,7 +947,7 @@ Nguyên tắc: không xoá dữ liệu thô trước khi bản tổng hợp/xu�
 flowchart LR
   GW["Gateway (MQTT / HTTP)"] --> ING["authenticateTelemetry<br/>(2 chữ ký + last_ctr)"]
   ING --> SD[("sensor_data")]
-  ING --> DV[("devices: last_seen, last_ip,<br/>power_state, curtain_pos, ac_*")]
+  ING --> DV[("devices: last_seen, last_ip,<br/>power_state, ac_*")]
   ING -. "tải đổi" .-> UBL[("user_behavior_logs<br/>source = local")]
   SD -- "rollup 1 h" --> TH[("telemetry_history")]
   SD -- "> 8 ngày" --> DEL["DELETE (1 h)"]
@@ -997,18 +996,19 @@ Quy tắc: **append-only** (không sửa/xoá/đổi tên entry cũ) · **1 câu
 `42P07`/`42701`/`42710`) coi như đã áp dụng · lỗi khác → `[migrate] FAILED <name>`, server vẫn chạy nhưng bỏ seed ·
 **cập nhật `001_schema.sql` song song** · không `CREATE INDEX CONCURRENTLY` · bảng mới phải khai chủ trong `TABLE_OWNERS`.
 
-### 14.2. 41 entry hiện có (theo nhóm)
+### 14.2. 51 entry hiện có (theo nhóm)
 
 | Nhóm | Entry | Tính năng |
 |---|---|---|
 | Camera | `create_camera_snapshots_table`, 4 × `add_idx_camera_snapshots_*` | Ảnh chụp camera |
-| Tải của Node | `add_appliance_to_devices`, `add_ac_setpoint_to_devices`, `add_ac_codes_to_devices`, `set_node_appliances_real_2026_11`, `add_curtain_pos_to_devices` | Đèn/quạt/rèm/điều hoà thật, học mã IR, rèm theo % |
+| Tải của Node | `add_appliance_to_devices`, `add_ac_setpoint_to_devices`, `add_ac_codes_to_devices`, `set_node_appliances_real_2026_11` | Đèn/quạt/điều hoà thật, học mã IR |
 | AI Usage | `create_ai_model_prices_table`, `add_idx_ai_model_prices_updated_by`, `add_trg_ai_model_prices_updated_at`, `create_ai_usage_logs_table`, 3 × `add_idx_ai_usage_logs_*`, `create_ai_usage_settings_table`, `add_idx_ai_usage_settings_updated_by`, `seed_ai_model_prices_2026_11` | Tab AI Usage |
 | Hẹn giờ | `create_scheduled_actions_table`, `add_idx_scheduled_actions_status_run`, `add_idx_scheduled_actions_home_run` | Hẹn giờ một lần |
 | Nguồn hành động | `drop_ck_device_commands_source_v1`, `add_ck_device_commands_source_v2`, `drop_ck_user_behavior_logs_source_v1`, `add_ck_user_behavior_logs_source_v2` | Thêm `schedule`, `ai_agent`, `local` (mẫu đổi CHECK: drop rồi add) |
 | Dữ liệu AI | `add_behavior_context_columns`, `add_uq_user_behavior_logs_command`, `backfill_user_behavior_logs_appliance`, `create_telemetry_history_table`, 2 × `add_idx_telemetry_history_*`, `create_view_behavior_training_v1` | Ngữ cảnh hành vi, khí hậu theo giờ, view huấn luyện |
 | Trợ lý AI | `create_agent_requests_table`, 2 × `add_idx_agent_requests_*`, `add_agent_request_id_to_scheduled_actions`, `add_idx_scheduled_actions_agent_request` | Bước chờ xác nhận |
 | Bảo mật thiết bị | `add_last_ctr_to_devices`, `widen_devices_secret_key` | Chữ ký v2 + bộ đếm, secret mã hoá |
+| Dọn dữ liệu 2026-12 | 10 entry cuối `migrate.ts` | Xoá dữ liệu của loại tải không còn hỗ trợ, siết CHECK `appliance` ở `devices` và `user_behavior_logs` về `lamp`/`fan`/`ac`, bỏ cột trạng thái không còn dùng |
 
 ### 14.3. Thay đổi lớn theo Expand → Migrate → Contract
 

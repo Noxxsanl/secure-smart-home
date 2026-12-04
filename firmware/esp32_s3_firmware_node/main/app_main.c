@@ -1,6 +1,6 @@
 /*
  * Node phòng khách ESP32-S3 — điểm vào. Toàn bộ luồng ở components/application (node_app), như Gateway:
- * màn hình + SHT31 + ESP-NOW tới Gateway + điều hòa IR + đèn/quạt (relay) + rèm (động cơ bước) + LED trạng thái
+ * màn hình + SHT31 + ESP-NOW tới Gateway + điều hòa IR + đèn/quạt (relay) + LED trạng thái
  * (+ mic/loa, mặc định tắt). Chân chỉnh trong menuconfig → các menu "Node S3: ...".
  */
 #include "esp_log.h"

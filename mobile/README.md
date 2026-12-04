@@ -1,7 +1,7 @@
 # mobile — app Flutter cho khách hàng (USER)
 
 App của khách hàng, chạy giống web user (`frontend/apps/user`, cập nhật 2026-11-15): đăng nhập bằng email hoặc mã
-người dùng (có màn Quên mật khẩu), xem/điều khiển nhà, phòng, thiết bị (đèn, quạt, rèm 3 mức, điều hoà 16–30 °C + học
+người dùng (có màn Quên mật khẩu), xem/điều khiển nhà, phòng, thiết bị (đèn, quạt, điều hoà 16–30 °C + học
 mã IR), **hẹn giờ một lần** (FR-5.10), tự động hoá, **camera xem trực tiếp** (FR-5.8), **Trợ lý AI giọng nói/chữ**
 (FR-7.x, nút mic giữa thanh điều hướng — giữ để nói), thông báo, thành viên, claim Smart Home. Gọi `/api/mobile/**`, WebSocket `/api/mobile/ws` và
 `/api/mobile/cameras/:id/live`, riêng Trợ lý gọi dịch vụ `agent/` qua `/api/agent/` (nginx); **không kết nối MQTT**
@@ -55,7 +55,7 @@ modules/<m>/
 |---|---|---|---|
 | `auth` | `@shh/auth` / `identity` | `splash`, `login` (email hoặc mã người dùng `ten#1234`, gồm màn Quên mật khẩu — chưa tự đặt lại được), `register`, `profile` (gồm sửa hồ sơ, đổi mật khẩu, giới thiệu) | — |
 | `homes` | `@shh/homes` / `homes` | `onboarding`, `home_dashboard` (gồm sheet đổi nhà; mục "Điều khiển nhanh" + mục **Camera**, không còn lưới phòng), `room_detail`, `members` (gồm mời thành viên), `my_invitations`, `claim` (gồm quét QR) | `roomIcon`, mapper nhà/phòng |
-| `devices` | `@shh/devices` + `@shh/telemetry` / `devices` + `telemetry` + `control` + `camera` | `device_list` (trang "Thiết bị" mở từ Trang chủ, `AppRoutes.deviceList`), `device_detail` (gồm biểu đồ telemetry; điều khiển theo loại đồ vật lấy từ `appliance` của backend — rèm Đóng/50%/100% `set_pos`, điều hoà 16–30 °C `set_temp` + lưới 16 mã IR và Học mã `learn_code`; mục "Hẹn giờ"; khối "Ảnh camera" cho `category == camera`: ảnh mới nhất 4:3 + dải thumbnail qua `ApiClient.getBytes` có Bearer, làm mới khi WS `camera_snapshot`; khối "Xem trực tiếp": WebSocket `/api/mobile/cameras/:id/live`, `data/camera_live_ws_source.dart`; ở `USE_MOCK` nguồn giả `data/camera_live_mock_source.dart` phát khung ~5 hình/giây) | `DeviceTile`, `DeviceRow`, `CameraCard` (thẻ camera ở Trang chủ: ảnh mới nhất 4:3, trạng thái, "Xem trực tiếp"), `DeviceListView` (màn Thiết bị: nhóm theo phòng — chạm tên phòng mở chi tiết phòng —, lọc Tất cả/Đang bật/Offline), nhãn/biểu tượng thiết bị, `togglePower` + lệnh rèm/điều hoà/học mã, mapper thiết bị |
+| `devices` | `@shh/devices` + `@shh/telemetry` / `devices` + `telemetry` + `control` + `camera` | `device_list` (trang "Thiết bị" mở từ Trang chủ, `AppRoutes.deviceList`), `device_detail` (gồm biểu đồ telemetry; điều khiển theo loại đồ vật lấy từ `appliance` của backend — đèn/quạt bật/tắt, điều hoà 16–30 °C `set_temp` + lưới 16 mã IR và Học mã `learn_code`; mục "Hẹn giờ"; khối "Ảnh camera" cho `category == camera`: ảnh mới nhất 4:3 + dải thumbnail qua `ApiClient.getBytes` có Bearer, làm mới khi WS `camera_snapshot`; khối "Xem trực tiếp": WebSocket `/api/mobile/cameras/:id/live`, `data/camera_live_ws_source.dart`; ở `USE_MOCK` nguồn giả `data/camera_live_mock_source.dart` phát khung ~5 hình/giây) | `DeviceTile`, `DeviceRow`, `CameraCard` (thẻ camera ở Trang chủ: ảnh mới nhất 4:3, trạng thái, "Xem trực tiếp"), `DeviceListView` (màn Thiết bị: nhóm theo phòng — chạm tên phòng mở chi tiết phòng —, lọc Tất cả/Đang bật/Offline), nhãn/biểu tượng thiết bị, `togglePower` + lệnh điều hoà/học mã, mapper thiết bị |
 | `automation` | `@shh/automation` / `automation` + `recommendations` + `schedules` | `rules` (danh sách + tạo quy tắc + lịch sử), `schedules` (**hẹn giờ một lần**: Sắp chạy / Lịch sử, thêm, huỷ; giờ theo múi giờ nhà) | `SuggestionCard` (trang chủ), mục "Hẹn giờ" ở chi tiết thiết bị, sheet tạo hẹn giờ, mapper `Schedule` |
 | `notifications` | `@shh/notifications` / `notifications` | `notification_center` | mapper thông báo |
 | `ai` | `@shh/ai` / `agent` (+ dịch vụ `agent/`) | `assistant` (nút mic giữa thanh nav — chạm mở, giữ để nói — + sheet Trợ lý: gõ chữ hoặc giữ mic để nói, thẻ xác nhận/từ chối, danh sách đã chạy/đã hẹn/bị bỏ qua) | provider Trợ lý, `AgentReply`, mapper |
@@ -120,7 +120,7 @@ gộp vào `homes`, `profile` gộp vào `auth` (cùng ranh giới với backend
 - **Lỗi**: `ApiException` → `userMessageFor` (`core/network/error_messages.dart`) — luôn câu tiếng Việt có hướng dẫn,
   không hiện mã thô. Relay optimistic + hoàn tác khi hết thời gian chờ (FR-5.3); offline → khoá nút + "online lần cuối".
 - **Dữ liệu giả** (`mock/mock_backend.dart`): `user01@smarthome.local` có đúng một nhà "Nhà của Nguyễn Hoàng Đạt" như nhà demo của web
-  (`npm run hw:register`): Gateway S3, phòng "Phòng khách" (cảm biến nhiệt/ẩm, đèn, quạt, rèm, điều hòa) và phòng "Camera"
+  (`npm run hw:register`): Gateway S3, phòng "Phòng khách" (cảm biến nhiệt/ẩm, đèn, quạt, điều hòa) và phòng "Camera"
   (camera). Thành viên Lan (CONTROLLER), Hoa (VIEWER), lời mời GUEST cho Minh (chỉ đèn phòng khách), quy tắc, gợi ý, thông báo,
   hẹn giờ mẫu đều dùng thiết bị phòng khách. Nhà Quận 7 của Hùng, nhà chưa kích hoạt + mã claim giữ để thử các luồng khác.
   Camera giả có 5 ảnh chụp mẫu (`listSnapshots`/`snapshotImage`) và "Xem trực tiếp" mô phỏng (`CameraLiveMockSource`, ~5 hình/giây);
@@ -147,7 +147,7 @@ cd mobile
 flutter pub get
 flutter analyze
 dart run tool/check_architecture.dart
-flutter test                                  # 236 test (đơn vị + widget, chạy trên backend giả)
+flutter test                                  # 229 test (đơn vị + widget, chạy trên backend giả)
 flutter run --dart-define=USE_MOCK=true       # không cần backend
 flutter run --dart-define=API_BASE_URL=http://<LAN-IP>:5000   # backend thật, origin không kèm /api (Trợ lý chưa sẵn sàng)
 flutter run --dart-define=API_BASE_URL=http://<LAN-IP>        # qua nginx cổng 80 của Docker: có cả Trợ lý (/api/agent, chỉ khi có Bearer)

@@ -27,8 +27,8 @@ def test_lower_first():
 def test_done_single_two_and_three():
     assert compose([item("Bật đèn")]) == ("done", "Đã bật đèn.")
     assert compose([item("Bật đèn"), item("Tắt quạt")]) == ("done", "Đã bật đèn và tắt quạt.")
-    kind, text = compose([item("Bật đèn"), item("Tắt quạt"), item("Đóng rèm")])
-    assert (kind, text) == ("done", "Đã bật đèn, tắt quạt và đóng rèm.")
+    kind, text = compose([item("Bật đèn"), item("Tắt quạt"), item("Tắt điều hoà")])
+    assert (kind, text) == ("done", "Đã bật đèn, tắt quạt và tắt điều hoà.")
 
 
 def test_skipped_step():
@@ -64,7 +64,7 @@ def test_failure_reasons_never_expose_raw_code(code, reason):
 
 
 def test_running_step():
-    assert compose([item("Mở rèm", "running")]) == ("done", "Đang mở rèm.")
+    assert compose([item("Mở quạt", "running")]) == ("done", "Đang mở quạt.")
 
 
 def test_mixed_done_and_failed_keeps_both_sentences():

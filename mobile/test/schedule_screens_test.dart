@@ -107,35 +107,23 @@ void main() {
     });
 
     test('action labels carry no room and follow the appliance', () async {
-      final curtain = device('Rèm cửa phòng khách');
+      final fan = device('Quạt phòng khách');
       final ac = device('Điều hòa phòng khách');
       Future<Schedule> make(
         CustomerDevice d,
         ScheduleAction a, {
-        int? position,
         int? temperature,
       }) => repository.create(
         _homeId,
         ScheduleInput(
           deviceId: d.id,
           action: a,
-          position: position,
           temperature: temperature,
           when: const ScheduleAfter(10),
         ),
       );
-      expect(
-        (await make(curtain, ScheduleAction.setPos, position: 50)).actionLabel,
-        'Mở rèm 50%',
-      );
-      expect(
-        (await make(curtain, ScheduleAction.setPos, position: 0)).actionLabel,
-        'Đóng rèm',
-      );
-      expect(
-        (await make(curtain, ScheduleAction.setPos, position: 100)).actionLabel,
-        'Mở rèm',
-      );
+      expect((await make(fan, ScheduleAction.turnOn)).actionLabel, 'Bật quạt');
+      expect((await make(fan, ScheduleAction.turnOff)).actionLabel, 'Tắt quạt');
       expect(
         (await make(ac, ScheduleAction.setTemp, temperature: 26)).actionLabel,
         'Đặt điều hoà 26°C',

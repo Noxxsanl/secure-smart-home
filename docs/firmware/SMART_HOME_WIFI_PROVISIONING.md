@@ -54,7 +54,7 @@
 | Node tự tìm kênh | Thử kênh đã lưu → dò 1–13 bằng `PING`; lưu `pairing/channel` | `node_link.c` |
 | Danh tính + secret mỗi thiết bị | NVS `identity/{device_uuid, device_secret}`; secret do người đăng ký nhập trên server, server lưu bản mã AES-256-GCM | firmware, `devices/domain/secret-box.ts` |
 | Danh tính MQTT | Cert client X.509 mỗi gateway (CN = `gateway_id`), cấp bằng `infra/pki/gen_mqtt_client.sh`, nạp NVS `cloud/mqtt_cert|mqtt_key`; thu hồi bằng CRL | `infra/pki/`, `gw_config.c` |
-| Đăng ký phần cứng cho khách | Trang **Đăng ký Gateway** (console) / `npm run hw:register`: nhà + OWNER + phòng + gateway + node + 4 tải + camera trong 1 transaction | `homes/features/register-gateway` |
+| Đăng ký phần cứng cho khách | Trang **Đăng ký Gateway** (console) / `npm run hw:register`: nhà + OWNER + phòng + gateway + node + 3 tải + camera trong 1 transaction | `homes/features/register-gateway` |
 | Claim nhà | Mã kích hoạt / QR (hash SHA-256, 1 lần, 180 ngày, giới hạn sai) | `homes/features/claim-home` |
 | Đổi server | Sửa NVS `cloud/mqtt_uri`, `cloud/api_url` rồi nạp lại NVS (giữ CA) — không build lại firmware | [DEPLOY_VPS](../guides/DEPLOY_VPS.md) |
 

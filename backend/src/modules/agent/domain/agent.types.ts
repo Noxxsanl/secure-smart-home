@@ -17,9 +17,8 @@ export type AgentStepWhen = { kind: "now" } | { kind: "scheduled"; when: Schedul
 /** Một bước agent đề xuất (body POST …/requests đã kiểm cú pháp; CHƯA kiểm quyền/thời gian). */
 export interface AgentStepInput {
   deviceId: number;
-  action: "turn_on" | "turn_off" | "set_temp" | "set_pos";
+  action: "turn_on" | "turn_off" | "set_temp";
   temperature: number | null;
-  position: number | null;
   when: AgentStepWhen;
   reason: string;
   evidenceSpan: string;
@@ -45,7 +44,7 @@ export interface RejectedStep {
 export interface PendingStep {
   index: number;
   device_id: number;
-  /** Chuỗi DeviceCommandAction (turn_on | turn_off | set_temp_<NN> | set_pos_<N>). */
+  /** Chuỗi DeviceCommandAction (turn_on | turn_off | set_temp_<NN>). */
   command: string;
   run_at: string | null;
   reason: string;

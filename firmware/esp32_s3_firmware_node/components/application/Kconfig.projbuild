@@ -7,8 +7,8 @@ menu "Node S3: ứng dụng"
         default 10
         help
             Màn hình Node vẫn cập nhật 2 giây/lần; đây chỉ là chu kỳ gửi ESP-NOW TELEMETRY (Gateway chuyển tiếp lên
-            Server, mỗi gói là 1 dòng sensor_data): nhiệt độ, độ ẩm và trạng thái đèn, quạt, rèm, điều hòa. Tải đổi
-            trạng thái thì gửi ngay, không chờ chu kỳ. Server tính đèn/quạt/rèm/điều hòa online theo gói này, nên đừng
+            Server, mỗi gói là 1 dòng sensor_data): nhiệt độ, độ ẩm và trạng thái đèn, quạt, điều hòa. Tải đổi
+            trạng thái thì gửi ngay, không chờ chu kỳ. Server tính đèn/quạt/điều hòa online theo gói này, nên đừng
             đặt quá 60 giây. Gói đầu tiên gửi ngay khi đã nối Gateway và có giờ.
 
     config NODE_APP_RESTORE_SWITCHES
@@ -16,10 +16,10 @@ menu "Node S3: ứng dụng"
         default y
         help
             Bật: mỗi lần đèn/quạt đổi trạng thái thì lưu NVS, khởi động lại thì đóng relay theo trạng thái đã lưu (như
-            công tắc thông minh). Tắt: luôn TẮT khi khởi động. Rèm luôn nhớ vị trí và không tự chạy khi có điện lại.
+            công tắc thông minh). Tắt: luôn TẮT khi khởi động.
 
     config NODE_AUDIO_BEEP_ON_ACTION
-        bool "Bíp khi bật/tắt đèn, quạt, rèm"
+        bool "Bíp khi bật/tắt đèn, quạt"
         depends on NODE_SPK_ENABLE
         default y
 

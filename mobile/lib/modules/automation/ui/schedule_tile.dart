@@ -14,7 +14,6 @@ import '../domain/schedule_text.dart';
 IconData scheduleIcon(Schedule schedule) => switch (schedule.appliance) {
   ApplianceKind.lamp => Icons.lightbulb_outline,
   ApplianceKind.fan => Icons.air,
-  ApplianceKind.curtain => Icons.curtains_outlined,
   ApplianceKind.airConditioner => Icons.ac_unit,
   _ => Icons.alarm,
 };

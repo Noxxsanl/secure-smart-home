@@ -1,8 +1,6 @@
 /*
- * Relay HF46F (cuộn 5 V / 12 V, tiếp điểm 10 A) — điều khiển qua GPIO.
- *
- * Cuộn HF46F 5 V ăn ~40 mA → KHÔNG nối thẳng GPIO: dùng transistor NPN / MOSFET (hoặc opto PC817) +
- * diode dập 1N4148 song song cuộn, điện trở kéo xuống ở cực B/G để relay nhả khi ESP32 đang khởi động.
+ * Relay — điều khiển qua GPIO. Driver chỉ đặt mức chân; cuộn relay không nối thẳng GPIO mà qua module relay rời có
+ * opto (transistor kích và diode dập nằm trên module), mức kích cao/thấp chọn bằng jumper của module.
  *
  * An toàn:
  *   - Mọi kênh TẮT khi init; mức chân được đặt trước khi bật chế độ output (không nháy lúc khởi động).

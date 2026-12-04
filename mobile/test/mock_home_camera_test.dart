@@ -75,7 +75,6 @@ void main() {
         'Cảm biến nhiệt/ẩm phòng khách',
         'Đèn phòng khách',
         'Quạt phòng khách',
-        'Rèm cửa phòng khách',
         'Điều hòa phòng khách',
         'Camera',
       });
@@ -85,7 +84,7 @@ void main() {
       );
       expect(names['Camera']!.category, DeviceCategory.camera);
       expect(names['Camera']!.roomName, 'Camera');
-      expect(overview.relays, hasLength(4));
+      expect(overview.relays, hasLength(3));
       expect(overview.cameras.single.name, 'Camera');
       expect(overview.gateway, isNotNull);
 

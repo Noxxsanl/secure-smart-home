@@ -93,12 +93,10 @@ export default function CreateScheduleDialog({ devices, timezone, defaultDeviceI
             : "Hãy chọn giờ chạy theo dạng HH:MM, VD 20:00.",
       );
     }
-    // set_pos: vị trí 0 (đóng) vẫn phải gửi, nên kiểm `!== undefined` chứ không kiểm truthy.
     const input: ScheduleInput = {
       device_id: device.id,
       action: choice.action,
       ...(tempValue !== undefined ? { temperature: tempValue } : {}),
-      ...(choice.position !== undefined ? { position: choice.position } : {}),
       when,
     };
 
@@ -118,7 +116,7 @@ export default function CreateScheduleDialog({ devices, timezone, defaultDeviceI
         {devices.length === 0 ? (
           <div className="space-y-4">
             <p className="text-sm text-gray-500 dark:text-slate-400">
-              Chưa có thiết bị nào hẹn giờ được. Hẹn giờ dùng cho đèn, quạt, rèm cửa và điều hoà mà bạn có quyền điều khiển.
+              Chưa có thiết bị nào hẹn giờ được. Hẹn giờ dùng cho đèn, quạt và điều hoà mà bạn có quyền điều khiển.
             </p>
             <div className="flex justify-end">
               <button type="button" onClick={onClose} className="rounded border border-gray-200 dark:border-slate-600 px-4 py-1.5 text-sm font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700">

@@ -5,7 +5,7 @@ import type {
 // Hẹn giờ một lần (khác "theo lịch" lặp hằng tuần của quy tắc tự động hoá): kiểu, tuỳ chọn thao tác theo loại thiết bị,
 // định dạng giờ theo múi giờ của nhà và câu tiếng Việt cho lỗi / lý do.
 
-export const SCHEDULE_APPLIANCES: readonly DeviceAppliance[] = ["lamp", "fan", "curtain", "ac"];
+export const SCHEDULE_APPLIANCES: readonly DeviceAppliance[] = ["lamp", "fan", "ac"];
 
 export const SCHEDULE_TEMP_MIN = 16;
 export const SCHEDULE_TEMP_MAX = 30;
@@ -19,13 +19,12 @@ export type ScheduleChoice = {
   key: string;
   label: string;
   action: ScheduleAction;
-  position?: number;
   /** Điều hoà "Đặt nhiệt độ": hiện ô nhập 16–30 °C. */
   needsTemperature?: boolean;
 };
 
 export const APPLIANCE_NAMES: Record<DeviceAppliance, string> = {
-  lamp: "Đèn", fan: "Quạt", curtain: "Rèm cửa", ac: "Điều hoà",
+  lamp: "Đèn", fan: "Quạt", ac: "Điều hoà",
 };
 
 // Thao tác hợp loại thiết bị — trùng bảng kiểm của backend (sai loại → 400 NOT_CONTROLLABLE).
@@ -37,11 +36,6 @@ export const SCHEDULE_CHOICES: Record<DeviceAppliance, ScheduleChoice[]> = {
   fan: [
     { key: "on", label: "Bật", action: "turn_on" },
     { key: "off", label: "Tắt", action: "turn_off" },
-  ],
-  curtain: [
-    { key: "pos100", label: "Mở hết", action: "set_pos", position: 100 },
-    { key: "pos50", label: "Mở 50%", action: "set_pos", position: 50 },
-    { key: "pos0", label: "Đóng", action: "set_pos", position: 0 },
   ],
   ac: [
     { key: "on", label: "Bật", action: "turn_on" },
@@ -58,7 +52,7 @@ export type SchedulableDevice = {
 };
 
 /**
- * Thiết bị hẹn giờ được: relay do backend đã gán đồ vật (đèn/quạt/rèm/điều hoà — không đoán theo tên vì backend chỉ
+ * Thiết bị hẹn giờ được: relay do backend đã gán đồ vật (đèn/quạt/điều hoà — không đoán theo tên vì backend chỉ
  * nhận `appliance`) và tài khoản được điều khiển. Không cần online: backend kiểm tra lúc chạy, không phải lúc tạo.
  */
 export function schedulableDevices(devices: CustomerDevice[]): SchedulableDevice[] {

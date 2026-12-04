@@ -72,11 +72,11 @@ def make_context(**overrides: Any) -> dict[str, Any]:
             },
             {
                 "id": 45,
-                "name": "Rèm",
+                "name": "Đèn ngủ",
                 "room_id": 5,
-                "appliance": "curtain",
+                "appliance": "lamp",
                 "power": False,
-                "level": 0,
+                "level": None,
                 "online": True,
                 "can_control": False,
                 "actions": [],
@@ -111,13 +111,11 @@ def step(
     when: dict[str, Any] | None = None,
     evidence: str = "bật đèn",
     temperature: int | None = None,
-    position: int | None = None,
 ) -> dict[str, Any]:
     return {
         "device_ref": device_ref,
         "action": action,
         "temperature": temperature,
-        "position": position,
         "when": when or {"kind": "now", "at": None, "day_offset": None, "after_minutes": None},
         "reason": "Theo yêu cầu",
         "evidence_span": evidence,

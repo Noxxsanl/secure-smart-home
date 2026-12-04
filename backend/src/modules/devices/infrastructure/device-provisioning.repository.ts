@@ -178,7 +178,7 @@ export interface NodeApplianceRecord {
 }
 
 /**
- * Relay của Node phòng khách (đèn/quạt/rèm/điều hoà). Lần đầu: secret ngẫu nhiên do người gọi sinh (cột NOT NULL;
+ * Relay của Node phòng khách (đèn/quạt/điều hoà). Lần đầu: secret ngẫu nhiên do người gọi sinh (cột NOT NULL;
  * relay không tự ký — lệnh ký bằng secret gateway), power_state FALSE để UI có công tắc. Đã có: giữ secret, tên,
  * trạng thái bật/tắt, nhiệt độ đặt; chế độ mô phỏng chỉ đổi một chiều mô phỏng → thật. Dòng của nhà khác → null
  * (như upsertHardwareDevice).

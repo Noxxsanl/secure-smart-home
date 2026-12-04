@@ -16,7 +16,6 @@
 #include "node_ac.h"
 #include "node_audio.h"
 #include "node_config.h"
-#include "node_curtain.h"
 #include "node_link.h"
 #include "node_status_led.h"
 #include "node_switches.h"
@@ -28,7 +27,7 @@
 
 static const char *TAG = "node_app";
 /* Vết của 1 lệnh từ Server, lọc riêng được khi monitor (README, mục Theo dõi lệnh):
- *   [1] nhận lệnh (đây)  [2] thực thi (node_switches / node_curtain / node_ac)  [3] ack (node_link)  [4] báo trạng thái */
+ *   [1] nhận lệnh (đây)  [2] thực thi (node_switches / node_ac)  [3] ack (node_link)  [4] báo trạng thái */
 static const char *CMD_TAG = "node_cmd";
 
 #define LOCAL_TZ "<+07>-7"   /* như Gateway: giờ Việt Nam cho màn hình; giờ hệ thống và HMAC vẫn là UTC */
@@ -59,7 +58,7 @@ static float s_temperature;
 static float s_humidity;
 static int64_t s_climate_us;            /* lúc đọc được (esp_timer); 0 = chưa có số đo hợp lệ */
 static atomic_bool s_climate_fault;     /* không thấy / đọc lỗi SHT31 → LED đỏ */
-static atomic_bool s_load_fault;        /* relay / động cơ rèm không khởi tạo được → LED đỏ */
+static atomic_bool s_load_fault;        /* relay không khởi tạo được → LED đỏ */
 
 /* Chỉ task report dùng. */
 static int64_t s_next_send_us;          /* gói trạng thái kế tiếp (0 = ngay) */
@@ -82,7 +81,6 @@ static void notice_remote_command(const char *target, const char *action)
     } devs[] = {
         {"lamp", "đèn", "bật", "tắt"},
         {"fan", "quạt", "bật", "tắt"},
-        {"curtain", "rèm", "mở", "đóng"},
         {"ac", "điều hòa", "bật", "tắt"},
     };
     char msg[80];
@@ -93,8 +91,6 @@ static void notice_remote_command(const char *target, const char *action)
         if (strcmp(action, "turn_on") == 0 || strcmp(action, "turn_off") == 0) {
             snprintf(msg, sizeof(msg), "Lệnh từ xa: %s %s", strcmp(action, "turn_on") == 0 ? devs[i].on : devs[i].off,
                      devs[i].name);
-        } else if (strncmp(action, "set_pos_", 8) == 0) {
-            snprintf(msg, sizeof(msg), "Lệnh từ xa: mở %s %s%%", devs[i].name, action + 8);
         } else if (strncmp(action, "set_temp_", 9) == 0) {
             snprintf(msg, sizeof(msg), "Lệnh từ xa: đặt %s %s°C", devs[i].name, action + 9);
         } else if (strncmp(action, "learn_", 6) == 0) {
@@ -109,7 +105,7 @@ static void notice_remote_command(const char *target, const char *action)
 
 /*
  * Lệnh cho thiết bị con có params.target (Gateway thêm khi Server gửi tới UID "<node_id>-<target>"):
- *   ac → node_ac (phát IR đã học), lamp / fan → node_switches (relay), curtain → node_curtain (động cơ bước).
+ *   ac → node_ac (phát IR đã học), lamp / fan → node_switches (relay).
  * Module nhận lệnh tự gửi ack; không nhận (tắt trong menuconfig, đang bận, target lạ) → ack lỗi ngay để Gateway khỏi
  * chờ 3 s.
  */
@@ -131,8 +127,6 @@ static void on_cmd(const char *command_id, const char *action, const cJSON *para
         accepted = node_switches_post_command(NODE_SWITCH_LAMP, command_id, action);
     } else if (strcmp(t, "fan") == 0) {
         accepted = node_switches_post_command(NODE_SWITCH_FAN, command_id, action);
-    } else if (strcmp(t, "curtain") == 0) {
-        accepted = node_curtain_post_command(command_id, action);
     }
     if (!accepted) {
         ESP_LOGW(CMD_TAG, "[2] target=%s action=%s NOT accepted: unknown target, disabled in menuconfig or busy   (cmd %s)",
@@ -197,7 +191,6 @@ static void refresh_led(void)
                            : node_link_is_online() && node_time_is_synced() ? NODE_LED_ONLINE
                                                                             : NODE_LED_SEARCHING;
     node_status_led_set_link(link);
-    node_status_led_set_busy(node_curtain_is_moving());
     node_status_led_set_error(atomic_load(&s_climate_fault) || atomic_load(&s_load_fault));
 }
 
@@ -227,7 +220,7 @@ static size_t add_ac(node_metric_t *m, size_t n)
     return n;
 }
 
-/* lamp, fan: 0/1; curtain: 0 = đóng, 2..100 = % mở — quy ước chung với Gateway (1 nghĩa là "mở" không rõ %). */
+/* lamp, fan: 0/1 — quy ước chung với Gateway. */
 static size_t add_loads(node_metric_t *m, size_t n)
 {
     bool on;
@@ -237,21 +230,14 @@ static size_t add_loads(node_metric_t *m, size_t n)
     if (node_switches_get(NODE_SWITCH_FAN, &on)) {
         m[n++] = (node_metric_t){.key = "fan", .value = on ? 1.0f : 0.0f, .decimals = 0};
     }
-    /* Rèm: đang chạy thì gửi mức ĐÍCH (ngay khi nhận lệnh — Gateway, web đổi màu không chờ rèm chạy xong), không gửi
-     * vị trí giữa chừng (sẽ làm web nhảy mở/đóng qua lại); dừng xong gói "đã đổi" mang vị trí thật. */
-    int pct;
-    if (node_curtain_get_report_percent(&pct)) {
-        int v = pct <= 0 ? 0 : pct < 2 ? 2 : pct;
-        m[n++] = (node_metric_t){.key = "curtain", .value = (float)v, .decimals = 0};
-    }
     return n;
 }
 
 /*
- * Gói TRẠNG THÁI: số đo + điều hòa + đèn/quạt/rèm (~230 byte với device_id 14 ký tự). Không kèm ac_codes: cả gói
+ * Gói TRẠNG THÁI: số đo + điều hòa + đèn/quạt (~215 byte với device_id 14 ký tự). Không kèm ac_codes: cả gói
  * phải ≤ 246 byte (1 khung ESP-NOW) — ac_codes đi gói riêng (send_codes).
  */
-/* "lamp=1 fan=0 curtain=45 ..." cho dòng log [4]. */
+/* "lamp=1 fan=0 ac=1 ..." cho dòng log [4]. */
 static void format_metrics(const node_metric_t *m, size_t n, char *out, size_t cap)
 {
     size_t used = 0;
@@ -326,10 +312,9 @@ static void report_tick(void)
         return;   /* cờ "đã đổi" giữ nguyên tới khi gửi được */
     }
     int64_t now = esp_timer_get_time();
-    /* Tải vừa đổi (màn hình / lệnh Server / khôi phục lúc khởi động): gửi ngay. Gọi đủ 3 hàm để xoá cả 3 cờ. */
+    /* Tải vừa đổi (màn hình / lệnh Server / khôi phục lúc khởi động): gửi ngay. Gọi đủ 2 hàm để xoá cả 2 cờ. */
     bool changed = node_ac_take_changed();
     changed = node_switches_take_changed() || changed;
-    changed = node_curtain_take_changed() || changed;
     if (changed) {
         s_next_send_us = now;
         s_state_dirty = true;
@@ -429,18 +414,12 @@ static void start_display(void)
     ESP_LOGI(TAG, "display up (touch %s)", board_display_touch_enabled() ? "on" : "off");
 }
 
-/* Đèn, quạt, rèm: chạy cả khi chưa ghép nối Gateway (điều khiển tại chỗ trên màn hình). */
+/* Đèn, quạt: chạy cả khi chưa ghép nối Gateway (điều khiển tại chỗ trên màn hình). */
 static void start_loads(void)
 {
     esp_err_t err = node_switches_start();
     if (err == ESP_ERR_NOT_SUPPORTED) {
         ESP_LOGI(TAG, "lamp/fan relays disabled in menuconfig");
-    } else if (err != ESP_OK) {
-        atomic_store(&s_load_fault, true);
-    }
-    err = node_curtain_start();
-    if (err == ESP_ERR_NOT_SUPPORTED) {
-        ESP_LOGI(TAG, "curtain motor disabled in menuconfig");
     } else if (err != ESP_OK) {
         atomic_store(&s_load_fault, true);
     }

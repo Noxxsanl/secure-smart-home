@@ -187,7 +187,7 @@ Cổng web cho chủ nhà và người nhà; mọi đường API có tiền tố
 | `/forgot-password` | — | Hướng dẫn lấy lại quyền truy cập (không gọi API) | — |
 | `/home` | Nhà của tôi › Tổng quan | Tổng quan nhà (gateway, khí hậu theo phòng, cảnh báo, gợi ý) + lưới "Điều khiển nhanh" | `GET /homes`, `GET /homes/:id/overview`, `POST /devices/:id/commands` |
 | `/rooms`, `/rooms/[id]` | › Phòng | Danh sách phòng; chi tiết phòng + công tắc thiết bị; đổi tên | `GET /rooms/:id`, `PATCH /rooms/:id` |
-| `/devices`, `/devices/[id]` | › Thiết bị | Danh sách; chi tiết: điều khiển (bật/tắt, rèm 0/50/100 %, điều hoà 16–30 °C, học mã IR), biểu đồ nhiệt/ẩm 24 h/7 ngày, camera xem trực tiếp + ảnh đã chụp, hẹn giờ cho thiết bị | `GET\|PATCH /devices/:id`, `GET /devices/:id/telemetry?range=`, `POST /devices/:id/commands`, `GET /devices/:id/snapshots`, `GET /snapshots/:id/image`, WS `/api/portal/cameras/:id/live`, `POST /homes/:id/schedules` |
+| `/devices`, `/devices/[id]` | › Thiết bị | Danh sách; chi tiết: điều khiển (bật/tắt, điều hoà 16–30 °C, học mã IR), biểu đồ nhiệt/ẩm 24 h/7 ngày, camera xem trực tiếp + ảnh đã chụp, hẹn giờ cho thiết bị | `GET\|PATCH /devices/:id`, `GET /devices/:id/telemetry?range=`, `POST /devices/:id/commands`, `GET /devices/:id/snapshots`, `GET /snapshots/:id/image`, WS `/api/portal/cameras/:id/live`, `POST /homes/:id/schedules` |
 | `/schedules` | Tiện ích › Hẹn giờ | Lịch sắp chạy / lịch sử; tạo, huỷ | `GET /homes/:id/schedules?scope=`, `POST /homes/:id/schedules`, `POST /schedules/:id/cancel` |
 | `/automation` | › Tự động hoá (badge gợi ý) | Luật IF/THEN, lịch sử chạy, gợi ý thói quen | `/homes/:id/automations`, `/automations/:id[/history]`, `/homes/:id/suggestions`, `/suggestions/:id/{accept, dismiss}` |
 | `/notifications` | › Thông báo (badge chưa đọc) | Thông báo theo nhà | `GET /notifications`, `PATCH /notifications/{:id/read, read-all}` |
@@ -215,7 +215,7 @@ Thanh điều hướng dưới: **Trang chủ · Tự động · (nút micro Tr�
 | Trang chủ | Tab | Tên nhà + vai trò, gateway, khí hậu theo phòng, thiết bị đang bật, cảnh báo, gợi ý AI, điều khiển nhanh, mục **Camera** (ảnh mới nhất + "Xem trực tiếp"), đổi nhà | `GET /homes`, `GET /homes/:id/overview`, `POST /devices/:id/commands`, `GET /devices/:id/snapshots` |
 | Thiết bị | "Tất cả thiết bị" | Mọi thiết bị theo phòng, bộ lọc, điều khiển | như trên |
 | Chi tiết phòng | Chạm tên phòng | Đồng hồ khí hậu, bộ đếm, danh sách thiết bị realtime | `GET /rooms/:id` |
-| Chi tiết thiết bị | Chạm thiết bị | Bật/tắt; rèm Đóng/50 %/100 %; điều hoà 16–30 °C + học mã IR; biểu đồ; hẹn giờ; camera: ảnh + xem trực tiếp | `GET /devices/:id`, `GET /devices/:id/telemetry`, `POST /devices/:id/commands`, `GET /snapshots/:id/image`, WS `/api/mobile/cameras/:id/live` |
+| Chi tiết thiết bị | Chạm thiết bị | Bật/tắt; điều hoà 16–30 °C + học mã IR; biểu đồ; hẹn giờ; camera: ảnh + xem trực tiếp | `GET /devices/:id`, `GET /devices/:id/telemetry`, `POST /devices/:id/commands`, `GET /snapshots/:id/image`, WS `/api/mobile/cameras/:id/live` |
 | Tự động | Tab | Hai tab con **Hẹn giờ \| Tự động hoá**; form tạo lịch; soạn luật; lịch sử luật | `/homes/:id/schedules`, `/schedules/:id/cancel`, `/homes/:id/automations`, `/automations/:id[/history]`, `/homes/:id/suggestions` |
 | Thông báo | Tab | Nhà hiện tại hoặc mọi nhà; đánh dấu đã đọc | `GET /notifications`, `PATCH /notifications/{:id/read, read-all}` |
 | Hồ sơ | Tab | Tài khoản, nhà của tôi, thành viên, lời mời, giới thiệu, đăng xuất; sửa hồ sơ; đổi mật khẩu (xong thì đăng xuất) | `GET\|PATCH /me/profile`, `POST /me/password`, `POST /auth/logout` |
@@ -235,7 +235,7 @@ Code: `mobile/lib/app/shell/app_shell_page.dart`, `mobile/lib/core/navigation/ap
 ┌ Gateway Smart Home ······························ Th 7 14/11/2026  21:05:33 ┐
 │ [CAMERA     ] │ Camera       hình trực tiếp 448×336                       │
 │ [LIVING ROOM] │ Living room  nhiệt độ, độ ẩm + công tắc quạt, điều hoà,   │
-│ [THIẾT BỊ   ] │              đèn, rèm + 2 nút mức rèm 50 / 100 %          │
+│ [THIẾT BỊ   ] │              đèn                                          │
 │               │ Thiết bị     bảng thiết bị đã ghép: kết nối, RSSI, lần    │
 │               │              cuối thấy                                    │
 └ dòng trạng thái ···························· WiFi <ip> · Máy chủ OK ┘
@@ -253,11 +253,11 @@ Code: `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting/compone
 ┌ Living Room                        Th 7, 14/11/2026  21:05  ● ┐  ● = kết nối Gateway
 │ [ Nhiệt độ           °C ]   [ Độ ẩm                   % ]     │
 │ [ Đèn         (công tắc) ]   [ Quạt           (công tắc) ]     │
-│ [ Rèm cửa     (công tắc) ]   [ Điều hòa       (công tắc) ]     │  ô rèm có nút 50 % / 100 %
+│ [ Điều hòa                                   (công tắc) ]     │
 └ (wifi)  dòng thông báo ───────────────────────────────────────┘
 ```
 
-- Chạm ô **Rèm** mở bảng Rèm: thanh kéo 0–100 % (chạy khi thả tay), nút DỪNG, Hiệu chuẩn 2 bước. Chạm ô **Điều hòa** mở bảng: nhiệt độ đặt, học mã IR từ remote thật.
+- Chạm ô **Điều hòa** mở bảng: nhiệt độ đặt, học mã IR từ remote thật.
 - LED WS2812 báo trạng thái (đỏ nháy chậm = chưa ghép nối Gateway); loa MAX98357A bíp khi bật/tắt và phát âm báo khởi động.
 - Chưa cấp phát hoặc chưa ghép nối: màn hình, cảm biến, tải vẫn chạy (điều khiển tại chỗ), góc phải báo "Chưa ghép nối Gateway".
 
@@ -337,9 +337,8 @@ Hai kênh dùng **chung handler** (mỗi module gắn route qua móc `customer`)
 
 | `action` | Thêm trường | Áp cho | Lệnh MQTT gửi Gateway | Chờ ack |
 |---|---|---|---|---|
-| `turn_on`, `turn_off` | — | đèn, quạt, rèm, điều hoà | `turn_on` / `turn_off` | ≤ 5 s |
+| `turn_on`, `turn_off` | — | đèn, quạt, điều hoà | `turn_on` / `turn_off` | ≤ 5 s |
 | `set_temp` | `temperature: 16..30` | điều hoà (`appliance = "ac"`) | `set_temp_<NN>` | ≤ 5 s |
-| `set_pos` | `position: 0..100` (số nguyên) | rèm (`appliance = "curtain"`) | `set_pos_<N>` | ≤ 5 s |
 | `learn_code` | `slot: "off" \| 16..30` | điều hoà | `learn_off` / `learn_t<NN>` | ≤ 15 s (Node chờ bấm remote ≤ 10 s) |
 
 Thứ tự kiểm: không tồn tại / nhà không thuộc quyền → 404 · thiếu quyền → 403 · không phải relay hoặc sai loại tải → 400 `NOT_CONTROLLABLE` · bị khoá → 409 `DEVICE_BLOCKED` · nhà tạm ngưng → 409 `HOME_SUSPENDED` · offline (không thấy > 90 s) → 409 `DEVICE_OFFLINE` · không ack → 504 `TIMEOUT` · Node báo lỗi → 502 `COMMAND_FAILED`. Thành công: cập nhật trạng thái, phát sự kiện `device_state`, ghi `user_behavior_logs` (trừ `learn_*`) và audit.
@@ -348,13 +347,12 @@ Thứ tự kiểm: không tồn tại / nhà không thuộc quyền → 404 · t
 
 ```json
 { "device_id": 41,
-  "action": "turn_on | turn_off | set_temp | set_pos",
+  "action": "turn_on | turn_off | set_temp",
   "temperature": 26,
-  "position": 50,
   "when": { "at": "20:00", "date": "2026-11-15" } }
 ```
 
-`when` có **đúng một** dạng: `{at: "HH:MM", date?: "YYYY-MM-DD"}` hoặc `{after_minutes: 1..10080}`, quy đổi theo múi giờ của nhà, phải nằm trong `[now + 30 s, now + 7 ngày]`. Rèm chỉ nhận `position` ∈ {0, 50, 100}. Mỗi nhà tối đa 50 lịch đang chờ (409 `SCHEDULE_LIMIT`). Worker chạy lịch mỗi 5 s qua đúng hàm gửi lệnh ở trên. Chi tiết trạng thái và `error_code`: [API_DESIGN](API_DESIGN.md) mục 5.1 "Hẹn giờ một lần".
+`when` có **đúng một** dạng: `{at: "HH:MM", date?: "YYYY-MM-DD"}` hoặc `{after_minutes: 1..10080}`, quy đổi theo múi giờ của nhà, phải nằm trong `[now + 30 s, now + 7 ngày]`. Mỗi nhà tối đa 50 lịch đang chờ (409 `SCHEDULE_LIMIT`). Worker chạy lịch mỗi 5 s qua đúng hàm gửi lệnh ở trên. Chi tiết trạng thái và `error_code`: [API_DESIGN](API_DESIGN.md) mục 5.1 "Hẹn giờ một lần".
 
 Code: `backend/src/modules/*/` — file `<module>.module.ts` là bảng route; logic lệnh ở `modules/control/features/send-device-command/`, hẹn giờ ở `modules/schedules/`, Trợ lý ở `modules/agent/`.
 
@@ -413,7 +411,7 @@ Chỉ AI Agent gọi, trong mạng Docker (`backend:5000`). nginx trả **404** 
 | Method + đường | Danh tính thêm | Thân | Phản hồi |
 |---|---|---|---|
 | `GET /agent/homes/:homeId/context` | Người dùng mà agent thay mặt: `Cookie: sh_user=<…>` chuyển tiếp **hoặc** `X-User-Authorization: Bearer <access>` | — | 200 `{home{id, timezone, local_now, iso_weekday, status}, actor{user_id, home_role}, rooms[{id, name, climate}], devices[{id, name, room_id, appliance, power, level, online, can_control, actions}]}` |
-| `POST /agent/homes/:homeId/requests` | như trên | `{input_kind: "voice"\|"text", utterance (1..500), summary (1..200), steps[1..10]: {device_id, action, temperature?, position?, when: {now: true} \| {at, day_offset?} \| {after_minutes}, reason (≤ 255), evidence_span (≤ 200)}}` | 201 `{request_id, status, executed: Schedule[], scheduled: Schedule[], pending: AgentPending\|null, rejected[{index, code}]}` |
+| `POST /agent/homes/:homeId/requests` | như trên | `{input_kind: "voice"\|"text", utterance (1..500), summary (1..200), steps[1..10]: {device_id, action, temperature?, when: {now: true} \| {at, day_offset?} \| {after_minutes}, reason (≤ 255), evidence_span (≤ 200)}}` | 201 `{request_id, status, executed: Schedule[], scheduled: Schedule[], pending: AgentPending\|null, rejected[{index, code}]}` |
 | `POST /ai-usage` | — | `{records: […]}` — số liệu từng lần gọi LLM/STT (token, độ trễ, model, lỗi; **không** có nội dung hội thoại) | 201 |
 
 - Backend giữ **luật tất định**: quyền, loại thiết bị, giờ hợp lệ, "lệnh nói rõ" (có động từ + đúng một thiết bị + có giờ nếu hẹn, không phủ định, đoạn `evidence_span` phải có thật trong câu gốc) → chạy ngay (`executed`) hoặc tự hẹn giờ (`scheduled`); còn lại thành bước **chờ xác nhận** (`pending`, hạn 5 phút) — bất biến 8.
@@ -474,7 +472,7 @@ sequenceDiagram
 | Khung server → client | Trường | Khi nào |
 |---|---|---|
 | `auth_ok` | `user_id`, `home_ids[]` | Xác thực xong |
-| `device_state` | `home_id`, `device{id, room_id, online, last_seen, power, status, ac_setpoint, ac_codes, curtain_pos}` | Online/offline, bật/tắt, khoá, đổi mức rèm/nhiệt độ |
+| `device_state` | `home_id`, `device{id, room_id, online, last_seen, power, status, ac_setpoint, ac_codes}` | Online/offline, bật/tắt, khoá, đổi nhiệt độ đặt |
 | `telemetry` | `home_id`, `room_id`, `device_id`, `reading{temperature, humidity, door_open, received_at}` | Có số đo mới |
 | `camera_snapshot` | `home_id`, `device_id`, `snapshot{id, trigger, size_bytes, captured_at}` | Camera có ảnh mới |
 | `notification` | `home_id`, `notification` (`CustomerNotification`) | Chỉ gửi đúng người nhận |
@@ -577,7 +575,7 @@ Code: `agent/src/smarthome_agent/clients/backend/client.py`, `agent/src/smarthom
 - **Planner:** Responses API, model `OPENAI_MODEL` (mặc định `gpt-5-mini`), `reasoning.effort` = `OPENAI_REASONING_EFFORT` (mặc định `low`), tối đa 6 vòng gọi công cụ, tối đa 2 lần hỏi lại.
 - **Hai công cụ LLM được gọi** (schema chặt, `extra="forbid"`):
   - `ask_clarification` → `{question (1..200), options[≤ 4]}`.
-  - `propose_plan` → `{summary (1..200), steps[1..10]: {device_ref: "d1", "d2"…, action: turn_on|turn_off|set_temp|set_pos, temperature?, position?, when{kind: now|at|after, at?, day_offset?, after_minutes?}, reason (≤ 255), evidence_span (≤ 200)}}`.
+  - `propose_plan` → `{summary (1..200), steps[1..10]: {device_ref: "d1", "d2"…, action: turn_on|turn_off|set_temp, temperature?, when{kind: now|at|after, at?, day_offset?, after_minutes?}, reason (≤ 255), evidence_span (≤ 200)}}`.
   - LLM chỉ thấy mã tạm `d1, d2…`, không thấy id thật trong DB; không có trường "mức rủi ro" hay "đã xác nhận" — quyết định là của Backend.
 
 Code: `agent/src/smarthome_agent/planner/{schemas,llm,orchestrator,context}.py`, `agent/src/smarthome_agent/stt/openai_stt.py`, `agent/src/smarthome_agent/config.py`, `agent/prompts/`.
@@ -622,12 +620,12 @@ Gateway subscribe với `home/+/…` (chưa chắc biết `home_id` — học t�
   "sensor_payload": {
     "sensor_id": "NODE-…", "sn_timestamp": 1764000000, "sn_ctr": 1764000000123,
     "sn_hmac": "<64 hex>",
-    "data_raw": "{\"temperature\":28.4,\"humidity\":61.2,\"ac\":1,\"ac_temp\":26,\"lamp\":0,\"fan\":1,\"curtain\":50}" } }
+    "data_raw": "{\"temperature\":28.4,\"humidity\":61.2,\"ac\":1,\"ac_temp\":26,\"lamp\":0,\"fan\":1}" } }
 ```
 
 - `data_raw` là **chuỗi JSON nguyên văn** Node đã ký (≤ 2 KB) — Backend băm đúng các byte này để kiểm chữ ký Node; `gateway_ip` có thể vắng (ký chuỗi rỗng).
-- Khoá trong `data_raw`: `temperature`, `humidity` (SHT31, ngoài dải −40..125 °C / 0..100 % bị bỏ), `lamp`, `fan`, `ac` (0/1), `curtain` (0 = đóng, 2..100 = % mở, 1 = mở chưa rõ %), `ac_temp` (16..30), `ac_codes` (bitmask mã IR đã học, đi gói riêng khi đổi). Khoá thiếu → giữ giá trị cũ, không từ chối gói.
-- Backend tách trạng thái tải sang các dòng thiết bị `<node_id>-lamp|fan|curtain|ac` (mỗi tải một dòng `devices`, cột `appliance`) — đây là các `device_id` mà lệnh điều khiển nhắm tới.
+- Khoá trong `data_raw`: `temperature`, `humidity` (SHT31, ngoài dải −40..125 °C / 0..100 % bị bỏ), `lamp`, `fan`, `ac` (0/1), `ac_temp` (16..30), `ac_codes` (bitmask mã IR đã học, đi gói riêng khi đổi). Khoá thiếu → giữ giá trị cũ, không từ chối gói.
+- Backend tách trạng thái tải sang các dòng thiết bị `<node_id>-lamp|fan|ac` (mỗi tải một dòng `devices`, cột `appliance`) — đây là các `device_id` mà lệnh điều khiển nhắm tới.
 
 **Heartbeat** — `home/<h>/gateway/<gw>/heartbeat`, mỗi 30 s (`GW_HEARTBEAT_INTERVAL_S`):
 
@@ -662,11 +660,11 @@ Backend chống lặp 60 s / camera, tạo thông báo `CAMERA_MOTION`.
 
 | Topic | `action` | Chuỗi ký (secret gateway) |
 |---|---|---|
-| `…/device/<dev>/command` | `turn_on`, `turn_off`, `set_temp_<16..30>`, `set_pos_<0..100>`, `learn_off`, `learn_t<16..30>`; camera: `live_start`, `live_stop` (`command_id` = `session_id`, Gateway **không** ack) | `<command_id>:<device_id>:<action>:<ts>` |
+| `…/device/<dev>/command` | `turn_on`, `turn_off`, `set_temp_<16..30>`, `learn_off`, `learn_t<16..30>`; camera: `live_start`, `live_stop` (`command_id` = `session_id`, Gateway **không** ack) | `<command_id>:<device_id>:<action>:<ts>` |
 | `…/command` | `restart`, `factory_reset` | `<command_id>:<gateway_id>:<action>:<ts>` |
 | `…/ota/command` | `{job_id, version, target_type, checksum_sha256, ts, hmac}` | `<job_id>:<version>:<ts>` |
 
-Gateway chỉ nhận lệnh khi: topic mang đúng `gateway_id` của mình, `home_id` là số, đã có giờ và `|now − ts| ≤ 300 s`, HMAC khớp, `command_id` chưa gặp gần đây. Lệnh tới `<node_id>-lamp|fan|curtain|ac` được đổi thành lệnh ESP-NOW tới Node kèm `params.target` (mục 8.1).
+Gateway chỉ nhận lệnh khi: topic mang đúng `gateway_id` của mình, `home_id` là số, đã có giờ và `|now − ts| ≤ 300 s`, HMAC khớp, `command_id` chưa gặp gần đây. Lệnh tới `<node_id>-lamp|fan|ac` được đổi thành lệnh ESP-NOW tới Node kèm `params.target` (mục 8.1).
 
 Code: `backend/src/modules/telemetry/domain/telemetry-envelope.ts`, `backend/src/modules/telemetry/domain/ingest-common.ts`, `backend/src/modules/devices/domain/heartbeat.ts`, `backend/src/modules/control/features/{send-device-command,send-gateway-command,publish-ota-command,publish-session-command,command-ack}/`, `backend/src/modules/camera/domain/camera-event.ts`; Gateway: `components/services/src/gw_envelope.c`, `components/application/src/gw_app.c`.
 
@@ -703,7 +701,6 @@ Code: `backend/src/modules/telemetry/domain/telemetry-envelope.ts`, `backend/src
 |---|---|---|
 | `ac` | `turn_on`, `turn_off`, `set_temp_<16..30>`, `learn_off`, `learn_t<16..30>` | Sau khi phát IR / học xong |
 | `lamp`, `fan` | `turn_on`, `turn_off`, `toggle` | Sau khi đóng/cắt relay |
-| `curtain` | `turn_on` (mở hẳn), `turn_off` (đóng hẳn), `toggle`, `stop`, `set_pos_<0..100>` | Khi bắt đầu chạy |
 
 Camera nhận `snapshot` → chụp ảnh rồi gửi qua HTTP (mục 8.2) với `X-Command-Id`, rồi CMD_ACK. Gateway chờ CMD_ACK 3 s (`GW_NODE_ACK_TIMEOUT_MS`), lệnh `learn_*` chờ lâu hơn.
 
@@ -780,15 +777,14 @@ Code: `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting/compone
 | Màn hình | TFT 3,5" ILI9488 480×320 | SPI 40 MHz | SCLK 21, MOSI 13, CS 39, DC 48, RST 38, BL 47 |
 | Cảm ứng | XPT2046 | SPI chung bus | T_CS 14, T_DO (MISO) 12, T_IRQ không nối |
 | Nhiệt độ, độ ẩm | SHT31 (đọc 2 s/lần) | I2C | SDA 15, SCL 7 (kéo lên trong chip) |
-| Đèn | Relay_1 | GPIO, mức cao = đóng | 41 (cách nhau ≥ 500 ms giữa 2 lần đóng/cắt) |
-| Quạt | Relay_2 | GPIO | 42 |
-| Rèm | Động cơ bước 28BYJ-48 + ULN2003 | 4 GPIO | IN1 8, IN2 18, IN3 17, IN4 16 (hành trình mặc định 20480 nửa bước) |
+| Đèn | Net Relay_1 ra header → IN1 của module relay rời 2 kênh 12 VDC (jumper H/L đặt High) | GPIO, mức cao = đóng | 41 (cách nhau ≥ 500 ms giữa 2 lần đóng/cắt) |
+| Quạt | Net Relay_2 ra header → IN2 của module relay rời (jumper High) | GPIO, mức cao = đóng | 42 |
 | Điều hoà | Mắt thu VS1838B + LED IR 940 nm | RMT, mã NEC | RX 1, TX 2 |
 | LED trạng thái | WS2812 | 1 dây | 40 (độ sáng 10 %) |
 | Loa | Ampli I2S MAX98357A | I2S | BCLK 10, LRC 11, DIN 9, SD không nối (âm lượng 60 %) |
 | Micro (tắt mặc định) | INMP441 | I2S | SCK 4, WS 5, SD 6 |
 
-Driver có sẵn nhưng không dùng trong cấu hình hiện tại: AHT20, BH1750. Mã IR đã học và trạng thái tải lưu NVS (khôi phục đèn/quạt khi có điện lại).
+GPIO 8, 16, 17, 18 để trống. Tiếp điểm tải nằm trên module relay, không nằm trên PCB Node; GPIO 3,3 V có đủ kích module ở chế độ High hay không **cần thử trên mạch** (chưa có số đo). Driver có sẵn nhưng không dùng trong cấu hình hiện tại: AHT20, BH1750. Mã IR đã học và trạng thái tải lưu NVS (khôi phục đèn/quạt khi có điện lại).
 
 Code: `firmware/esp32_s3_firmware_node/components/board/Kconfig.projbuild`, `components/application/Kconfig.projbuild`, `components/drivers/`, `components/board/src/`.
 
@@ -941,11 +937,11 @@ Những điểm nối có khung trong code nhưng **chưa hoạt động đầu-
 | `MyHome` | `home: Home, role, device_count, online_count, expires_at` (hạn của GUEST) |
 | `HomeOverview` | `home, role, gateway{id, uid, status, last_seen}, rooms: RoomSummary[], devices: CustomerDevice[], open_alerts, pending_suggestions, unread_notifications` |
 | `RoomSummary` | `id, home_id, name, room_type, sort_order, temperature, humidity, has_climate_data, climate_updated_at, device_count, online_count, on_count` |
-| `CustomerDevice` | `id, device_uid, device_name, category (gateway\|sensor\|relay\|camera\|door_contact), home_id, room_id, room_name, status (active\|inactive\|blocked), online, last_seen, power, latest: Reading, can_control, appliance (lamp\|fan\|curtain\|ac), ac_setpoint, ac_codes, curtain_pos` |
+| `CustomerDevice` | `id, device_uid, device_name, category (gateway\|sensor\|relay\|camera\|door_contact), home_id, room_id, room_name, status (active\|inactive\|blocked), online, last_seen, power, latest: Reading, can_control, appliance (lamp\|fan\|ac), ac_setpoint, ac_codes` |
 | `Reading` | `temperature, humidity, door_open, received_at` |
 | `DeviceCommandResult` | `command{id, action, status: "acked", issued_at, acked_at}, device: CustomerDevice` |
 | `Telemetry` | `device_id, range, bucket_seconds (300\|3600), points[{t, temperature, humidity}], latest` |
-| `Schedule` | `id, home_id, timezone, device_id, device_name, room_name, appliance, action, temperature, position, action_label, run_at, status (scheduled\|running\|done\|skipped\|failed\|cancelled\|missed), origin (user\|ai_agent), channel (web\|mobile), created_by_*, error_code, executed_at, cancelled_at, created_at, can_cancel` |
+| `Schedule` | `id, home_id, timezone, device_id, device_name, room_name, appliance, action, temperature, action_label, run_at, status (scheduled\|running\|done\|skipped\|failed\|cancelled\|missed), origin (user\|ai_agent), channel (web\|mobile), created_by_*, error_code, executed_at, cancelled_at, created_at, can_cancel` |
 | `AutomationRule` | `id, home_id, name, enabled, trigger_type (sensor_threshold\|schedule), trigger_room_id, trigger_metric, trigger_operator, trigger_threshold, schedule_time, schedule_days, action_device_id, action_command, origin (user\|ai_suggested), last_triggered_at, can_edit, can_delete` |
 | `HabitSuggestion` | `id, home_id, device_id, device_name, room_name, action, time_of_day, days_matched, window_days, status (pending\|accepted\|dismissed), rule_id` |
 | `PortalMember` | `id, home_id, user_id, name, initials, email (chỉ OWNER thấy), role, is_me, pending, invite_expires_at, expires_at, guest_device_ids, joined_at` |

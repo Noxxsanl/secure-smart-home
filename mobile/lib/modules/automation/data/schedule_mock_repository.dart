@@ -72,15 +72,10 @@ class MockScheduleRepository implements ScheduleRepository {
         throw _error(ApiErrorCode.notControllable, 400);
       }
       final temperature = input.temperature;
-      final position = input.position;
       if (input.action == ScheduleAction.setTemp &&
           (temperature == null ||
               temperature < scheduleTempMin ||
               temperature > scheduleTempMax)) {
-        _backend.invalidInput();
-      }
-      if (input.action == ScheduleAction.setPos &&
-          (position == null || position < 0 || position > 100)) {
         _backend.invalidInput();
       }
 
@@ -123,12 +118,10 @@ class MockScheduleRepository implements ScheduleRepository {
         temperature: input.action == ScheduleAction.setTemp
             ? temperature
             : null,
-        position: input.action == ScheduleAction.setPos ? position : null,
         actionLabel: mockActionLabel(
           kind,
           input.action,
           temperature: temperature,
-          position: position,
         ),
         runAt: runAt,
         status: ScheduleStatus.scheduled,
@@ -216,7 +209,6 @@ class MockScheduleRepository implements ScheduleRepository {
     // Only a reachable device can tell it is already in the wanted state.
     if (isPowerAction &&
         device.online &&
-        s.appliance != ApplianceKind.curtain &&
         device.power == (s.action == ScheduleAction.turnOn)) {
       return s.copyWith(
         status: ScheduleStatus.skipped,
@@ -228,7 +220,6 @@ class MockScheduleRepository implements ScheduleRepository {
     final command = switch (s.action) {
       ScheduleAction.turnOn => const DeviceCommand.turnOn(),
       ScheduleAction.turnOff => const DeviceCommand.turnOff(),
-      ScheduleAction.setPos => DeviceCommand.setPosition(s.position ?? 0),
       ScheduleAction.setTemp => DeviceCommand.setTemperature(
         s.temperature ?? scheduleTempDefault,
       ),
@@ -333,7 +324,7 @@ class MockScheduleRepository implements ScheduleRepository {
       status: ScheduleStatus.scheduled,
     );
     add(
-      'Rèm cửa phòng khách',
+      'Đèn phòng khách',
       ScheduleAction.turnOn,
       after: const Duration(hours: -2),
       status: ScheduleStatus.done,
@@ -342,31 +333,22 @@ class MockScheduleRepository implements ScheduleRepository {
   }
 }
 
-/// `action_label` the backend builds: "Bật đèn", "Mở rèm 50%", "Đặt điều
-/// hoà 26°C" (no room name).
+/// `action_label` the backend builds: "Bật đèn", "Đặt điều hoà 26°C" (no room
+/// name).
 String mockActionLabel(
   ApplianceKind kind,
   ScheduleAction action, {
   int? temperature,
-  int? position,
 }) {
   final noun = switch (kind) {
     ApplianceKind.lamp => 'đèn',
     ApplianceKind.fan => 'quạt',
-    ApplianceKind.curtain => 'rèm',
     ApplianceKind.airConditioner => 'điều hoà',
     ApplianceKind.plainSwitch => 'thiết bị',
   };
-  final curtain = kind == ApplianceKind.curtain;
   return switch (action) {
-    ScheduleAction.turnOn => curtain ? 'Mở rèm' : 'Bật $noun',
-    ScheduleAction.turnOff => curtain ? 'Đóng rèm' : 'Tắt $noun',
-    ScheduleAction.setPos =>
-      position == 0
-          ? 'Đóng rèm'
-          : (position == null || position >= 100
-                ? 'Mở rèm'
-                : 'Mở rèm $position%'),
+    ScheduleAction.turnOn => 'Bật $noun',
+    ScheduleAction.turnOff => 'Tắt $noun',
     ScheduleAction.setTemp =>
       'Đặt điều hoà ${temperature ?? scheduleTempDefault}°C',
     ScheduleAction.unknown => 'Hẹn giờ $noun',

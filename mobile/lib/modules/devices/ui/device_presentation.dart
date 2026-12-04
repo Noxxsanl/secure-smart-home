@@ -7,11 +7,10 @@ import '../../../core/widgets/app_feedback.dart';
 import '../../homes/homes.dart';
 import '../domain/ac_codes.dart';
 import '../domain/appliance.dart';
-import '../domain/curtain.dart';
 import '../domain/device.dart';
 import '../domain/device_errors.dart';
 
-/// Icon for a device: lights, fans, curtains, air conditioners, sensors, door
+/// Icon for a device: lights, fans, air conditioners, sensors, door
 /// contacts, cameras.
 IconData deviceIcon(CustomerDevice device) {
   switch (device.category) {
@@ -19,7 +18,6 @@ IconData deviceIcon(CustomerDevice device) {
       return switch (ApplianceKind.of(device)) {
         ApplianceKind.lamp => Icons.lightbulb_outline,
         ApplianceKind.fan => Icons.air,
-        ApplianceKind.curtain => Icons.curtains_outlined,
         ApplianceKind.airConditioner => Icons.ac_unit,
         _ => Icons.power_settings_new,
       };
@@ -53,9 +51,6 @@ String deviceSubtitle(CustomerDevice device) {
     case DeviceCategory.relay:
       if (!device.online) return 'Ngoại tuyến';
       final kind = ApplianceKind.of(device) ?? ApplianceKind.plainSwitch;
-      if (kind == ApplianceKind.curtain) {
-        return curtainStatusText(device.curtainPos, device.power);
-      }
       return kind.stateOf(device.isOn);
     case DeviceCategory.sensor:
       final reading = device.latest;
@@ -134,17 +129,6 @@ Future<bool> togglePower(
 ) => runDeviceAction(
   context,
   () => _overviewOf(ref, device).setPower(device.id, on),
-);
-
-/// Curtain level (`set_pos` 0 / 50 / 100): optimistic, rolled back on failure.
-Future<bool> setCurtainLevel(
-  BuildContext context,
-  WidgetRef ref,
-  CustomerDevice device,
-  int position,
-) => runDeviceAction(
-  context,
-  () => _overviewOf(ref, device).setCurtainPosition(device.id, position),
 );
 
 /// −/+ of an air conditioner; quick taps are merged into one `set_temp`.

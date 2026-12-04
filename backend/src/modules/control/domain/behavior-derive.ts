@@ -8,15 +8,12 @@ import type { CommandChannel, CommandSource } from "./command.types";
  * (vd bấm "bật" khi đã bật, hoặc lệnh đặt đúng nhiệt độ đang đặt).
  *   - power false/null → true        : TURN_ON   (kể cả điều hoà vừa bật kèm nhiệt độ mới; nhiệt độ nằm ở level_after)
  *   - power true/null  → false       : TURN_OFF
- *   - power không đổi, level đổi     : rèm → SET_POS, điều hoà → SET_TEMP (loại khác không có level)
+ *   - power không đổi, level đổi     : điều hoà → SET_TEMP (loại khác không có level)
  */
 export function deriveBehaviorAction(appliance: BehaviorAppliance, before: LoadState, after: LoadState): BehaviorAction | null {
   if (after.power === true && before.power !== true) return "TURN_ON";
   if (after.power === false && before.power !== false) return "TURN_OFF";
-  if (after.level !== null && after.level !== before.level) {
-    if (appliance === "curtain") return "SET_POS";
-    if (appliance === "ac") return "SET_TEMP";
-  }
+  if (appliance === "ac" && after.level !== null && after.level !== before.level) return "SET_TEMP";
   return null;
 }
 
@@ -40,11 +37,11 @@ export function powerLabel(power: boolean | null): "ON" | "OFF" | null {
 /**
  * Lệnh gần thời điểm đổi trạng thái có "giải thích" được thay đổi đó không? turn_on ↔ hành động BẬT, turn_off ↔ TẮT
  * (không khớp khi chỉ đổi level — vd lệnh turn_on chưa ack không được nhận phần bấm đổi nhiệt độ tại chỗ),
- * set_temp_N / set_pos_N ↔ level sau = N. learn_* và chuỗi lạ không bao giờ khớp.
+ * set_temp_N ↔ level sau = N. learn_* và chuỗi lạ không bao giờ khớp.
  */
 export function commandExplainsChange(command: string, action: BehaviorAction, after: LoadState): boolean {
   if (command === "turn_on") return action === "TURN_ON";
   if (command === "turn_off") return action === "TURN_OFF";
-  const match = /^set_(?:temp|pos)_(\d+)$/.exec(command);
+  const match = /^set_temp_(\d+)$/.exec(command);
   return match !== null && after.level === Number(match[1]);
 }

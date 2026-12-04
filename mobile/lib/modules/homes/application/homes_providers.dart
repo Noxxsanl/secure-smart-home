@@ -277,55 +277,6 @@ class HomeOverviewNotifier extends AsyncNotifier<HomeOverview> {
     }
   }
 
-  /// Curtain `set_pos` (0..100): like [setPower] the tile shows the target
-  /// (position, and on/off = position > 0) at once, and goes back to the old
-  /// position when the Node does not confirm in time or refuses.
-  Future<void> setCurtainPosition(int deviceId, int position) async {
-    final device = state.value?.deviceById(deviceId);
-    if (device == null || !device.canToggle) return;
-    if (ApplianceKind.of(device) != ApplianceKind.curtain) return;
-    if (ref.read(pendingCommandsProvider).contains(deviceId)) return;
-    final target = position < 0 ? 0 : (position > 100 ? 100 : position);
-    if (device.curtainPos == target) return;
-    final pending = ref.read(pendingCommandsProvider.notifier);
-
-    pending.begin(deviceId);
-    _update(
-      (o) => o.upsertDevice(
-        device.copyWith(power: target > 0, curtainPos: target),
-      ),
-    );
-    try {
-      final result = await ref
-          .read(deviceRepositoryProvider)
-          .sendCommand(deviceId, DeviceCommand.setPosition(target));
-      if (!ref.mounted) return;
-      _update((o) => o.upsertDevice(result.device));
-    } on Object {
-      if (ref.mounted) {
-        _update((o) {
-          final latest = o.deviceById(deviceId);
-          // Roll back unless a newer realtime event already moved it.
-          if (latest != null && latest.curtainPos == target) {
-            return o.upsertDevice(
-              latest
-                  .copyWith(power: device.power)
-                  .withLiveValues(
-                    acSetpoint: latest.acSetpoint,
-                    acCodes: latest.acCodes,
-                    curtainPos: device.curtainPos,
-                  ),
-            );
-          }
-          return o;
-        });
-      }
-      rethrow;
-    } finally {
-      if (ref.mounted) pending.end(deviceId);
-    }
-  }
-
   /// −/+ of an air conditioner: moves the set point by [delta] °C (kept in
   /// 16..30). See [setSetpoint].
   Future<void> adjustSetpoint(int deviceId, int delta) {
@@ -523,7 +474,6 @@ class HomeOverviewNotifier extends AsyncNotifier<HomeOverview> {
             .withLiveValues(
               acSetpoint: event.acSetpoint,
               acCodes: event.acCodes,
-              curtainPos: event.curtainPos,
             ),
       ),
     );

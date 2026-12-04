@@ -35,25 +35,6 @@ const _room = RoomSummary(
   roomType: 'living_room',
 );
 
-CustomerDevice _curtain({
-  int? pos = 0,
-  bool power = false,
-  bool online = true,
-}) => CustomerDevice(
-  id: 20,
-  deviceUid: 'ESP32-RL-20',
-  name: 'Rèm cửa',
-  category: DeviceCategory.relay,
-  homeId: 1,
-  roomId: 5,
-  status: DeviceStatus.active,
-  online: online,
-  canControl: true,
-  power: power,
-  appliance: ApplianceKind.curtain,
-  curtainPos: pos,
-);
-
 CustomerDevice _ac({
   int? setpoint = 26,
   bool power = false,
@@ -79,7 +60,7 @@ CustomerDevice _ac({
 Map<String, dynamic> _deviceJson({Map<String, dynamic> extra = const {}}) => {
   'id': 11,
   'device_uid': 'ESP32-RL-11',
-  'device_name': 'Rèm cửa phòng khách',
+  'device_name': 'Quạt phòng khách',
   'category': 'relay',
   'home_id': 1,
   'room_id': 5,
@@ -190,27 +171,18 @@ Future<void> _openDeviceList(WidgetTester tester) async {
 
 void main() {
   group('JSON and realtime mapping', () {
-    test(
-      'CustomerDevice reads appliance, ac_setpoint, ac_codes, curtain_pos',
-      () {
-        final device = deviceFromJson(
-          asJson(
-            _deviceJson(
-              extra: {
-                'appliance': 'curtain',
-                'curtain_pos': 50,
-                'ac_setpoint': '24',
-                'ac_codes': 2049,
-              },
-            ),
+    test('CustomerDevice reads appliance, ac_setpoint, ac_codes', () {
+      final device = deviceFromJson(
+        asJson(
+          _deviceJson(
+            extra: {'appliance': 'ac', 'ac_setpoint': '24', 'ac_codes': 2049},
           ),
-        );
-        expect(device.appliance, ApplianceKind.curtain);
-        expect(device.curtainPos, 50);
-        expect(device.acSetpoint, 24);
-        expect(device.acCodes, 2049);
-      },
-    );
+        ),
+      );
+      expect(device.appliance, ApplianceKind.airConditioner);
+      expect(device.acSetpoint, 24);
+      expect(device.acCodes, 2049);
+    });
 
     test('missing or unknown values stay null (backend has not assigned)', () {
       final device = deviceFromJson(
@@ -219,13 +191,45 @@ void main() {
       expect(device.appliance, isNull);
       expect(device.acSetpoint, isNull);
       expect(device.acCodes, isNull);
-      expect(device.curtainPos, isNull);
       // Not assigned: the name still decides the icon and wording …
-      expect(ApplianceKind.of(device), ApplianceKind.curtain);
+      expect(ApplianceKind.of(device), ApplianceKind.fan);
       // … but the extra commands and the schedule stay closed.
       expect(device.isAirConditioner, isFalse);
       expect(device.isSchedulable, isFalse);
     });
+
+    test(
+      'an appliance or field this app does not know never breaks parsing',
+      () {
+        final device = deviceFromJson(
+          asJson(
+            _deviceJson(extra: {'appliance': 'heater', 'heater_level': 3}),
+          ),
+        );
+        expect(device.appliance, isNull);
+        expect(device.isSchedulable, isFalse);
+        // The name still gives a usable icon and on/off wording.
+        expect(ApplianceKind.of(device), ApplianceKind.fan);
+        expect(deviceSubtitle(device), 'Đang chạy');
+
+        final event =
+            parseRealtimeEvent(
+                  RealtimeMessage('device_state', {
+                    'type': 'device_state',
+                    'home_id': 1,
+                    'device': {
+                      'id': 21,
+                      'power': true,
+                      'ac_setpoint': 24,
+                      'ac_codes': 7,
+                      'heater_level': 3,
+                    },
+                  }),
+                )!
+                as DeviceStateEvent;
+        expect((event.deviceId, event.acSetpoint, event.acCodes), (21, 24, 7));
+      },
+    );
 
     test('ApplianceKind.fromApi / of prefer what the backend says', () {
       expect(ApplianceKind.fromApi('ac'), ApplianceKind.airConditioner);
@@ -242,7 +246,6 @@ void main() {
     });
 
     test('isSchedulable: controllable relay with a classified appliance', () {
-      expect(_curtain().isSchedulable, isTrue);
       expect(_ac().isSchedulable, isTrue);
       expect(_ac(appliance: null).isSchedulable, isFalse);
       expect(_ac().copyWith(canControl: false).isSchedulable, isFalse);
@@ -260,13 +263,12 @@ void main() {
         }),
       );
       expect(parse('turn_off').action, CommandAction.turnOff);
-      expect(parse('set_pos').action, CommandAction.setPos);
       expect(parse('set_temp').action, CommandAction.setTemp);
       expect(parse('learn_code').action, CommandAction.learnCode);
       expect(parse('self_destruct').action, CommandAction.unknown);
     });
 
-    test('device_state frame carries the three live values, null included', () {
+    test('device_state frame carries the two live values, null included', () {
       final event =
           parseRealtimeEvent(
                 RealtimeMessage('device_state', {
@@ -281,40 +283,20 @@ void main() {
                     'status': 'active',
                     'ac_setpoint': 24,
                     'ac_codes': 7,
-                    'curtain_pos': null,
                   },
                 }),
               )!
               as DeviceStateEvent;
       expect(event.acSetpoint, 24);
       expect(event.acCodes, 7);
-      expect(event.curtainPos, isNull);
     });
 
     test('applyDeviceState applies the values as sent (null clears)', () async {
-      final container = _container(
-        [_curtain(pos: 100, power: true), _ac(codes: 5)],
-        (_) {
-          throw UnimplementedError();
-        },
-      );
+      final container = _container([_ac(codes: 5)], (_) {
+        throw UnimplementedError();
+      });
       await container.read(_overview.future);
       final notifier = container.read(_overview.notifier);
-
-      notifier.applyDeviceState(
-        const DeviceStateEvent(
-          homeId: 1,
-          deviceId: 20,
-          power: true,
-          curtainPos: 50,
-        ),
-      );
-      expect(_live(container, 20).curtainPos, 50);
-
-      notifier.applyDeviceState(
-        const DeviceStateEvent(homeId: 1, deviceId: 20, power: false),
-      );
-      expect(_live(container, 20).curtainPos, isNull);
 
       notifier.applyDeviceState(
         const DeviceStateEvent(
@@ -325,10 +307,16 @@ void main() {
           acCodes: 9,
         ),
       );
-      final ac = _live(container, 21);
+      var ac = _live(container, 21);
       expect((ac.acSetpoint, ac.acCodes, ac.isOn), (25, 9, true));
       // The frame has no `appliance`: the classification stays.
       expect(ac.appliance, ApplianceKind.airConditioner);
+
+      notifier.applyDeviceState(
+        const DeviceStateEvent(homeId: 1, deviceId: 21, power: false),
+      );
+      ac = _live(container, 21);
+      expect((ac.acSetpoint, ac.acCodes, ac.isOn), (null, null, false));
     });
   });
 
@@ -336,10 +324,6 @@ void main() {
     test('request bodies follow the contract', () {
       expect(const DeviceCommand.turnOn().toJson(), {'action': 'turn_on'});
       expect(DeviceCommand.power(false).toJson(), {'action': 'turn_off'});
-      expect(DeviceCommand.setPosition(50).toJson(), {
-        'action': 'set_pos',
-        'position': 50,
-      });
       expect(DeviceCommand.setTemperature(24).toJson(), {
         'action': 'set_temp',
         'temperature': 24,
@@ -355,8 +339,6 @@ void main() {
     });
 
     test('values are kept in range, learning waits longer than the rest', () {
-      expect(DeviceCommand.setPosition(140).position, 100);
-      expect(DeviceCommand.setPosition(-3).position, 0);
       expect(DeviceCommand.setTemperature(10).temperature, 16);
       expect(DeviceCommand.setTemperature(99).temperature, 30);
       expect(DeviceCommand.power(true).timeout, const Duration(seconds: 8));
@@ -364,30 +346,6 @@ void main() {
         DeviceCommand.learnCode(AcSlot.off).timeout,
         const Duration(seconds: 20),
       );
-    });
-  });
-
-  group('curtain levels', () {
-    test('active level: known position, tolerance ±2, then power', () {
-      expect(activeCurtainLevel(0, true), 0);
-      expect(activeCurtainLevel(49, false), 50);
-      expect(activeCurtainLevel(52, false), 50);
-      expect(activeCurtainLevel(53, false), isNull);
-      expect(activeCurtainLevel(98, null), 100);
-      expect(activeCurtainLevel(30, true), isNull);
-      expect(activeCurtainLevel(null, true), 100);
-      expect(activeCurtainLevel(null, false), 0);
-      expect(activeCurtainLevel(null, null), isNull);
-    });
-
-    test('status text', () {
-      expect(curtainStatusText(0, true), 'Đang đóng');
-      expect(curtainStatusText(50, true), 'Đang mở 50%');
-      expect(curtainStatusText(100, null), 'Đang mở 100%');
-      expect(curtainStatusText(null, true), 'Đang mở');
-      expect(curtainStatusText(null, false), 'Đang đóng');
-      expect(curtainStatusText(null, null), 'Chưa rõ vị trí');
-      expect(deviceSubtitle(_curtain(pos: 50, power: true)), 'Đang mở 50%');
     });
   });
 
@@ -423,67 +381,6 @@ void main() {
   });
 
   group('overview notifier', () {
-    test(
-      'curtain level is optimistic and goes back when the Node is silent',
-      () async {
-        final gate = Completer<CommandResult>();
-        final sent = <DeviceCommand>[];
-        final container = _container([_curtain(pos: 0)], (command) {
-          sent.add(command);
-          return gate.future;
-        });
-        await container.read(_overview.future);
-        final notifier = container.read(_overview.notifier);
-
-        final call = notifier.setCurtainPosition(20, 50);
-        var shown = _live(container, 20);
-        expect((shown.curtainPos, shown.isOn), (50, true));
-        expect(container.read(pendingCommandsProvider), {20});
-        // A second tap while the first is on its way is ignored.
-        await notifier.setCurtainPosition(20, 100);
-        expect(sent, hasLength(1));
-        expect(sent.single.toJson(), {'action': 'set_pos', 'position': 50});
-
-        gate.completeError(_api('TIMEOUT', 504));
-        await expectLater(call, throwsA(isA<ApiException>()));
-        shown = _live(container, 20);
-        expect((shown.curtainPos, shown.isOn), (0, false));
-        expect(container.read(pendingCommandsProvider), isEmpty);
-      },
-    );
-
-    test(
-      'curtain command succeeds: the server device replaces the guess',
-      () async {
-        final container = _container([
-          _curtain(pos: 0),
-        ], (command) async => _ok(command, _curtain(pos: 49, power: true)));
-        await container.read(_overview.future);
-        await container.read(_overview.notifier).setCurtainPosition(20, 50);
-        expect(_live(container, 20).curtainPos, 49);
-        expect(container.read(_overview).value!.rooms.single.onCount, 1);
-      },
-    );
-
-    test(
-      'a curtain, offline or not, ignores commands it cannot take',
-      () async {
-        var sent = 0;
-        final container = _container([_curtain(online: false), _ac()], (
-          command,
-        ) async {
-          sent++;
-          throw StateError('must not be called');
-        });
-        await container.read(_overview.future);
-        final notifier = container.read(_overview.notifier);
-        await notifier.setCurtainPosition(20, 50); // offline
-        await notifier.setCurtainPosition(21, 50); // not a curtain
-        expect(sent, 0);
-        expect(_live(container, 20).curtainPos, 0);
-      },
-    );
-
     testWidgets('quick − / + taps become one set_temp after 600 ms', (
       tester,
     ) async {
@@ -693,60 +590,6 @@ void main() {
 
     setUp(() => backend = MockBackend());
 
-    testWidgets(
-      'home: curtain tile has 3 levels; 50% sends set_pos and says so',
-      (tester) async {
-        await open(tester, 'user01@smarthome.local');
-        final curtain = mockDevice('Rèm cửa phòng khách');
-        final tile = find.ancestor(
-          of: find.byKey(ValueKey<String>('curtain-${curtain.id}-50')),
-          matching: find.byType(DeviceTile),
-        );
-        expect(
-          find.descendant(of: tile, matching: find.text('Đang mở 100%')),
-          findsOneWidget,
-        );
-        for (final label in ['Đóng', '50%', '100%']) {
-          expect(
-            find.descendant(of: tile, matching: find.text(label)),
-            findsOneWidget,
-          );
-        }
-        // A curtain is not a switch.
-        expect(
-          find.descendant(of: tile, matching: find.byType(Switch)),
-          findsNothing,
-        );
-
-        await tester.tap(
-          find.byKey(ValueKey<String>('curtain-${curtain.id}-50')),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.descendant(of: tile, matching: find.text('Đang mở 50%')),
-          findsOneWidget,
-        );
-        expect(mockDevice('Rèm cửa phòng khách').curtainPos, 50);
-        expect(mockDevice('Rèm cửa phòng khách').power, isTrue);
-
-        // The button of the current level cannot be tapped again.
-        await tester.tap(
-          find.byKey(ValueKey<String>('curtain-${curtain.id}-50')),
-        );
-        await tester.pumpAndSettle();
-
-        await tester.tap(
-          find.byKey(ValueKey<String>('curtain-${curtain.id}-0')),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.descendant(of: tile, matching: find.text('Đang đóng')),
-          findsOneWidget,
-        );
-        expect(mockDevice('Rèm cửa phòng khách').power, isFalse);
-      },
-    );
-
     testWidgets('home: air conditioner tile − / + changes "Đặt …°C" at once', (
       tester,
     ) async {
@@ -806,7 +649,7 @@ void main() {
       await open(tester, 'user01@smarthome.local');
       tester.view.physicalSize = const Size(360, 3200);
       await tester.pumpAndSettle();
-      // Home tiles (curtain levels, set point) …
+      // Home tiles (switch, set point) …
       expect(find.byType(DeviceTile), findsWidgets);
       // … the devices page rows …
       await _openDeviceList(tester);
@@ -908,38 +751,6 @@ void main() {
       );
     });
 
-    testWidgets('detail: curtain has the three levels and the guidance line', (
-      tester,
-    ) async {
-      await open(tester, 'user01@smarthome.local');
-      await tester.tap(
-        find.descendant(
-          of: find.byType(DeviceTile),
-          matching: find.text('Rèm cửa phòng khách'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Chọn Đóng, 50% hoặc 100% để điều khiển rèm'),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('curtain-status')),
-        findsOneWidget,
-      );
-      final curtain = mockDevice('Rèm cửa phòng khách');
-      await tester.tap(
-        find.byKey(ValueKey<String>('curtain-${curtain.id}-50')),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey<String>('curtain-status')))
-            .data,
-        'Đang mở 50%',
-      );
-    });
-
     testWidgets('a name that only looks like an air conditioner stays on/off', (
       tester,
     ) async {
@@ -1015,20 +826,12 @@ void main() {
       // OWNER: no role notice.
       expect(find.textContaining('Với vai trò'), findsNothing);
 
-      // "Đang bật": only what is running (lamp and curtain at 100 %).
+      // "Đang bật": only what is running (the lamp).
       await tester.tap(find.byKey(const ValueKey<String>('device-filter-on')));
       await tester.pumpAndSettle();
       expect(
         find.byKey(
           ValueKey<String>('device-row-${mockDevice('Đèn phòng khách').id}'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(
-          ValueKey<String>(
-            'device-row-${mockDevice('Rèm cửa phòng khách').id}',
-          ),
         ),
         findsOneWidget,
       );
@@ -1072,13 +875,14 @@ void main() {
         ),
         findsOneWidget,
       );
-      final curtain = mockDevice('Rèm cửa phòng khách');
+      final lamp = mockDevice('Đèn phòng khách');
+      final before = lamp.power;
       await tester.tap(
-        find.byKey(ValueKey<String>('curtain-${curtain.id}-0')),
+        find.byKey(ValueKey<String>('switch-${lamp.id}')),
         warnIfMissed: false,
       );
       await tester.pumpAndSettle();
-      expect(mockDevice('Rèm cửa phòng khách').curtainPos, 100);
+      expect(mockDevice('Đèn phòng khách').power, before);
     });
   });
 }

@@ -63,7 +63,6 @@ _PROPOSE_PLAN: dict[str, Any] = {
                         "device_ref",
                         "action",
                         "temperature",
-                        "position",
                         "when",
                         "reason",
                         "evidence_span",
@@ -75,15 +74,11 @@ _PROPOSE_PLAN: dict[str, Any] = {
                         },
                         "action": {
                             "type": "string",
-                            "enum": ["turn_on", "turn_off", "set_temp", "set_pos"],
+                            "enum": ["turn_on", "turn_off", "set_temp"],
                         },
                         "temperature": {
                             **_NULLABLE_INT,
                             "description": "Độ C 16–30 khi action=set_temp, ngược lại null.",
-                        },
-                        "position": {
-                            **_NULLABLE_INT,
-                            "description": "0, 50 hoặc 100 khi action=set_pos, ngược lại null.",
                         },
                         "when": {
                             "type": "object",
@@ -113,7 +108,7 @@ _PROPOSE_PLAN: dict[str, Any] = {
                             "type": "string",
                             "description": (
                                 "Đoạn trích NGUYÊN VĂN, liền mạch từ câu người dùng, chứa động từ "
-                                "(bật/mở/tắt/đóng), "
+                                "(bật/mở/tắt), "
                                 "loại thiết bị, phòng/tên thiết bị nếu có nói và giờ nếu hẹn giờ "
                                 "(≤ 200 ký tự)."
                             ),

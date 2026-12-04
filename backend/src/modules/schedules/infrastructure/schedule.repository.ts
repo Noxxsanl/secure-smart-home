@@ -9,7 +9,7 @@ const ADVISORY_NAMESPACE = 7101;
 export interface NewSchedule {
   homeId: number;
   deviceId: number;
-  /** Chuỗi DeviceCommandAction (turn_on | turn_off | set_temp_<NN> | set_pos_<N>). */
+  /** Chuỗi DeviceCommandAction (turn_on | turn_off | set_temp_<NN>). */
   action: string;
   runAt: Date;
   origin: ScheduleOrigin;

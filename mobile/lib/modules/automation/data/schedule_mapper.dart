@@ -14,7 +14,6 @@ Schedule scheduleFromJson(Json json) => Schedule(
   appliance: ApplianceKind.fromApi(json.readStringOrNull('appliance')),
   action: ScheduleAction.fromApi(json.readStringOrNull('action')),
   temperature: json.readIntOrNull('temperature'),
-  position: json.readIntOrNull('position'),
   actionLabel: json.readString('action_label', fallback: 'Hẹn giờ'),
   runAt:
       json.readDateOrNull('run_at') ??

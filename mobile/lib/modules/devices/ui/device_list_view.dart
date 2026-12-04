@@ -47,7 +47,7 @@ String? deviceRoleNotice(
 
 /// Every device of the home except the gateway, grouped by room (then
 /// "Chưa gán phòng"), with the filter "Tất cả / Đang bật / Offline". Rows carry
-/// the same controls as the room page (switch, curtain levels, set point); a tap
+/// the same controls as the room page (switch, set point); a tap
 /// opens the device page and a tap on a room name opens the room page.
 class DeviceListView extends ConsumerStatefulWidget {
   const DeviceListView({

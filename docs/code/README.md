@@ -22,7 +22,7 @@ Mỗi file có mục **"Câu hỏi dễ gặp"** ở cuối — câu hỏi hội
 ```
 ┌──────────── Trong nhà ────────────┐      ┌───────────────── Máy chủ (Docker Compose) ─────────────────┐
 │ Node phòng khách (ESP32-S3)       │      │  mqtt-broker (Mosquitto, :8883, mTLS + ACL)                │
-│   SHT31, relay đèn/quạt, rèm,     │      │        │                                                    │
+│   SHT31, relay đèn/quạt,          │      │        │                                                    │
 │   IR điều hoà, màn hình cảm ứng   │      │  backend (Express, :5000 nội bộ) ── postgres (PostgreSQL 16)│
 │        │ ESP-NOW (mã hoá LMK)     │      │        ▲            ▲                                       │
 │        ▼                          │ MQTT │        │            │ /api/service (Bearer nội bộ)          │
@@ -48,8 +48,8 @@ Ba nguyên tắc định hình toàn bộ code:
 | Thuật ngữ | Nghĩa trong dự án |
 |---|---|
 | **Gateway** | Board ESP32-S3 có màn hình, cầu nối giữa thiết bị trong nhà và server |
-| **Node** | Board ESP32-S3 ở phòng khách: cảm biến + tải (đèn, quạt, rèm, điều hoà) |
-| **Thiết bị con / appliance** | Tải do Node điều khiển, mỗi cái một dòng `devices` trên server, UID `<node_id>-lamp|fan|curtain|ac`; trường `appliance` = `lamp`/`fan`/`curtain`/`ac` |
+| **Node** | Board ESP32-S3 ở phòng khách: cảm biến + tải (đèn, quạt, điều hoà) |
+| **Thiết bị con / appliance** | Tải do Node điều khiển, mỗi cái một dòng `devices` trên server, UID `<node_id>-lamp|fan|ac`; trường `appliance` = `lamp`/`fan`/`ac` |
 | **ESP-NOW** | Giao thức không dây của Espressif, gửi khung ≤ 250 byte trực tiếp giữa 2 board, không cần router |
 | **LMK** | Local Master Key — khoá 16 byte mã hoá ESP-NOW cho từng cặp Gateway–Node |
 | **Local AP** | Mạng Wi-Fi riêng do Gateway phát cho Camera |

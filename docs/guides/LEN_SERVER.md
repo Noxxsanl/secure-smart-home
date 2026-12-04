@@ -93,7 +93,7 @@ Backend tự tạo bảng mới `camera_snapshots` khi khởi động (migration
 
 Đăng ký thiết bị **với đúng device_id/secret đã nạp vào chip**: gateway + camera lấy từ `nvs_dev.csv` của Gateway, **secret
 Node lấy từ `nvs_dev.csv` của chính Node** (`firmware/esp32_s3_firmware_node/nvs_dev.csv`; Gateway không còn giữ secret Node) — các file gitignore.
-Có 2 cách, cùng kết quả (nhà + phòng Phòng khách/Camera + gateway, node, camera, đèn/quạt/rèm/điều hoà — đều là thiết bị thật do node điều khiển):
+Có 2 cách, cùng kết quả (nhà + phòng Phòng khách/Camera + gateway, node, camera, đèn/quạt/điều hoà — đều là thiết bị thật do node điều khiển):
 
 **Cách 1 — trên console (Admin hoặc Operator), gắn được cho bất kỳ tài khoản khách nào.** Đăng nhập https://localhost
 (`admin`; dev trực tiếp: http://localhost:3001) hoặc https://operator.localhost (`operator01`; :3002) → **Đăng ký Gateway** → chọn khách hàng (tài khoản khách tự tạo ở cổng
@@ -122,8 +122,7 @@ Kết quả mẫu:
   - node-living-01  id=33  sensor  phòng: Phòng khách  "Cảm biến nhiệt/ẩm phòng khách"
   - node-living-01-lamp  id=34  relay (thật)  phòng: Phòng khách  "Đèn phòng khách"
   - node-living-01-fan  id=35  relay (thật)  phòng: Phòng khách  "Quạt phòng khách"
-  - node-living-01-curtain  id=36  relay (thật)  phòng: Phòng khách  "Rèm cửa phòng khách"
-  - node-living-01-ac  id=37  relay (thật)  phòng: Phòng khách  "Điều hòa phòng khách"
+  - node-living-01-ac  id=36  relay (thật)  phòng: Phòng khách  "Điều hòa phòng khách"
 [hw:register] Nhớ ghi cloud/home_id = 5 vào NVS gateway để gửi heartbeat/sự kiện camera.
 ```
 
@@ -143,12 +142,12 @@ bộ đếm chống phát lại `last_ctr` đặt lại.
 Nhà đã đăng ký bằng bản cũ (phòng "Cửa chính" chứa "Camera cửa chính") được đổi thành phòng **Camera** / thiết bị **Camera**
 (tên khách đã tự đổi thì giữ nguyên).
 
-Đèn, quạt (relay), rèm (động cơ bước) và điều hoà (IR) của phòng khách đều là thiết bị **thật** (`is_simulated = FALSE`,
+Đèn, quạt (relay) và điều hoà (IR) của phòng khách đều là thiết bị **thật** (`is_simulated = FALSE`,
 từ 2026-11-13): lệnh trên web/mobile đi MQTT → gateway → node (ESP-NOW), trạng thái và online lấy từ telemetry của node.
-Rèm dùng `turn_on` = mở hẳn, `turn_off` = đóng hẳn. Nhà đăng ký trước ngày đó (đèn/quạt/rèm còn mô phỏng) được backend tự
+Nhà đăng ký trước ngày đó (đèn/quạt còn mô phỏng) được backend tự
 chuyển sang thật khi khởi động (migration `set_node_appliances_real_2026_11`); chạy lại script cũng cho cùng kết quả.
-**Thứ tự triển khai:** nạp firmware Node mới (có relay/rèm, [README của Node](../../firmware/esp32_s3_firmware_node/README.md))
-**trước** khi khởi động backend bản này — Node cũ không nhận lệnh đèn/quạt/rèm nên web sẽ báo lỗi 502/504 thay vì bật được như
+**Thứ tự triển khai:** nạp firmware Node mới (có relay, [README của Node](../../firmware/esp32_s3_firmware_node/README.md))
+**trước** khi khởi động backend bản này — Node cũ không nhận lệnh đèn/quạt nên web sẽ báo lỗi 502/504 thay vì bật được như
 lúc còn mô phỏng.
 Thiết bị đã có ở **nhà khác** thì script dừng (không ghi gì) trừ khi thêm `--force`. Script từ chối chạy khi `NODE_ENV=production`.
 
@@ -236,8 +235,8 @@ Xong: tab **Thiết bị** trên màn hình Gateway hiện `node-living-01` và 
 | 3 | Heartbeat | Sau ≤ 30 s, gateway/node/camera hiện **online** trên web (Thiết bị) |
 | 4 | Ảnh camera | Vẫy tay trước PIR: gateway log `snapshot uploaded (… bytes) id=…` + `snapshot from camera-01 uploaded to server` |
 | 5 | Thông báo chuyển động | Chuông thông báo của user01: "Phát hiện chuyển động" (chống lặp 60 s / camera) |
-| 6 | Web khách | https://user.localhost (dev trực tiếp: http://localhost:3003; cần tin CA ở mục 3), đăng nhập `user01@smarthome.local` / `user123`, nhà **Nhà demo phần cứng** → Tổng quan/Phòng khách: nhiệt độ, độ ẩm, công tắc Đèn/Quạt/Điều hòa và nút Mở/Đóng rèm; phòng **Camera** → **Camera** → khối "Ảnh camera" (tự làm mới 15 s) |
-| 7 | Mobile | Chạy app với `--dart-define=API_BASE_URL=https://<IP>` (qua nginx :443) **kèm** `--dart-define=API_CA_PEM_BASE64=<base64 của infra/mosquitto/certs/ca.crt>` (app tự tin CA nội bộ, `mobile/lib/core/config/trusted_ca_io.dart`; không tắt kiểm chứng TLS); bản dev cũ vẫn chạy được với `http://<IP>:5000`; đăng nhập user01 (email hoặc mã người dùng), chọn nhà, Phòng khách: điều khiển đèn/quạt/rèm (Đóng/50%/100%)/điều hòa (16–30 °C, học mã IR); mở **Camera**: khung "Xem trực tiếp" (WebSocket `/api/mobile/cameras/:id/live` đã có từ 2026-11-15, chưa thử với phần cứng thật) + ảnh mới tự hiện khi có tin WebSocket `camera_snapshot`. Muốn dùng **Trợ lý AI** (nút mic) phải chạy qua nginx `https://<IP>` (cổng 443 chuyển `/api/agent/` sang agent khi có Bearer; cổng 80 chỉ 301 sang https) và cho app quyền micro; gọi thẳng `:5000` thì Trợ lý báo chưa sẵn sàng |
+| 6 | Web khách | https://user.localhost (dev trực tiếp: http://localhost:3003; cần tin CA ở mục 3), đăng nhập `user01@smarthome.local` / `user123`, nhà **Nhà demo phần cứng** → Tổng quan/Phòng khách: nhiệt độ, độ ẩm, công tắc Đèn/Quạt/Điều hòa; phòng **Camera** → **Camera** → khối "Ảnh camera" (tự làm mới 15 s) |
+| 7 | Mobile | Chạy app với `--dart-define=API_BASE_URL=https://<IP>` (qua nginx :443) **kèm** `--dart-define=API_CA_PEM_BASE64=<base64 của infra/mosquitto/certs/ca.crt>` (app tự tin CA nội bộ, `mobile/lib/core/config/trusted_ca_io.dart`; không tắt kiểm chứng TLS); bản dev cũ vẫn chạy được với `http://<IP>:5000`; đăng nhập user01 (email hoặc mã người dùng), chọn nhà, Phòng khách: điều khiển đèn/quạt/điều hòa (16–30 °C, học mã IR); mở **Camera**: khung "Xem trực tiếp" (WebSocket `/api/mobile/cameras/:id/live` đã có từ 2026-11-15, chưa thử với phần cứng thật) + ảnh mới tự hiện khi có tin WebSocket `camera_snapshot`. Muốn dùng **Trợ lý AI** (nút mic) phải chạy qua nginx `https://<IP>` (cổng 443 chuyển `/api/agent/` sang agent khi có Bearer; cổng 80 chỉ 301 sang https) và cho app quyền micro; gọi thẳng `:5000` thì Trợ lý báo chưa sẵn sàng |
 
 Ảnh lưu trên đĩa ở `backend/storage/snapshots/` (dev, gitignore; prod: volume `snapshot_data`), giữ 7 ngày và tối đa 500 ảnh
 mỗi camera (`CAMERA_SNAPSHOT_RETENTION_DAYS`). Đường dẫn file không bao giờ lộ ra client; ảnh chỉ tải được qua API có kiểm

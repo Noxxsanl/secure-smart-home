@@ -29,7 +29,6 @@ class ScheduleChoice {
     required this.key,
     required this.label,
     required this.action,
-    this.position,
     this.needsTemperature = false,
   });
 
@@ -37,9 +36,6 @@ class ScheduleChoice {
   final String key;
   final String label;
   final ScheduleAction action;
-
-  /// `set_pos` target, 0 = closed.
-  final int? position;
 
   /// Air conditioner "Đặt nhiệt độ": shows the 16–30 °C field.
   final bool needsTemperature;
@@ -54,26 +50,6 @@ const _onOff = [
 /// `400 NOT_CONTROLLABLE`). Empty for anything it cannot schedule.
 List<ScheduleChoice> scheduleChoicesFor(ApplianceKind? kind) => switch (kind) {
   ApplianceKind.lamp || ApplianceKind.fan => _onOff,
-  ApplianceKind.curtain => const [
-    ScheduleChoice(
-      key: 'pos100',
-      label: 'Mở hết',
-      action: ScheduleAction.setPos,
-      position: 100,
-    ),
-    ScheduleChoice(
-      key: 'pos50',
-      label: 'Mở 50%',
-      action: ScheduleAction.setPos,
-      position: 50,
-    ),
-    ScheduleChoice(
-      key: 'pos0',
-      label: 'Đóng',
-      action: ScheduleAction.setPos,
-      position: 0,
-    ),
-  ],
   ApplianceKind.airConditioner => const [
     ..._onOff,
     ScheduleChoice(
@@ -86,7 +62,7 @@ List<ScheduleChoice> scheduleChoicesFor(ApplianceKind? kind) => switch (kind) {
   _ => const [],
 };
 
-/// Relays the form can schedule: lamp / fan / curtain / air conditioner that the
+/// Relays the form can schedule: lamp / fan / air conditioner that the
 /// backend classified, and the account may control. Not required online (the
 /// backend checks when the schedule runs, not when it is created).
 List<CustomerDevice> schedulableDevices(Iterable<CustomerDevice> devices) => [
@@ -153,22 +129,17 @@ class ScheduleInput {
     required this.action,
     required this.when,
     this.temperature,
-    this.position,
   });
 
   final int deviceId;
   final ScheduleAction action;
   final int? temperature;
-
-  /// `set_pos` target; 0 (closed) must still be sent.
-  final int? position;
   final ScheduleWhen when;
 
   Map<String, Object> toJson() => {
     'device_id': deviceId,
     'action': action.apiValue,
     'temperature': ?temperature,
-    'position': ?position,
     'when': when.toJson(),
   };
 }

@@ -150,9 +150,10 @@ def test_summary_prints_latency_effort_calls_and_stop_line(capsys):
         ("bật quạt", "lamp", "turn_on", {}, False),
         ("điều hoà hai lăm độ", "ac", "set_temp", {"temperature": 25}, True),
         ("tắt điều hoà 25 độ", "ac", "set_temp", {"temperature": 25}, False),
-        ("mở rèm một nửa", "curtain", "set_pos", {"position": 50}, True),
-        ("mở rèm một nửa", "curtain", "set_pos", {"position": 100}, False),
-        ("đóng rèm", "curtain", "set_pos", {"position": 0}, True),
+        ("hạ điều hoà xuống 22 độ", "ac", "set_temp", {"temperature": 22}, True),
+        ("hạ điều hoà xuống 22 độ", "ac", "set_temp", {"temperature": 24}, False),
+        ("tắt điều hoà đi", "ac", "turn_off", {}, True),
+        ("tắt điều hoà đi", "ac", "turn_on", {}, False),
         ("8h tối bật đèn", "lamp", "turn_on", {"when": {"at": "20:00", "day_offset": None}}, True),
         ("bật đèn", "lamp", "turn_on", {"when": {"at": "20:00", "day_offset": None}}, False),
         ("tắt quạt sau 30p nữa", "fan", "turn_off", {"when": {"after_minutes": 30}}, True),
@@ -163,7 +164,6 @@ def test_evidence_ok_approximates_backend_rule(evidence, appliance, action, extr
         "evidence_span": evidence,
         "action": action,
         "temperature": extra.get("temperature"),
-        "position": extra.get("position"),
         "when": extra.get("when", {"now": True}),
     }
     utterance = f"{evidence} giúp tôi"
@@ -175,7 +175,6 @@ def test_evidence_must_be_a_phrase_of_the_utterance():
         "evidence_span": "bật đèn",
         "action": "turn_on",
         "temperature": None,
-        "position": None,
         "when": {"now": True},
     }
     assert run_eval.evidence_ok(stepdict, "tắt quạt", "lamp") is False

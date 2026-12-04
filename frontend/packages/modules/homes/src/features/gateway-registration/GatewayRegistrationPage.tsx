@@ -313,8 +313,8 @@ export default function GatewayRegistrationPage() {
             <div className="flex items-start gap-2.5 rounded border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 px-3 py-2.5 text-xs text-gray-600 dark:text-slate-300">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
               <p>
-                Mỗi node cảm biến tự có: cảm biến nhiệt/ẩm, Điều hòa (phát mã IR thật) và Đèn · Quạt · Rèm cửa (mô phỏng — chưa có
-                phần cứng nhận lệnh) trong phòng của node. Camera nằm trong phòng riêng. Đăng ký lại cùng gateway sẽ cập nhật
+                Mỗi node cảm biến tự có 3 thiết bị con trong phòng của node: Đèn, Quạt (relay do node điều khiển) và Điều hòa
+                (node phát mã IR), cùng cảm biến nhiệt/ẩm. Camera nằm trong phòng riêng. Đăng ký lại cùng gateway sẽ cập nhật
                 Secret và mở khoá thiết bị, giữ tên khách đã đặt.
               </p>
             </div>

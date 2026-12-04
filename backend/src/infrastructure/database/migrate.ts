@@ -4,11 +4,12 @@ import pool from "./pool";
 // Hệ thống migration tuần tự đơn giản cho PostgreSQL.
 // BASELINE = infra/postgres/migrations/001_schema.sql (schema V2 đầy đủ, nạp lúc khởi tạo volume Docker hoặc
 // chạy tay theo docs/guides/CHAY_LOCAL.md). Mảng `migrations` chỉ chứa thay đổi SAU baseline (30 entry MySQL cũ
-// đã được gộp vào 001_schema.sql); hiện có bảng camera_snapshots (module camera), cột devices.appliance/ac_setpoint/ac_codes (điều hoà IR)/curtain_pos (% mở rèm),
-// 3 bảng ai_* cùng giá LLM mặc định (module ai-usage), bước dữ liệu chuyển đèn/quạt/rèm của Node từ mô phỏng sang thật,
+// đã được gộp vào 001_schema.sql); hiện có bảng camera_snapshots (module camera), cột devices.appliance/ac_setpoint/ac_codes (điều hoà IR),
+// 3 bảng ai_* cùng giá LLM mặc định (module ai-usage), bước dữ liệu chuyển đèn/quạt của Node từ mô phỏng sang thật,
 // bảng scheduled_actions (hẹn giờ một lần — module schedules), nguồn lệnh/hành vi mới 'schedule'|'ai_agent'|'local',
-// cột ngữ cảnh của user_behavior_logs, bảng telemetry_history (tổng hợp theo giờ), view v_behavior_training và
-// bảng agent_requests + cột scheduled_actions.agent_request_id (Trợ lý AI giọng nói/chữ — module agent).
+// cột ngữ cảnh của user_behavior_logs, bảng telemetry_history (tổng hợp theo giờ), view v_behavior_training,
+// bảng agent_requests + cột scheduled_actions.agent_request_id (Trợ lý AI giọng nói/chữ — module agent) và nhóm
+// entry cuối gỡ rèm cửa (xoá dữ liệu cũ, siết CHECK appliance, bỏ cột devices.curtain_pos).
 //
 // Mỗi entry chỉ được áp dụng đúng một lần, theo dõi qua bảng _migrations.
 // QUY TẮC: chỉ THÊM vào cuối mảng, mỗi entry đúng 1 câu SQL, không sửa/xoá/đổi tên entry cũ.
@@ -389,6 +390,65 @@ SELECT l.id, l."timestamp", l.smart_home_id AS home_id, l.room_id, l.device_id, 
   {
     name: "widen_devices_secret_key",
     sql: "ALTER TABLE devices ALTER COLUMN secret_key TYPE VARCHAR(255)",
+  },
+  // Gỡ rèm cửa khỏi sản phẩm (2026-12): xoá dữ liệu cũ liên quan tới rèm, siết CHECK appliance còn lamp|fan|ac rồi bỏ cột
+  // devices.curtain_pos. KHÔNG hoàn tác được (dữ liệu bị xoá hẳn). Thứ tự quan trọng: các câu DELETE đầu còn cần dòng devices
+  // để xác định "thiết bị rèm" (appliance = 'curtain', hoặc relay có device_id đuôi -curtain của nhà đăng ký từ trước khi có cột
+  // appliance) nên phải chạy trước khi xoá devices; CHECK chỉ siết được sau khi không còn dòng 'curtain'. Kèm category = 'relay'
+  // để không đụng gateway/node/camera lỡ đặt mã có đuôi đó. Entry cũ nhắc rèm (add_curtain_pos_to_devices, ...) giữ nguyên vì
+  // đã chạy trên DB đang có.
+  {
+    name: "delete_curtain_notifications",
+    sql: "DELETE FROM notifications WHERE related_device_id IN (SELECT id FROM devices WHERE appliance = 'curtain' OR (category = 'relay' AND device_id LIKE '%-curtain')) OR title ILIKE '%rèm%' OR message ILIKE '%rèm%'",
+  },
+  {
+    name: "delete_curtain_audit_log",
+    sql: "DELETE FROM audit_log WHERE device_id IN (SELECT id FROM devices WHERE appliance = 'curtain' OR (category = 'relay' AND device_id LIKE '%-curtain')) OR message ILIKE '%rèm%' OR details->>'action' LIKE 'set_pos_%'",
+  },
+  // agent_requests: bước chờ/đã xác nhận nằm trong JSONB (pending_steps/confirmed_steps), không có FK tới devices nên lọc theo
+  // nội dung từng bước: lệnh set_pos_* hoặc device_id (chuỗi) trỏ vào thiết bị rèm.
+  {
+    name: "delete_curtain_agent_requests",
+    sql: `DELETE FROM agent_requests r
+WHERE r.summary ILIKE '%rèm%'
+   OR EXISTS (
+        SELECT 1
+          FROM jsonb_array_elements(
+                 (CASE WHEN jsonb_typeof(r.pending_steps) = 'array' THEN r.pending_steps ELSE '[]'::jsonb END)
+                 || (CASE WHEN jsonb_typeof(r.confirmed_steps) = 'array' THEN r.confirmed_steps ELSE '[]'::jsonb END)
+               ) AS step
+         WHERE step->>'command' LIKE 'set_pos_%'
+            OR step->>'device_id' IN (SELECT id::text FROM devices WHERE appliance = 'curtain' OR (category = 'relay' AND device_id LIKE '%-curtain'))
+      )`,
+  },
+  {
+    name: "delete_curtain_scheduled_actions",
+    sql: "DELETE FROM scheduled_actions WHERE action LIKE 'set_pos_%' OR device_id IN (SELECT id FROM devices WHERE appliance = 'curtain' OR (category = 'relay' AND device_id LIKE '%-curtain'))",
+  },
+  {
+    name: "delete_curtain_automation_rules",
+    sql: "DELETE FROM automation_rules WHERE action_device_id IN (SELECT id FROM devices WHERE appliance = 'curtain' OR (category = 'relay' AND device_id LIKE '%-curtain'))",
+  },
+  {
+    name: "delete_curtain_behavior_logs",
+    sql: "DELETE FROM user_behavior_logs WHERE appliance = 'curtain' OR action = 'SET_POS' OR device_id IN (SELECT id FROM devices WHERE appliance = 'curtain' OR (category = 'relay' AND device_id LIKE '%-curtain'))",
+  },
+  // Xoá thiết bị rèm: device_commands, sensor_data, member_device_access... tự xoá theo (ON DELETE CASCADE).
+  {
+    name: "delete_curtain_devices",
+    sql: "DELETE FROM devices WHERE appliance = 'curtain' OR (category = 'relay' AND device_id LIKE '%-curtain')",
+  },
+  {
+    name: "restrict_devices_appliance_lamp_fan_ac",
+    sql: "ALTER TABLE devices DROP CONSTRAINT IF EXISTS ck_devices_appliance, ADD CONSTRAINT ck_devices_appliance CHECK (appliance IN ('lamp','fan','ac'))",
+  },
+  {
+    name: "restrict_behavior_appliance_lamp_fan_ac",
+    sql: "ALTER TABLE user_behavior_logs DROP CONSTRAINT IF EXISTS ck_user_behavior_logs_appliance, ADD CONSTRAINT ck_user_behavior_logs_appliance CHECK (appliance IN ('lamp','fan','ac'))",
+  },
+  {
+    name: "drop_curtain_pos_from_devices",
+    sql: "ALTER TABLE devices DROP COLUMN IF EXISTS curtain_pos",
   },
 ];
 

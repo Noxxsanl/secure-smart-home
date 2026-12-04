@@ -479,7 +479,7 @@ Từ đó Gateway đó bắt tay TLS thất bại dù chứng chỉ còn hạn.
 |---|---|---|---|
 | `gateway/<gw>/data` | Gateway | `iot-backend-data` | Số đo Node (chữ ký 2 lớp) |
 | `home/<home_id>/gateway/<gw>/heartbeat` | Gateway | `iot-backend-heartbeat` | Trạng thái gateway + danh sách Node |
-| `home/<home_id>/gateway/<gw>/device/<uid>/command` | `iot-backend-commands` | Gateway | Lệnh bật/tắt, chỉnh nhiệt độ, rèm, camera |
+| `home/<home_id>/gateway/<gw>/device/<uid>/command` | `iot-backend-commands` | Gateway | Lệnh bật/tắt, chỉnh nhiệt độ, camera |
 | `home/<home_id>/gateway/<gw>/command` | `iot-backend-commands` | Gateway | Lệnh cho chính gateway (khởi động lại…) |
 | `home/<home_id>/gateway/<gw>/ota/command` | `iot-backend-commands` | Gateway | Lệnh OTA (Gateway chưa thực hiện) |
 | `home/<home_id>/gateway/<gw>/device/<uid>/command/ack` | Gateway | `iot-backend-commands` | Xác nhận đã thực hiện lệnh |
@@ -570,7 +570,7 @@ Kiểm bằng `bash tests/security/check_mqtt_acl.sh <gateway_id>`.
 **Định nghĩa.** Mã định danh duy nhất, cố định của một thiết bị; mọi gói tin và mọi khoá đều gắn với mã này.
 
 **Trong project.**
-- Cột `devices.device_id`, dạng `ESP32-GW-<12 hex>` (gateway), `ESP32-SN-<12 hex>` (Node); thiết bị tải do Node điều khiển có hậu tố `-lamp`, `-fan`, `-curtain`, `-ac`.
+- Cột `devices.device_id`, dạng `ESP32-GW-<12 hex>` (gateway), `ESP32-SN-<12 hex>` (Node); thiết bị tải do Node điều khiển có hậu tố `-lamp`, `-fan`, `-ac`.
 - Gói từ thiết bị chỉ được nhận nếu UID hợp lệ `^[A-Za-z0-9_.:-]{1,64}$` (`be/shared/validation/device-input.ts` `isWellFormedUid`) — không có `|` (ký tự ngăn trường trong chuỗi ký) và không có ký tự topic MQTT.
 - So khớp **chính xác hoa/thường** khi tra DB (`fetchDeviceForAuth`): chữ ký được tính trên đúng chuỗi thiết bị gửi, id sai hoa/thường phải là "không tồn tại".
 - `devices.device_type` (`gateway` | `sensor`) và `devices.status` (`inactive` | `active` | `blocked`).
@@ -671,7 +671,7 @@ Lệnh, publish lên `home/3/gateway/ESP32-GW-112233445566/device/ESP32-SN-0A1B2
 { "command_id": "6f1c…-uuid", "action": "turn_on", "ts": 1763800100,
   "hmac": "HMAC(secret GW, \"6f1c…-uuid:ESP32-SN-0A1B2C3D4E5F-lamp:turn_on:1763800100\")" }
 ```
-- Tham số nằm **trong** `action` (`set_temp_24`, `set_pos_50`, `learn_t26`…) nên cũng được ký.
+- Tham số nằm **trong** `action` (`set_temp_24`, `learn_t26`…) nên cũng được ký.
 - Gateway kiểm: topic đúng gateway của mình → chữ ký → `ts` trong ±300 s → `command_id` chưa từng thấy (`gw/gw_mqtt.c` `parse_signed_cmd`, `ts_fresh`, `seen_before`).
 - Lệnh OTA ký `<job_id>:<version>:<ts>`.
 
@@ -755,7 +755,7 @@ Ack, publish lên `…/device/<uid>/command/ack`, ký `v2|ack|<gw>|<device_uid>|
 
 **Định nghĩa.** Kẻ tấn công **không cần biết secret**: chỉ cần bắt một gói hợp lệ rồi gửi lại y nguyên sau đó. Chữ ký vẫn đúng vì gói không bị sửa.
 
-**Ví dụ trong nhà thông minh.** Bắt gói "cửa đã đóng" lúc 8 giờ, phát lại lúc 10 giờ khi cửa đang mở để che giấu đột nhập; bắt lệnh "mở rèm" rồi phát lại lúc nửa đêm.
+**Ví dụ trong nhà thông minh.** Bắt gói "cửa đã đóng" lúc 8 giờ, phát lại lúc 10 giờ khi cửa đang mở để che giấu đột nhập; bắt lệnh "bật đèn" rồi phát lại lúc nửa đêm.
 
 **Trong project — 4 lớp chống phát lại:** cửa sổ thời gian (6.2), bộ đếm tăng ngặt (6.3), mã lệnh dùng một lần (6.4), số thứ tự khung ESP-NOW (6.5).
 
@@ -1725,7 +1725,7 @@ Cả hai script chấm `[PASS]`/`[FAIL]` theo mã HTTP + mã lỗi **thực tế
 
 ### 16.5 Unit test
 
-Backend: 74 test (`cd backend && npm test`) — chữ ký v2, mã hoá secret, parse gói, khoá fail limiter, heartbeat, phát hiện nhân bản. Agent: bộ pytest (`make agent-test`), trong đó `test_text.py` (chuẩn hoá văn bản, phải khớp bản TypeScript) và `test_guard.py` (lọc kế hoạch LLM). Chưa có test tích hợp với database cho RBAC/IDOR (nên làm — xem báo cáo audit).
+Backend: 85 test (`cd backend && npm test`) — chữ ký v2, mã hoá secret, parse gói, khoá fail limiter, heartbeat, phát hiện nhân bản, luật "lệnh rõ" của Trợ lý. Agent: bộ pytest (`make agent-test`), trong đó `test_text.py` (chuẩn hoá văn bản, phải khớp bản TypeScript) và `test_guard.py` (lọc kế hoạch LLM). Chưa có test tích hợp với database cho RBAC/IDOR (nên làm — xem báo cáo audit).
 
 ---
 

@@ -4,7 +4,7 @@
 > `web_socket_channel`, `mobile_scanner` (quét QR), `record` (ghi âm). README (bảng module, route, quy ước):
 > [`mobile/README.md`](../../mobile/README.md).
 >
-> **Trạng thái**: 236 test chạy trên backend giả trong bộ nhớ; **chưa chạy trên điện thoại thật, backend thật, OpenAI thật
+> **Trạng thái**: 229 test chạy trên backend giả trong bộ nhớ; **chưa chạy trên điện thoại thật, backend thật, OpenAI thật
 > hay phần cứng thật**.
 
 Mục lục:
@@ -30,7 +30,7 @@ App dành cho khách hàng (role `USER`), tương đương cổng web khách hà
 
 - đăng nhập bằng email hoặc mã người dùng (`ten#1234`), đăng ký, màn Quên mật khẩu (chưa tự đặt lại được);
 - chọn nhà, xem Trang chủ (điều khiển nhanh + mục Camera), trang Thiết bị (nhóm theo phòng, lọc), chi tiết phòng;
-- điều khiển đèn/quạt, rèm 3 mức (đóng / 50 % / mở), điều hoà 16–30 °C + học mã IR;
+- điều khiển đèn/quạt, điều hoà 16–30 °C + học mã IR;
 - hẹn giờ một lần, quy tắc tự động hoá, gợi ý thói quen;
 - camera: ảnh chụp mới nhất, xem trực tiếp;
 - Trợ lý AI (nút mic giữa thanh điều hướng);
@@ -152,7 +152,7 @@ final deviceRepositoryProvider = Provider<DeviceRepository>((ref) {
 
 - `domain/device_repository.dart` là **interface**; `data/` có hai cài đặt.
 - `--dart-define=USE_MOCK=true` → toàn app chạy trên `mock/mock_backend.dart`: dữ liệu giả của `user01@smarthome.local`
-  giống nhà demo trên web ("Nhà của Nguyễn Hoàng Đạt": Gateway, phòng "Phòng khách" có cảm biến/đèn/quạt/rèm/điều hoà,
+  giống nhà demo trên web ("Nhà của Nguyễn Hoàng Đạt": Gateway, phòng "Phòng khách" có cảm biến/đèn/quạt/điều hoà,
   phòng "Camera"), thành viên Lan/Hoa, lời mời GUEST, quy tắc, gợi ý, thông báo, hẹn giờ mẫu; camera giả có 5 ảnh và xem
   trực tiếp mô phỏng ~5 hình/giây (ảnh vẽ bằng Dart thuần rồi mã hoá PNG nên chạy được trong widget test).
 - `*_mapper.dart` đổi JSON của backend ↔ entity; `test/contract_mapping_test.dart` kiểm mapper khớp hợp đồng API.
@@ -214,9 +214,9 @@ sách hẹn giờ), nó nằm ở composition root thay vì trong một module.
 
 - **Lạc quan có hoàn tác**: chạm công tắc → `PendingCommandsNotifier.begin(id)` (ô hiện vòng quay, bỏ qua chạm tiếp) →
   gọi `POST /api/mobile/devices/:id/commands` → ack thì cập nhật, lỗi/hết giờ thì hoàn tác + thông báo lỗi tiếng Việt.
-- **Theo loại đồ vật** lấy từ trường `appliance` của backend (không đoán theo tên): đèn/quạt bật-tắt; rèm 3 nút
-  `set_pos` 0/50/100; điều hoà −/+ 16–30 °C (`SetpointDraftsNotifier` giữ giá trị đang chỉnh, gửi **một** `set_temp` sau
-  600 ms yên lặng) + lưới 16 ô mã IR + chế độ Học mã (`learn_code`).
+- **Theo loại đồ vật** lấy từ trường `appliance` của backend (không đoán theo tên): đèn/quạt bật-tắt; điều hoà −/+
+  16–30 °C (`SetpointDraftsNotifier` giữ giá trị đang chỉnh, gửi **một** `set_temp` sau 600 ms yên lặng) + lưới 16 ô
+  mã IR + chế độ Học mã (`learn_code`).
 - Thiết bị offline → khoá nút, hiện "online lần cuối".
 - Mục **Hẹn giờ** ở chi tiết thiết bị: sheet tạo lịch "Lúc HH:MM" hoặc "Sau N phút"; giờ hiển thị theo **múi giờ của nhà**
   (`core/utils/home_time.dart`), không theo điện thoại.
@@ -267,7 +267,7 @@ cd mobile
 flutter pub get
 flutter analyze
 dart run tool/check_architecture.dart
-flutter test                                              # 236 test
+flutter test                                              # 229 test
 flutter run --dart-define=USE_MOCK=true                   # không cần backend
 flutter run --dart-define=API_BASE_URL=https://<IP> \
             --dart-define=API_CA_PEM_BASE64=<base64 ca.crt>      # backend thật qua nginx (CA nội bộ)
@@ -293,5 +293,5 @@ giờ theo nhà (`home_time_test.dart`), mã claim, câu lỗi, mô tả quy t�
 | Sao app không nối MQTT cho nhanh? | Mỗi điện thoại phải giữ quyền broker, khó thu hồi; quyền theo nhà phải kiểm hai nơi. Qua backend thì một chỗ kiểm |
 | Token lưu ở đâu? | `flutter_secure_storage` — Keychain/Keystore của hệ điều hành |
 | Mất mạng thì sao? | WebSocket tự nối lại với backoff; trong lúc mất, poll REST 15 s; lệnh lỗi thì hoàn tác |
-| Làm sao test khi chưa có backend? | `USE_MOCK=true` + 236 test chạy trên backend giả |
+| Làm sao test khi chưa có backend? | `USE_MOCK=true` + 229 test chạy trên backend giả |
 | Điện thoại bị đánh cắp refresh token? | Backend xoay vòng; bên nào dùng token cũ thì cả phiên bị thu hồi; đổi mật khẩu thu hồi mọi phiên |

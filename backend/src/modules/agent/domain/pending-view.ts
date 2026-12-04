@@ -18,7 +18,7 @@ export async function buildPendingView(row: Pick<AgentRequestRow, "id" | "reques
         device_id: step.device_id,
         device_name: device?.device_name ?? DELETED_DEVICE_NAME,
         room_name: device?.room_name ?? null,
-        action_label: actionLabel(step.command, device?.appliance ?? null, device?.device_name ?? null),
+        action_label: actionLabel(step.command, device?.device_name ?? null),
         run_at: step.run_at,
         reason: step.reason,
       };

@@ -4,7 +4,7 @@
 > **Phạm vi.** App Flutter **đang có** trong `mobile/` (đọc lại `lib/`, `test/`, `tool/check_architecture.dart`,
 > `pubspec.yaml` ngày 2026-11-24) và phần thiết kế đích **chưa làm** (ghi "**Chưa làm**", gom ở §18). Code là nguồn sự thật.
 >
-> **Trạng thái kiểm chứng.** `flutter analyze` sạch, `dart run tool/check_architecture.dart` đạt, `flutter test` **236 test**
+> **Trạng thái kiểm chứng.** `flutter analyze` sạch, `dart run tool/check_architecture.dart` đạt, `flutter test` **229 test**
 > chạy trên backend giả trong bộ nhớ. **Chưa chạy trên điện thoại/máy ảo với backend thật, OpenAI thật hay phần cứng thật**
 > (bàn giao: `mobile/TIEP_TUC.md`).
 >
@@ -52,7 +52,7 @@
 | Kênh backend | REST `/api/mobile/**` (Bearer access 15 phút + refresh 30 ngày xoay vòng, single-flight), WebSocket `/api/mobile/ws` (sự kiện) và `/api/mobile/cameras/:id/live` (camera), Trợ lý `/api/agent/**` qua nginx |
 | Không MQTT | Cấm bằng luật A6 (bất biến 7) |
 | Chạy không backend | `--dart-define=USE_MOCK=true`: mọi repository chạy trên `mock/mock_backend.dart` (nhà demo giống web) |
-| Tính năng | Đăng nhập (email/mã người dùng), nhà/phòng/thiết bị, điều khiển lạc quan (đèn, quạt, rèm 3 mức, điều hoà 16–30 °C + học mã IR), camera (ảnh + trực tiếp), hẹn giờ một lần, tự động hoá + gợi ý, thông báo, thành viên/lời mời, claim bằng mã/QR, Trợ lý AI giữ-để-nói |
+| Tính năng | Đăng nhập (email/mã người dùng), nhà/phòng/thiết bị, điều khiển lạc quan (đèn, quạt, điều hoà 16–30 °C + học mã IR), camera (ảnh + trực tiếp), hẹn giờ một lần, tự động hoá + gợi ý, thông báo, thành viên/lời mời, claim bằng mã/QR, Trợ lý AI giữ-để-nói |
 | Chưa làm | Chạy trên máy thật; push FCM/APNs; provisioning Wi-Fi/ghép Node; `go_router` + deep link; tự đặt lại mật khẩu; mở khoá sinh trắc; dark mode; chỉ chấp nhận HTTPS ở bản release |
 
 ---
@@ -65,7 +65,7 @@
 mobile/
 ├── pubspec.yaml
 ├── tool/check_architecture.dart    luật A1–A6
-├── test/                           20 file, 236 test (đơn vị + widget, backend giả)
+├── test/                           20 file, 229 test (đơn vị + widget, backend giả)
 └── lib/
     ├── main.dart                   runApp(ProviderScope(child: SmartHomeApp()))
     ├── app/                        composition root — nơi DUY NHẤT biết trang của mọi module
@@ -207,7 +207,7 @@ final deviceRepositoryProvider = Provider<DeviceRepository>((ref) {
 
 - `test/contract_mapping_test.dart` kiểm mapper khớp hợp đồng API (cùng JSON mẫu backend trả).
 - Backend giả: `user01@smarthome.local` có một nhà "Nhà của Nguyễn Hoàng Đạt" (Gateway, phòng "Phòng khách" với cảm biến,
-  đèn, quạt, rèm, điều hoà; phòng "Camera"), thành viên Lan (CONTROLLER), Hoa (VIEWER), lời mời GUEST Minh, quy tắc, gợi ý,
+  đèn, quạt, điều hoà; phòng "Camera"), thành viên Lan (CONTROLLER), Hoa (VIEWER), lời mời GUEST Minh, quy tắc, gợi ý,
   thông báo, hẹn giờ mẫu; camera giả 5 ảnh + luồng ~5 hình/giây (ảnh vẽ bằng Dart, mã hoá PNG thuần → chạy trong widget test).
 - Quy ước: feature mới **luôn kèm mock**.
 
@@ -310,7 +310,7 @@ FCM/APNs §16 và `go_router`).
 ```mermaid
 flowchart TD
   U["Tài khoản"] --> H["Nhà (chọn 1)"]
-  H --> R["Phòng"] --> D["Thiết bị: đèn, quạt, rèm, điều hoà, cảm biến"]
+  H --> R["Phòng"] --> D["Thiết bị: đèn, quạt, điều hoà, cảm biến"]
   H --> C["Camera"]
   H --> S["Hẹn giờ một lần"]
   H --> A["Tự động hoá + gợi ý"]
@@ -365,11 +365,11 @@ Hiện Wi-Fi và danh tính thiết bị nạp vào NVS bằng `nvs_dev.csv` khi
 
 ```
 ┌ Nhà của Nguyễn Hoàng Đạt ▾              (🔔) ┐
-│ [Online 6/7] [Đang bật 2] [28.4 °C · 61 %]   │
+│ [Online 5/6] [Đang bật 2] [28.4 °C · 61 %]   │
 │ ┌ Gợi ý: Bật đèn phòng khách lúc 19:05 ┐     │  ← SuggestionCard
 │ │ [Tạo quy tắc] [Bỏ qua]                │     │
 │ Điều khiển nhanh            [Tất cả thiết bị] │
-│ [💡 Đèn ⏻] [🌀 Quạt ⏻] [▤ Rèm 50%] [❄ 24°C]   │
+│ [💡 Đèn ⏻] [🌀 Quạt ⏻] [❄ 24°C]               │
 │ Camera                                        │
 │ ┌ [ảnh mới nhất 4:3]  Camera · ● Online ┐    │  ← CameraCard
 │ │ [▶ Xem trực tiếp]                     │    │
@@ -381,7 +381,7 @@ Hiện Wi-Fi và danh tính thiết bị nạp vào NVS bằng `nvs_dev.csv` khi
 ```
 ‹ Phòng khách                         [✎]
 28.4 °C · 61 %   (cảm biến của phòng)
-Đèn ⏻ · Quạt ⏻ · Rèm [Đóng|50%|100%] · Điều hoà 24 °C
+Đèn ⏻ · Quạt ⏻ · Điều hoà 24 °C
 ```
 
 ### 7.5. Điều khiển theo loại (`devices/features/device_detail`)
@@ -389,7 +389,6 @@ Hiện Wi-Fi và danh tính thiết bị nạp vào NVS bằng `nvs_dev.csv` khi
 | `appliance` | Điều khiển | Lệnh |
 |---|---|---|
 | `lamp`, `fan` | Công tắc | `turn_on` / `turn_off` |
-| `curtain` | 3 nút Đóng / 50% / 100% | `set_pos_0|50|100` |
 | `ac` | BẬT/TẮT, −/+ 16–30 °C (gộp trong 600 ms thành 1 lệnh), đồng hồ tròn, lưới 16 ô mã IR, chế độ Học mã | `set_temp_<t>`, `learn_t<t>` / `learn_off` |
 | `camera` (category) | Ảnh mới nhất 4:3 + dải thumbnail, "Xem trực tiếp" | — |
 | cảm biến | Số đo + biểu đồ | — |
@@ -487,7 +486,7 @@ Route có tên (router.dart) → DeviceListPage, DeviceDetailPage, CameraLivePag
 | Danh sách nhà, đổi nhà, tổng quan | FR-4.x | **Có** | |
 | Phòng: xem, đổi tên | FR-4.x | **Có** | |
 | Thiết bị: danh sách theo phòng, lọc, chi tiết, đổi tên | FR-5.x | **Có** | |
-| Điều khiển lạc quan đèn/quạt/rèm/điều hoà, học mã IR | FR-5.3 | **Có** | |
+| Điều khiển lạc quan đèn/quạt/điều hoà, học mã IR | FR-5.3 | **Có** | |
 | Biểu đồ số đo | FR-5.x | **Có** | Nhiệt độ/độ ẩm |
 | Camera: ảnh chụp, xem trực tiếp | FR-5.8 | **Có** | |
 | Hẹn giờ một lần | FR-5.10 | **Có** | |
@@ -713,6 +712,6 @@ Cần: bảng token thiết bị đẩy theo user, đăng ký token khi đăng n
 | **V6 — Hoàn thiện** | Dark mode, tablet, HTTPS bắt buộc ở release, pinning, đa ngôn ngữ | Chưa |
 
 **Việc kế tiếp theo thứ tự** (từ `mobile/TIEP_TUC.md`): (1) chạy trên máy ảo Android với Docker qua nginx HTTPS + phần cứng
-thật; (2) kiểm camera trực tiếp, rèm/điều hoà/học mã IR, hẹn giờ "Sau 1 phút", Trợ lý với OpenAI thật; (3) build release ép
+thật; (2) kiểm camera trực tiếp, điều hoà/học mã IR, hẹn giờ "Sau 1 phút", Trợ lý với OpenAI thật; (3) build release ép
 HTTPS; (4) FCM + deep link; (5) dark mode, thống nhất màu thương hiệu với web.
 

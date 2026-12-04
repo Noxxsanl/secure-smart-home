@@ -22,8 +22,6 @@ export interface DeviceStateSnapshot {
   ac_setpoint: number | null;
   /** Bitmask mã IR điều hoà đã học (bit 0 = TẮT, bit t−15 = BẬT ở t°C); null khi chưa học hoặc không phải điều hoà. */
   ac_codes: number | null;
-  /** Rèm: % mở (0 = đóng, 100 = mở hết); null khi chưa biết hoặc không phải rèm. */
-  curtain_pos: number | null;
 }
 
 export interface CustomerNotification {
@@ -38,7 +36,7 @@ export interface CustomerNotification {
   created_at: string;
 }
 
-/** Trạng thái tải (đèn/quạt/rèm/điều hoà) trước hoặc sau một lần đổi; level = % mở rèm hoặc nhiệt độ đặt điều hoà, null = không áp dụng/chưa biết. */
+/** Trạng thái tải (đèn/quạt/điều hoà) trước hoặc sau một lần đổi; level = nhiệt độ đặt điều hoà, null = không áp dụng/chưa biết. */
 export interface ApplianceLoadState {
   power: boolean | null;
   level: number | null;
@@ -59,7 +57,7 @@ export interface ApplianceChange {
   device_id: number;
   home_id: number;
   room_id: number | null;
-  appliance: "lamp" | "fan" | "curtain" | "ac";
+  appliance: "lamp" | "fan" | "ac";
   is_simulated: boolean;
   before: ApplianceLoadState;
   after: ApplianceLoadState;

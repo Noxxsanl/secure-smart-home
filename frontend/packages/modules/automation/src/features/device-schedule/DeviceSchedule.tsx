@@ -16,7 +16,7 @@ import { SCHEDULE_APPLIANCES, SCHEDULE_ERRORS, formatRunAt } from "../../model/s
 export type DeviceScheduleProps = {
   deviceId: number;
   deviceName: string;
-  /** Đồ vật backend đã gán cho relay; null / ngoài đèn-quạt-rèm-điều hoà thì không hiện mục này. */
+  /** Đồ vật backend đã gán cho relay; null / ngoài đèn-quạt-điều hoà thì không hiện mục này. */
   appliance: DeviceAppliance | null;
 };
 

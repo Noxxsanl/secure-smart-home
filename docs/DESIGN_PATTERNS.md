@@ -114,7 +114,7 @@ Lợi ích: thứ tự các bước sau xác thực cũng được bảo đảm 
 #### b) Strategy registry cho trigger và action của automation — **chưa làm**
 
 **Vấn đề:** `automation/features/run-automation-engine/` xử lý 2 trigger (`sensor_threshold`, `schedule`) bằng code riêng; thêm
-trigger `motion` (camera) hay action đặt mức (rèm %, nhiệt độ điều hoà) phải sửa lõi engine.
+trigger `motion` (camera) hay action đặt mức (nhiệt độ điều hoà) phải sửa lõi engine.
 
 ```ts
 interface TriggerStrategy { type: string; subscribe(onFire: (ruleId: number, ctx: FireContext) => void): () => void; }
@@ -175,7 +175,7 @@ bằng buffer pool "khung mới nhất" (§6.1).
 #### a) State machine tường minh cho lệnh điều khiển
 
 **Hiện tại:** lạc quan có hoàn tác dùng vài state rời (`optimistic`, `isPending`, toast). Đủ đúng, nhưng thêm loại lệnh mới (học
-mã IR, đặt mức rèm) dễ lọt trạng thái. Gom thành union:
+mã IR, đặt nhiệt độ) dễ lọt trạng thái. Gom thành union:
 
 ```ts
 type CommandState =
@@ -257,7 +257,7 @@ Firmware là 3 project **ESP-IDF 5.4** (Gateway, Node phòng khách, ESP32-CAM) 
 | **Layered + Driver theo thiết bị** | Driver dính MQTT/ESP-NOW thì không test, không đổi phần cứng được | `main → application → services/ui/board → drivers`; chân GPIO chỉ ở `board/` (Node) hoặc Kconfig; **cưỡng chế bằng `REQUIRES`/`PRIV_REQUIRES`** | **Đang dùng** |
 | **Active Object (callback → queue → task)** | Việc nặng trong callback Wi-Fi/ESP-NOW làm rớt gói | `gw_espnow.c` `on_recv` chép vào `s_rx_queue` (đầy thì bỏ), task `gw_espnow` xử lý; callback services → `post()` vào hàng đợi `gw_app`; HTTPS chậm sang task `gw_uplink` | **Đang dùng** |
 | **Event queue, một task sở hữu trạng thái** | Nhiều task sửa chung registry/chờ ack/UI → tranh chấp | Task `gw_app` xử lý tuần tự `EV_TELEMETRY`, `EV_CMD_ACK`, `EV_DEVICE_CMD`, `EV_SNAPSHOT`, `EV_LOCAL_CMD`… ([Firmware](firmware/EMBEDDED_ARCHITECTURE_ESP_IDF.md) §9.2) | **Đang dùng** |
-| **Command routing + ack cache idempotent** | Lệnh từ Server, từ LCD Gateway, từ màn hình Node xử lý giống nhau, có ack, không làm hai lần | Gateway `find_cmd_target` (UID node/camera hoặc `<node>-lamp|fan|curtain|ac`) → ESP-NOW `CMD`; Node định tuyến sang `node_switches` / `node_curtain` / `node_ac`, đệm 8 ack | **Đang dùng** |
+| **Command routing + ack cache idempotent** | Lệnh từ Server, từ LCD Gateway, từ màn hình Node xử lý giống nhau, có ack, không làm hai lần | Gateway `find_cmd_target` (UID node/camera hoặc `<node>-lamp|fan|ac`) → ESP-NOW `CMD`; Node định tuyến sang `node_switches` / `node_ac`, đệm 8 ack | **Đang dùng** |
 | **Shared protocol component** | Hai bản `hmac_util` khác API cho cùng thuật toán (đã xảy ra ở Arduino) | `firmware/common/security_manager` (chữ ký v2, `sm_counter`), `firmware/common/espnow_proto` (khung) — 3 project kéo bằng `EXTRA_COMPONENT_DIRS` | **Đang dùng** |
 | **Buffer pool "khung mới nhất" (đếm tham chiếu)** | Ảnh camera lớn; cấp phát lại mỗi khung gây phân mảnh; người tiêu thụ chậm làm trễ dần | `gw_camera_live.c`: 4 bộ đệm 200 KB PSRAM, `refs` atomic, LCD và relay mỗi bên chỉ giữ khung mới nhất; Camera `fb_count = 3`, `CAMERA_GRAB_LATEST` | **Đang dùng** |
 | **Monotonic counter có sàn NVS** | Chống phát lại qua khởi động lại mà không ghi flash liên tục | `sm_counter.c`: sàn `sec/ctr_floor` đặt trước 10 phút, mutex, giới hạn 2^53 − 1 | **Đang dùng** |
@@ -344,7 +344,6 @@ xuống camera qua ESP-NOW, `live_start`/`live_stop` dừng ở Gateway (bật/t
 | Đích | Module | Action |
 |---|---|---|
 | `<node>-lamp`, `<node>-fan` | `node_switches.c` | `turn_on`, `turn_off`, `toggle` |
-| `<node>-curtain` | `node_curtain.c` | `turn_on`, `turn_off`, `toggle`, `stop`, `set_pos_<0..100>` |
 | `<node>-ac` | `node_ac.c` | `turn_on`, `turn_off`, `set_temp_<16..30>`, `learn_off`, `learn_t<NN>` |
 
 Mọi nguồn lệnh (MQTT, LCD Gateway, màn hình Node, sau này automation cục bộ) đi cùng một đường và **luôn** có ack, kể cả lỗi.

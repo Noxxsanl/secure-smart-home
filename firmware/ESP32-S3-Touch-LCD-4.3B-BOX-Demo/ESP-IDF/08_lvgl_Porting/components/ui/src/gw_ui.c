@@ -44,26 +44,20 @@ static const char *TAG = "gw_ui";
 #define LIVE_H 336
 
 /*
- * Trang LIVING ROOM: 2 ô số đo + 4 ô thiết bị (mỗi ô có công tắc ở góc trên phải; ô rèm rộng hơn để chứa 2 nút mức
- * 50 % / 100 %) + 1 dòng thông tin node.
+ * Trang LIVING ROOM: 2 ô số đo + 3 ô thiết bị (mỗi ô có công tắc ở góc trên phải) + 1 dòng thông tin node.
  */
 #define GAP 12
 #define CLIMATE_W ((INNER_W - GAP) / 2)          /* 295 */
 #define CLIMATE_H 140
-#define ACT_COUNT 4
-#define ACT_W 130                                /* quạt, điều hòa, đèn */
-#define CURTAIN_W (INNER_W - (ACT_COUNT - 1) * (ACT_W + GAP))   /* 176 */
+#define ACT_COUNT 3
+#define ACT_W ((INNER_W - (ACT_COUNT - 1) * GAP) / ACT_COUNT)   /* 192: quạt, điều hòa; ô đèn 194 (nhận phần dư) */
 #define ACT_H 136
 #define ACT_Y (TITLE_H + CLIMATE_H + GAP)        /* 186 */
 #define INFO_Y (ACT_Y + ACT_H + 16)              /* 338 */
 #define SW_W 40
 #define SW_H 22
 #define SW_MARGIN 6
-#define LEVEL_COUNT 2
-#define LEVEL_H 56
-#define LEVEL_GAP 8
-#define SW_CLICK_EXT 16    /* vùng chạm công tắc nới thêm quanh công tắc (không chồng lên nút mức rèm bên dưới) */
-#define LEVEL_CLICK_EXT 3  /* nới vùng chạm nút mức rèm, nhỏ hơn LEVEL_GAP / 2 để 2 nút không chồng nhau */
+#define SW_CLICK_EXT 16    /* vùng chạm công tắc nới thêm quanh công tắc */
 
 /* Chân trang: dòng trạng thái (trái) + WiFi · Máy chủ (phải) */
 #define FOOTER_Y 452
@@ -108,7 +102,6 @@ typedef enum {
     ACT_FAN = 0,
     ACT_AC,
     ACT_LAMP,
-    ACT_CURTAIN,
 } act_t;
 
 typedef struct {
@@ -122,7 +115,7 @@ typedef struct {
     /* Node phòng khách — chỉ trường có trong telemetry mới được cập nhật */
     char room_dev[GW_UI_ID_MAX + 1];
     float temperature, humidity, light, ac_temp;   /* NAN = chưa có */
-    int16_t act[ACT_COUNT];                         /* STATE_UNKNOWN, 0, 1; rèm có thể 2..100 (%) */
+    int16_t act[ACT_COUNT];                         /* STATE_UNKNOWN, 0, 1 */
     int64_t room_ts;                                /* sn_timestamp của gói gần nhất */
     int64_t hold_until_us[ACT_COUNT];               /* esp_timer: công tắc vừa gạt, chưa theo mô hình tới mốc này */
 
@@ -175,7 +168,6 @@ static lv_obj_t *s_live_img, *s_live_wait, *s_remote_badge;
 static link_ind_t s_room_link;
 static lv_obj_t *s_climate_val[2];
 static lv_obj_t *s_act_tile[ACT_COUNT], *s_act_switch[ACT_COUNT], *s_act_sub[ACT_COUNT];
-static lv_obj_t *s_level_btn[LEVEL_COUNT];   /* nút mức rèm 50 / 100 % */
 static lv_obj_t *s_room_info;
 /* trang Thiết bị */
 static lv_obj_t *s_table;
@@ -185,8 +177,7 @@ static void *s_page_ctx;
 static gw_ui_control_cb_t s_ctl_cb;
 static void *s_ctl_ctx;
 
-static const char *const ACT_TARGET[ACT_COUNT] = {"fan", "ac", "lamp", "curtain"};
-static const int CURTAIN_LEVEL[LEVEL_COUNT] = {50, 100};
+static const char *const ACT_TARGET[ACT_COUNT] = {"fan", "ac", "lamp"};
 
 static void model_update_begin(void)
 {
@@ -415,15 +406,6 @@ static void on_switch(lv_event_t *e)
     send_control(act, on ? "turn_on" : "turn_off");
 }
 
-static void on_level(lv_event_t *e)
-{
-    const int level = (int)(uintptr_t)lv_event_get_user_data(e);
-    char action[16];
-    snprintf(action, sizeof(action), "set_pos_%d", level);
-    lv_obj_add_state(s_act_switch[ACT_CURTAIN], LV_STATE_CHECKED);   /* rèm sẽ mở: công tắc theo ngay */
-    send_control(ACT_CURTAIN, action);
-}
-
 /* Công tắc ở góc trên phải ô thiết bị: xám = tắt, xanh = bật; vùng chạm nới thêm cho ngón tay. */
 static lv_obj_t *make_switch(lv_obj_t *tile, int act)
 {
@@ -454,11 +436,12 @@ static void build_room_page(lv_obj_t *page)
         make_label(tile, FONT_TITLE, 16, 104, climate_units[i], COLOR_MUTED);
     }
 
-    /* Thứ tự theo act_t: quạt, điều hòa, đèn, rèm. Tên viết thường để vừa bên trái công tắc. */
-    static const char *const act_names[ACT_COUNT] = {"Quạt", "Điều hòa", "Đèn", "Rèm cửa"};
+    /* Thứ tự theo act_t: quạt, điều hòa, đèn. Ô cuối nhận phần dư để mép phải thẳng hàng với ô số đo. */
+    static const char *const act_names[ACT_COUNT] = {"Quạt", "Điều hòa", "Đèn"};
     for (int i = 0; i < ACT_COUNT; i++) {
-        const lv_coord_t w = i == ACT_CURTAIN ? CURTAIN_W : ACT_W;
-        s_act_tile[i] = make_tile(page, (lv_coord_t)i * (ACT_W + GAP), ACT_Y, w, ACT_H);
+        const lv_coord_t x = (lv_coord_t)i * (ACT_W + GAP);
+        const lv_coord_t w = i == ACT_COUNT - 1 ? INNER_W - x : ACT_W;
+        s_act_tile[i] = make_tile(page, x, ACT_Y, w, ACT_H);
         lv_obj_t *name = make_label(s_act_tile[i], FONT_TEXT, 12, 12, act_names[i], COLOR_TEXT);
         lv_obj_set_width(name, w - 12 - SW_MARGIN - SW_W - 4);
         lv_label_set_long_mode(name, LV_LABEL_LONG_CLIP);
@@ -466,30 +449,6 @@ static void build_room_page(lv_obj_t *page)
         s_act_sub[i] = make_label(s_act_tile[i], FONT_TEXT, 12, 46, "", COLOR_MUTED);
         lv_obj_set_width(s_act_sub[i], w - 24);
         lv_label_set_long_mode(s_act_sub[i], LV_LABEL_LONG_WRAP);   /* tối đa 2 dòng trong ô */
-    }
-
-    /* Rèm: 2 nút mức mở (50 % / 100 %) to, dễ chạm; nút khớp mức hiện tại được tô (render_room). */
-    const lv_coord_t lvl_w = (CURTAIN_W - 2 * 10 - (LEVEL_COUNT - 1) * LEVEL_GAP) / LEVEL_COUNT;
-    for (int i = 0; i < LEVEL_COUNT; i++) {
-        lv_obj_t *b = lv_btn_create(s_act_tile[ACT_CURTAIN]);
-        lv_obj_set_size(b, lvl_w, LEVEL_H);
-        lv_obj_set_pos(b, 10 + i * (lvl_w + LEVEL_GAP), ACT_H - 10 - LEVEL_H);
-        lv_obj_set_ext_click_area(b, LEVEL_CLICK_EXT);
-        lv_obj_set_style_radius(b, 6, 0);
-        lv_obj_set_style_bg_color(b, COLOR_CARD, 0);
-        lv_obj_set_style_shadow_width(b, 0, 0);
-        lv_obj_set_style_pad_all(b, 0, 0);
-        lv_obj_set_style_opa(b, LV_OPA_40, LV_STATE_DISABLED);
-        lv_obj_add_state(b, LV_STATE_DISABLED);
-        lv_obj_add_event_cb(b, on_level, LV_EVENT_CLICKED, (void *)(uintptr_t)CURTAIN_LEVEL[i]);
-        char txt[8];
-        snprintf(txt, sizeof(txt), "%d%%", CURTAIN_LEVEL[i]);
-        lv_obj_t *l = lv_label_create(b);
-        lv_label_set_text(l, txt);
-        lv_obj_set_style_text_font(l, FONT_TITLE, 0);
-        lv_obj_set_style_text_color(l, COLOR_TEXT, 0);
-        lv_obj_center(l);
-        s_level_btn[i] = b;
     }
 
     s_room_info = make_label(page, FONT_TEXT, 0, INFO_Y, "", COLOR_MUTED);
@@ -930,24 +889,12 @@ static void render_room(const model_t *m)
     for (int i = 0; i < ACT_COUNT; i++) {
         const int16_t st = m->act[i];
         sub[0] = '\0';
-        /* Trạng thái bật/tắt đã có ở công tắc + nền ô; chỉ còn nhiệt độ đặt của điều hòa. Rèm: nút mức đã nói lên. */
+        /* Trạng thái bật/tắt đã có ở công tắc + nền ô; chỉ còn nhiệt độ đặt của điều hòa. */
         if (i == ACT_AC && st > 0 && !isnan(m->ac_temp)) {
             fmt_value(v, sizeof(v), m->ac_temp, 0);
             snprintf(sub, sizeof(sub), "Đặt %s°C", v);
         }
         render_actuator(m, i, sub);
-    }
-
-    /* Nút mức rèm: nút khớp mức hiện tại (±1 %) tô COLOR_ACCENT; khoá khi chưa biết trạng thái rèm. */
-    const int16_t cs = m->act[ACT_CURTAIN];
-    for (int i = 0; i < LEVEL_COUNT; i++) {
-        const bool match = cs != STATE_UNKNOWN && cs >= CURTAIN_LEVEL[i] - 1 && cs <= CURTAIN_LEVEL[i] + 1;
-        lv_obj_set_style_bg_color(s_level_btn[i], match ? COLOR_ACCENT : COLOR_CARD, 0);
-        if (cs == STATE_UNKNOWN) {
-            lv_obj_add_state(s_level_btn[i], LV_STATE_DISABLED);
-        } else {
-            lv_obj_clear_state(s_level_btn[i], LV_STATE_DISABLED);
-        }
     }
 
     /* Dòng thông tin: node · ánh sáng · lần cập nhật · tín hiệu */
@@ -1163,16 +1110,10 @@ static bool json_number(const cJSON *data, const char *key, double *out)
     return false;
 }
 
-/* Trạng thái thiết bị: ≤ 0 tắt/đóng, 1 bật/mở; rèm cho phép 2..100 (% mở). */
-static int16_t to_state(double v, bool percent)
+/* Trạng thái thiết bị: ≤ 0 tắt, > 0 bật. */
+static int16_t to_state(double v)
 {
-    if (!(v > 0.0)) {   /* cả NaN */
-        return 0;
-    }
-    if (!percent || v <= 1.0) {
-        return 1;
-    }
-    return (int16_t)(v >= 100.0 ? 100 : v + 0.5);
+    return v > 0.0 ? 1 : 0;   /* NaN → 0 */
 }
 
 void gw_ui_set_telemetry(const char *device_id, const char *payload, size_t len)
@@ -1184,7 +1125,7 @@ void gw_ui_set_telemetry(const char *device_id, const char *payload, size_t len)
     const cJSON *data = cJSON_GetObjectItemCaseSensitive(root, "data");
     const cJSON *ts = cJSON_GetObjectItemCaseSensitive(root, "sn_timestamp");
     if (cJSON_IsObject(data)) {
-        static const char *const act_keys[ACT_COUNT] = {"fan", "ac", "lamp", "curtain"};
+        static const char *const act_keys[ACT_COUNT] = {"fan", "ac", "lamp"};
         double v;
         model_update_begin();
         strlcpy(s_model.room_dev, device_id ? device_id : "", sizeof(s_model.room_dev));
@@ -1203,7 +1144,7 @@ void gw_ui_set_telemetry(const char *device_id, const char *payload, size_t len)
         }
         for (int i = 0; i < ACT_COUNT; i++) {
             if (json_number(data, act_keys[i], &v)) {
-                s_model.act[i] = to_state(v, i == ACT_CURTAIN);
+                s_model.act[i] = to_state(v);
                 s_model.hold_until_us[i] = 0;   /* Node đã báo trạng thái mới → công tắc theo Node */
             }
         }
@@ -1225,7 +1166,7 @@ void gw_ui_set_actuator(const char *target, int state)
             continue;
         }
         model_update_begin();
-        s_model.act[i] = to_state((double)state, i == ACT_CURTAIN);
+        s_model.act[i] = to_state((double)state);
         s_model.hold_until_us[i] = 0;   /* ack đã xác nhận → công tắc theo mô hình ngay */
         model_update_end();
         return;

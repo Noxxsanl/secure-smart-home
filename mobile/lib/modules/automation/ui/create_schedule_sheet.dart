@@ -203,8 +203,6 @@ class _CreateScheduleSheetState extends ConsumerState<CreateScheduleSheet> {
       deviceId: device.id,
       action: choice.action,
       temperature: temperature,
-      // Position 0 (closed) must still be sent.
-      position: choice.position,
       when: when,
     );
     setState(() {

@@ -353,7 +353,7 @@ Xây dựng hệ thống nhà thông minh cho phép giám sát và điều khi�
 
 Đối tượng nghiên cứu: hệ thống Internet vạn vật (Internet of Things -- IoT) cho nhà thông minh quy mô hộ gia đình, gồm các nút thiết bị, gateway, máy chủ, ứng dụng web, ứng dụng di động và AI Agent.
 
-Phạm vi phần cứng: nút phòng khách do đồ án tự thiết kế (cảm biến môi trường; điều khiển đèn, quạt, rèm, điều hoà; màn hình cảm ứng), nút camera ESP32-CAM và gateway có màn hình điều khiển tại chỗ.
+Phạm vi phần cứng: nút phòng khách do đồ án tự thiết kế (cảm biến môi trường; điều khiển đèn, quạt, điều hoà; màn hình cảm ứng), nút camera ESP32-CAM và gateway có màn hình điều khiển tại chỗ.
 
 Phạm vi an toàn: xác thực thiết bị, bảo mật kênh truyền, chống giả mạo và phát lại bản tin, phân quyền người dùng và kiểm soát AI; đồ án không đi sâu vào các tấn công phần cứng ở mức chip.
 
@@ -444,7 +444,7 @@ Home Assistant gần nhất với hướng tự xây dựng của đồ án vì 
 
 ### 1.2.1. Mục tiêu an toàn và đặc thù của thiết bị IoT
 
-Ba mục tiêu cơ bản của an toàn thông tin là bí mật, toàn vẹn và sẵn sàng (Confidentiality -- Integrity -- Availability, mô hình CIA), thường bổ sung tính xác thực \[16\]. Trong nhà thông minh, điều đó nghĩa là số đo và hình ảnh không bị lộ; lệnh và firmware không bị sửa; đèn, quạt, rèm vẫn điều khiển được tại chỗ khi mất mạng; chỉ thiết bị và người dùng hợp lệ được tham gia hệ thống. Thiết bị IoT có các đặc thù gây khó cho bảo mật \[2\], \[12\]: tài nguyên hạn chế; dễ bị tiếp cận vật lý tới cổng nạp, cổng gỡ lỗi; khó cập nhật trong khi vòng đời dài; đa dạng giao thức và nhà sản xuất.
+Ba mục tiêu cơ bản của an toàn thông tin là bí mật, toàn vẹn và sẵn sàng (Confidentiality -- Integrity -- Availability, mô hình CIA), thường bổ sung tính xác thực \[16\]. Trong nhà thông minh, điều đó nghĩa là số đo và hình ảnh không bị lộ; lệnh và firmware không bị sửa; đèn, quạt vẫn điều khiển được tại chỗ khi mất mạng; chỉ thiết bị và người dùng hợp lệ được tham gia hệ thống. Thiết bị IoT có các đặc thù gây khó cho bảo mật \[2\], \[12\]: tài nguyên hạn chế; dễ bị tiếp cận vật lý tới cổng nạp, cổng gỡ lỗi; khó cập nhật trong khi vòng đời dài; đa dạng giao thức và nhà sản xuất.
 
 ### 1.2.2. Bề mặt tấn công và các nhóm điểm yếu
 
@@ -529,7 +529,7 @@ Bảng 1.7 liệt kê các chuẩn giao tiếp ngoại vi được sử dụng v
 | Serial Peripheral Interface (SPI) | Đồng bộ, song công, tốc độ cao, chọn thiết bị bằng chân CS | Màn hình ILI9488 và bộ điều khiển cảm ứng XPT2046 dùng chung bus |
 | I2C | 2 dây (SDA, SCL), định địa chỉ thiết bị | Cảm biến SHT31 (nút); cảm ứng GT911 và RTC (gateway) |
 | Inter-IC Sound (I2S) | Truyền âm thanh số nối tiếp (BCLK, WS, SD) | Khuếch đại MAX98357A cho loa |
-| GPIO | Vào/ra số | Relay đèn, quạt; mạch ULN2003 của động cơ bước; LED hồng ngoại |
+| GPIO | Vào/ra số | Module relay đèn, quạt; LED hồng ngoại |
 | RGB song song | Dữ liệu điểm ảnh song song kèm xung đồng bộ | Màn hình 4,3 inch của gateway |
 | UART, USB | Nối tiếp bất đồng bộ; USB native của ESP32-S3 | Nạp và gỡ lỗi nút phòng khách; nạp ESP32-CAM qua đế ESP32-CAM-MB |
 | Giao diện camera (Digital Video Port -- DVP) | Dữ liệu song song 8 bit kèm xung đồng bộ | Camera OV2640 trên ESP32-CAM |
@@ -664,7 +664,7 @@ flowchart LR
   subgraph HT["Hệ thống nhà thông minh IoT bảo mật"]
     U1(["Nhận nhà bằng mã kích hoạt, QR"])
     U2(["Giám sát nhiệt độ, độ ẩm, camera"])
-    U3(["Điều khiển đèn, quạt, rèm, điều hoà<br/>trên web, ứng dụng, màn hình tại chỗ"])
+    U3(["Điều khiển đèn, quạt, điều hoà<br/>trên web, ứng dụng, màn hình tại chỗ"])
     U4(["Hẹn giờ một lần"])
     U5(["Ra lệnh cho Trợ lý AI<br/>bằng giọng nói hoặc văn bản"])
     U6(["Xác nhận đề xuất của Trợ lý"])
@@ -693,9 +693,9 @@ Hình 2.1. Sơ đồ ca sử dụng của hệ thống
 | **Nhóm** | **Yêu cầu chính** |
 |----|----|
 | Giám sát môi trường | Đo nhiệt độ, độ ẩm phòng; hiển thị giá trị hiện tại và biểu đồ lịch sử 24 giờ / 7 ngày |
-| Điều khiển tại chỗ và từ xa | Bật/tắt đèn, quạt (relay); đặt rèm 0/50/100 %; đặt nhiệt độ điều hoà 16--30 °C qua hồng ngoại. Điều khiển được từ màn hình nút, màn hình gateway, web và ứng dụng di động; trạng thái đồng bộ thời gian thực |
+| Điều khiển tại chỗ và từ xa | Bật/tắt đèn, quạt (relay); đặt nhiệt độ điều hoà 16--30 °C qua hồng ngoại. Điều khiển được từ màn hình nút, màn hình gateway, web và ứng dụng di động; trạng thái đồng bộ thời gian thực |
 | Camera | Xem hình trực tiếp trên màn hình gateway, web và ứng dụng di động; chỉ người có quyền mới xem được |
-| Hẹn giờ | Hẹn giờ một lần cho đèn, quạt, rèm, điều hoà: lúc HH:MM hoặc sau N phút, tối đa 7 ngày, huỷ được trước giờ chạy |
+| Hẹn giờ | Hẹn giờ một lần cho đèn, quạt, điều hoà: lúc HH:MM hoặc sau N phút, tối đa 7 ngày, huỷ được trước giờ chạy |
 | Cảnh báo | Thông báo khi gateway hoặc thiết bị mất kết nối, khi cảm biến vượt ngưỡng theo luật tự động hoá, khi lịch hẹn hoặc Trợ lý thực hiện xong |
 | Thành viên | Chủ nhà mời thành viên với vai trò Người điều khiển, Người xem hoặc Khách; Khách bị giới hạn thiết bị và thời hạn |
 | Trợ lý AI | Nhận câu lệnh tiếng Việt bằng giọng nói hoặc văn bản; thực hiện ngay lệnh rõ ràng, hỏi lại hoặc xin xác nhận với lệnh chưa rõ |
@@ -800,14 +800,14 @@ Gateway là client MQTT duy nhất ở phía ngôi nhà. Chủ đề được t�
 |----|----|----|----|
 | gateway/\<gw\>/data | GW → Máy chủ | 1 | Số đo v2: chữ ký gateway bọc sensor_payload (sensor_id, sn_timestamp, sn_ctr, sn_hmac, data_raw) |
 | home/\<h\>/gateway/\<gw\>/heartbeat | GW → Máy chủ | 0/1 | 30 s một lần: uptime, RSSI, phiên bản firmware, trạng thái từng nút; có chữ ký |
-| home/\<h\>/gateway/\<gw\>/device/\<dev\>/command | Máy chủ → GW | 1 | {command_id, action, ts, hmac}; action: turn_on/off, set_temp, set_pos, learn\_\*, live_start/stop |
+| home/\<h\>/gateway/\<gw\>/device/\<dev\>/command | Máy chủ → GW | 1 | {command_id, action, ts, hmac}; action: turn_on/off, set_temp, learn\_\*, live_start/stop |
 | home/\<h\>/gateway/\<gw\>/device/\<dev\>/command/ack | GW → Máy chủ | 1 | {command_id, status, power, ts, hmac}; máy chủ chờ 5 s (học mã IR: 15 s) |
 | home/\<h\>/gateway/\<gw\>/command | Máy chủ → GW | 1 | Lệnh cho gateway: restart, factory_reset |
 | home/\<h\>/gateway/\<gw\>/device/\<dev\>/camera/event | GW → Máy chủ | 1 | {type, ts, snapshot_id, hmac} |
 
 Bảng 2.7. Các chủ đề MQTT giữa gateway và máy chủ
 
-Ảnh chụp đi qua HTTPS POST /api/device/camera/snapshot thay vì MQTT: ảnh JPEG 20--60 KB mã hoá base64 sẽ tăng khoảng 33 % và chiếm bộ nhớ broker, trong khi HTTP có sẵn giới hạn kích thước và mã lỗi rõ ràng. Thiết bị con của nút phòng khách có mã \<node_id\>-lamp\|fan\|curtain\|ac; gateway chuyển lệnh xuống đúng nút kèm params.target.
+Ảnh chụp đi qua HTTPS POST /api/device/camera/snapshot thay vì MQTT: ảnh JPEG 20--60 KB mã hoá base64 sẽ tăng khoảng 33 % và chiếm bộ nhớ broker, trong khi HTTP có sẵn giới hạn kích thước và mã lỗi rõ ràng. Thiết bị con của nút phòng khách có mã \<node_id\>-lamp\|fan\|ac; gateway chuyển lệnh xuống đúng nút kèm params.target.
 
 ### 2.2.4. Luồng số đo và luồng điều khiển
 
@@ -894,11 +894,11 @@ Hẹn giờ và tự động hoá chạy trên máy chủ nên là điểm phụ
 
 ## 2.3. Thiết kế nút phòng khách
 
-Nút phòng khách là mạch in do đồ án tự thiết kế: đo nhiệt độ, độ ẩm, điều khiển bốn tải (đèn, quạt, rèm, điều hoà) và có màn hình cảm ứng để điều khiển tại chỗ. Nút chỉ giao tiếp với gateway qua ESP-NOW.
+Nút phòng khách là mạch in do đồ án tự thiết kế: đo nhiệt độ, độ ẩm, điều khiển ba tải (đèn, quạt, điều hoà) và có màn hình cảm ứng để điều khiển tại chỗ. Nút chỉ giao tiếp với gateway qua ESP-NOW.
 
 ### 2.3.1. Sơ đồ khối phần cứng và linh kiện
 
-Sơ đồ khối phần cứng của nút được thể hiện ở Hình 2.6. Nguồn 12 V vào qua cầu chì 2 A, được hai ổn áp AMS1117 hạ xuống 5 V và 3,3 V. Vi điều khiển ESP32-S3-WROOM-1 N16R8 (16 MB flash, 8 MB PSRAM) giao tiếp với màn hình TFT 3,5 inch ILI9488 480×320 và bộ cảm ứng điện trở XPT2046 qua SPI, với cảm biến SHT31 (±0,2 °C, ±2 %RH) qua I2C. Hai relay HF46F 12 V đóng cắt đèn, quạt qua transistor MMBT2222A có diode dập; động cơ bước 28BYJ-48 kéo rèm qua mạch đệm ULN2003 và không có công tắc hành trình; LED phát 940 nm và mắt thu VS1838B dùng để phát và học mã điều hoà; LED WS2812 báo trạng thái; khuếch đại I2S MAX98357A phát âm báo. Mạch có sẵn đầu cắm micro I2S INMP441 để dự phòng.
+Sơ đồ khối phần cứng của nút được thể hiện ở Hình 2.6. Nguồn 12 V vào qua cầu chì 2 A, được hai ổn áp AMS1117 hạ xuống 5 V và 3,3 V. Vi điều khiển ESP32-S3-WROOM-1 N16R8 (16 MB flash, 8 MB PSRAM) giao tiếp với màn hình TFT 3,5 inch ILI9488 480×320 và bộ cảm ứng điện trở XPT2046 qua SPI, với cảm biến SHT31 (±0,2 °C, ±2 %RH) qua I2C. Đèn và quạt được đóng cắt bằng một module relay 2 kênh 12 V đặt rời, mỗi kênh có opto và jumper chọn kích mức cao hoặc mức thấp; trên mạch chỉ có hai đầu nối (header) đưa tín hiệu GPIO41 và GPIO42 sang ngõ vào IN1, IN2 của module, jumper đặt ở kích mức cao; LED phát 940 nm và mắt thu VS1838B dùng để phát và học mã điều hoà; LED WS2812 báo trạng thái; khuếch đại I2S MAX98357A phát âm báo. Mạch có sẵn đầu cắm micro I2S INMP441 để dự phòng.
 
 <!-- HÌNH MỚI -->
 <div style="background:#ffffff">
@@ -912,8 +912,7 @@ flowchart LR
   MCU["ESP32-S3-WROOM-1 N16R8<br/>Wi-Fi, ESP-NOW"]
   LCD["TFT 3,5 inch ILI9488<br/>+ cảm ứng XPT2046"]
   SHT["Cảm biến SHT31<br/>nhiệt độ, độ ẩm"]
-  RL["2 relay HF46F<br/>đèn, quạt"]
-  ST["ULN2003 + động cơ bước<br/>28BYJ-48 kéo rèm"]
+  RL["Module relay 2 kênh 12 V, rời<br/>đóng cắt đèn, quạt"]
   IR["LED phát IR 940 nm<br/>mắt thu VS1838B"]
   LED["LED RGB WS2812<br/>báo trạng thái"]
   SPK["Khuếch đại MAX98357A<br/>+ loa"]
@@ -922,8 +921,8 @@ flowchart LR
   P33 --> MCU
   MCU -->|SPI| LCD
   MCU -->|I2C| SHT
-  MCU -->|GPIO qua transistor| RL
-  MCU -->|GPIO 4 pha| ST
+  P12 -->|12 V| RL
+  MCU -->|GPIO qua 2 header| RL
   MCU -->|GPIO phát và thu| IR
   MCU -->|GPIO| LED
   MCU -->|I2S| SPK
@@ -937,9 +936,9 @@ Hình 2.6. Sơ đồ khối phần cứng nút phòng khách
 
 ### 2.3.2. Sơ đồ nguyên lý và mạch in
 
-Màn hình và bộ cảm ứng dùng chung bus SPI2 với chân chọn chip (CS) riêng; chân SDO của ILI9488 để trống vì chip này không đưa SDO về trạng thái trở kháng cao, nếu nối chung với T_DO thì bộ cảm ứng luôn đọc ra 0. Số chân chỉ khai báo ở tầng board của firmware và đổi được bằng menuconfig. Sơ đồ nguyên lý được thể hiện ở Hình 2.7; khối khuếch đại vẽ trên sơ đồ là NS4168, bản thực nghiệm chuyển sang MAX98357A cùng giao tiếp I2S \[CẦN XÁC NHẬN: cập nhật sơ đồ hoặc giữ câu này\].
+Màn hình và bộ cảm ứng dùng chung bus SPI2 với chân chọn chip (CS) riêng; chân SDO của ILI9488 để trống vì chip này không đưa SDO về trạng thái trở kháng cao, nếu nối chung với T_DO thì bộ cảm ứng luôn đọc ra 0. Số chân chỉ khai báo ở tầng board của firmware và đổi được bằng menuconfig. Hai đường điều khiển đèn (Relay_1, GPIO41) và quạt (Relay_2, GPIO42) được đưa ra header để nối với module relay rời; module lấy nguồn 12 V và chung mass với mạch. Sơ đồ nguyên lý được thể hiện ở Hình 2.7; khối khuếch đại vẽ trên sơ đồ là NS4168, bản thực nghiệm chuyển sang MAX98357A cùng giao tiếp I2S \[CẦN XÁC NHẬN: cập nhật sơ đồ hoặc giữ câu này\].
 
-<!-- giữ ảnh cũ Hình 2.3 (3 ảnh) -->
+<!-- THAY ẢNH: xuất lại sơ đồ nguyên lý của mạch bản mới (2 header Relay_1, Relay_2 ra module relay). 3 ảnh dưới đây là bản cũ. -->
 ![](media/image25.png){width="6.278127734033246in" height="3.701555118110236in"}
 
 ![](media/image26.png){width="6.278127734033246in" height="3.214882983377078in"}
@@ -948,9 +947,9 @@ Màn hình và bộ cảm ứng dùng chung bus SPI2 với chân chọn chip (CS
 
 Hình 2.7. Sơ đồ nguyên lý mạch nút phòng khách
 
-PCB được phân vùng rõ ràng: vùng nguồn 12 V/5 V ở một mép mạch, có khoảng cách cách điện với phần còn lại; vùng số 3,3 V quanh module WROOM-1, anten đặt ra mép và không đổ đồng phía dưới; SHT31 đặt xa module, ổn áp và đèn nền để tránh đo cao hơn thực tế 2--5 °C; header UART0 và cổng USB native được giữ lại để nạp, gỡ lỗi (Hình 2.8).
+PCB được phân vùng rõ ràng: vùng nguồn 12 V/5 V ở một mép mạch, có khoảng cách cách điện với phần còn lại; tiếp điểm đóng cắt tải nằm trên module relay rời nên dòng tải không đi qua mạch; vùng số 3,3 V quanh module WROOM-1, anten đặt ra mép và không đổ đồng phía dưới; SHT31 đặt xa module, ổn áp và đèn nền để tránh đo cao hơn thực tế 2--5 °C; header UART0 và cổng USB native được giữ lại để nạp, gỡ lỗi (Hình 2.8).
 
-<!-- giữ ảnh cũ Hình 2.5 + 2.4 (đặt cạnh nhau) và 2.6 -->
+<!-- THAY ẢNH: chụp lại mặt trên, mặt dưới và mô hình 3D của mạch bản mới. 3 ảnh dưới đây là bản cũ. -->
 ![](media/image29.png){width="2.05in" height="1.37in"} ![](media/image28.png){width="2.05in" height="1.37in"} ![](media/image30.png){width="2.05in" height="1.35in"}
 
 Hình 2.8. Mạch in nút phòng khách (từ trái sang phải): mặt trên, mặt dưới và mô hình 3D
@@ -964,7 +963,7 @@ Firmware của cả ba thiết bị được viết trên ESP-IDF 5.4 và dùng 
 
 Hình 2.9. Tổ chức firmware ba thiết bị và thư viện dùng chung
 
-Firmware nút phòng khách chia thành năm tầng: drivers (driver từng thiết bị, không chứa số chân), board (nơi duy nhất có số chân), services (NVS, đồng hồ, ESP-NOW, bản tin có chữ ký), ui (giao diện LVGL, chỉ vẽ) và application (logic từng tải). Quy tắc phụ thuộc giữa các tầng được ràng buộc bằng khai báo REQUIRES trong CMake nên include sai tầng sẽ gây lỗi biên dịch. Mỗi tải có một task và một hàng đợi riêng (Bảng 2.9), nhờ đó lệnh xử lý chậm như chạy rèm hay phát mã hồng ngoại không chặn các tải khác hay giao diện.
+Firmware nút phòng khách chia thành năm tầng: drivers (driver từng thiết bị, không chứa số chân), board (nơi duy nhất có số chân), services (NVS, đồng hồ, ESP-NOW, bản tin có chữ ký), ui (giao diện LVGL, chỉ vẽ) và application (logic từng tải). Quy tắc phụ thuộc giữa các tầng được ràng buộc bằng khai báo REQUIRES trong CMake nên include sai tầng sẽ gây lỗi biên dịch. Mỗi tải có một task và một hàng đợi riêng (Bảng 2.9), nhờ đó lệnh xử lý chậm như học hay phát mã hồng ngoại không chặn các tải khác hay giao diện.
 
 | **Task** | **Nhiệm vụ** | **Hàng đợi** |
 |----|----|----|
@@ -973,7 +972,6 @@ Firmware nút phòng khách chia thành năm tầng: drivers (driver từng thi�
 | climate | Đọc SHT31 mỗi 2 s, cập nhật màn hình | -- |
 | report | Gửi số đo mỗi 10 s và ngay khi một tải đổi trạng thái | -- |
 | switches | Đóng/cắt relay đèn, quạt | Lệnh relay |
-| curtain | Chạy động cơ tới vị trí đích, hiệu chuẩn | Lệnh rèm |
 | ac_ir | Học và phát mã hồng ngoại | Lệnh điều hoà |
 | status_led | Cập nhật màu WS2812 mỗi 50 ms | -- |
 | audio | Phát chuông khởi động và tiếng bíp qua MAX98357A | Yêu cầu âm thanh |
@@ -992,10 +990,10 @@ flowchart TD
   B --> C{"Đủ cấu hình?"}
   C -->|Không| C1["LED đỏ nháy chậm,<br/>chờ cấp phát"]
   C1 --> C2(["Dừng"])
-  C -->|Có| D["Khởi tạo màn hình LVGL, SHT31,<br/>relay, động cơ rèm, IR, LED, loa"]
-  D --> E["Khôi phục trạng thái đèn, quạt<br/>và vị trí rèm đã lưu"]
+  C -->|Có| D["Khởi tạo màn hình LVGL, SHT31,<br/>relay, IR, LED, loa"]
+  D --> E["Khôi phục trạng thái<br/>đèn, quạt đã lưu"]
   E --> F["Khởi động ESP-NOW,<br/>thêm gateway làm peer mã hoá LMK"]
-  F --> G["Tạo các task: node_link, climate,<br/>report, switches, curtain, ac_ir"]
+  F --> G["Tạo các task: node_link, climate,<br/>report, switches, ac_ir"]
   G --> H{"Đủ 10 s hoặc<br/>tải đổi trạng thái?"}
   H -->|Không| H
   H -->|Có| I{"Đã có giờ<br/>từ gateway?"}
@@ -1059,10 +1057,10 @@ flowchart TD
   D -->|Có| D1["Gửi lại báo nhận cũ<br/>nếu lệnh đã xong"]
   D -->|Không| E{"action hợp lệ,<br/>ts lệch không quá 30 s?"}
   E -->|Không| NK["Gửi CMD_ACK lỗi"]
-  E -->|Có| F["Đưa vào hàng đợi của tải<br/>theo target: đèn, quạt, rèm, điều hoà"]
+  E -->|Có| F["Đưa vào hàng đợi của tải<br/>theo target: đèn, quạt, điều hoà"]
   F --> G{"Chờ trong hàng đợi<br/>quá 2,5 s?"}
   G -->|Có| NK
-  G -->|Không| H["Thực thi: đóng/cắt relay, chạy rèm<br/>hoặc phát mã IR, lưu trạng thái vào NVS"]
+  G -->|Không| H["Thực thi: đóng/cắt relay<br/>hoặc phát mã IR, lưu trạng thái vào NVS"]
   H --> I[/"Gửi CMD_ACK: status, power"/]
   I --> J["Gửi số đo ngay với trạng thái mới"]
   J --> Z(["Kết thúc"])
@@ -1076,11 +1074,11 @@ flowchart TD
 
 Hình 2.12. Lưu đồ xử lý lệnh điều khiển tại nút phòng khách
 
-Rèm có máy trạng thái riêng (Đứng yên, Đang mở, Đang đóng, Hiệu chuẩn); vị trí đếm bằng số nửa bước, lưu vào NVS hai giây một lần khi đang chạy và ngay khi dừng; khi có điện trở lại rèm không tự chạy, trong lúc hiệu chuẩn nút từ chối lệnh từ xa. Bảng phân vùng flash có hai khe OTA và cơ chế quay lui, sẵn sàng cho cập nhật từ xa sau này.
+Trạng thái đèn, quạt được lưu vào NVS ngay khi thay đổi và khôi phục khi có điện trở lại. Bảng phân vùng flash có hai khe OTA và cơ chế quay lui, sẵn sàng cho cập nhật từ xa sau này.
 
 ### 2.3.4. Thiết kế giao diện LVGL
 
-Giao diện của nút gồm trang chính (ngày giờ do gateway cấp, chấm kết nối, hai ô nhiệt độ, độ ẩm và lưới 2×2 ô Đèn, Quạt, Rèm, Điều hoà), bảng Điều hoà (nhiệt độ đặt 16--30 °C, chỉ phát mã sau khi ngừng chỉnh 0,6 s, mức chưa học mã hiện màu vàng), lưới học mã 16 ô, bảng Rèm (thả tay mới gửi đúng một lệnh) và màn hình hiệu chuẩn rèm hai bước; ảnh chụp thực tế ở Hình 3.2.
+Giao diện của nút gồm trang chính (ngày giờ do gateway cấp, chấm kết nối, hai ô nhiệt độ, độ ẩm, hai ô Đèn, Quạt và ô Điều hoà rộng hết hàng dưới), bảng Điều hoà (nhiệt độ đặt 16--30 °C, chỉ phát mã sau khi ngừng chỉnh 0,6 s, mức chưa học mã hiện màu vàng) và lưới học mã 16 ô; ảnh chụp thực tế ở Hình 3.2.
 
 Công tắc trên màn hình luôn phản ánh trạng thái thực của tải: thao tác bị từ chối (ví dụ bấm nhanh hơn 500 ms) thì công tắc trở về vị trí cũ và dòng thông báo hiển thị lý do; lệnh từ web, ứng dụng hay màn hình gateway cũng được cập nhật lên màn hình nút. Mọi lời gọi LVGL ngoài task lvgl đều nằm trong cặp hàm khoá drv_display_lock / drv_display_unlock.
 
@@ -1241,7 +1239,7 @@ Nút gửi heartbeat mỗi 30 s; quá thời gian cấu hình không nhận gói
 
 ### 2.5.4. Giao diện màn hình và điều khiển tại chỗ
 
-Giao diện gateway xây dựng bằng LVGL 8.4, tiếng Việt có dấu, gồm thanh tiêu đề (Wi-Fi, máy chủ, đồng hồ), dòng trạng thái và ba trang: Camera (hình trực tiếp 448×336, chấm kết nối kèm số khung/s; luồng chỉ chạy khi đang mở trang hoặc có người xem từ xa), Phòng khách (nhiệt độ, độ ẩm và bốn công tắc Quạt, Điều hoà, Đèn, Rèm) và Thiết bị (loại, trạng thái kết nối, RSSI, giờ kết nối lần cuối); ảnh thực tế ở Hình 3.3. Màn hình không hiển thị khoá bí mật, mật khẩu Wi-Fi hay token.
+Giao diện gateway xây dựng bằng LVGL 8.4, tiếng Việt có dấu, gồm thanh tiêu đề (Wi-Fi, máy chủ, đồng hồ), dòng trạng thái và ba trang: Camera (hình trực tiếp 448×336, chấm kết nối kèm số khung/s; luồng chỉ chạy khi đang mở trang hoặc có người xem từ xa), Phòng khách (nhiệt độ, độ ẩm và ba công tắc Quạt, Điều hoà, Đèn) và Thiết bị (loại, trạng thái kết nối, RSSI, giờ kết nối lần cuối); ảnh thực tế ở Hình 3.3. Màn hình không hiển thị khoá bí mật, mật khẩu Wi-Fi hay token.
 
 Khi người dùng gạt công tắc, gw_app tạo command_id dạng gw-\<8 hex\> và gửi CMD thẳng xuống nút; công tắc giữ vị trí mới tối đa 3 s chờ báo nhận, nếu lỗi thì trở về trạng thái nút báo lần cuối và hiển thị lý do bằng tiếng Việt (ví dụ "Nút không phản hồi"). Trạng thái do nút báo về là nguồn dữ liệu chuẩn duy nhất cho màn hình nút, màn hình gateway, web và ứng dụng.
 
@@ -1352,7 +1350,7 @@ erDiagram
 
 Hình 2.19. Sơ đồ quan hệ thực thể của các bảng cốt lõi
 
-Ngoài các bảng ở Hình 2.19, cơ sở dữ liệu còn có các nhóm: dữ liệu đo dài hạn (telemetry_history tổng hợp theo giờ; số đo thô giữ 8 ngày), hình ảnh (camera_snapshots chỉ lưu metadata, tệp JPEG nằm trên đĩa máy chủ), hành vi (user_behavior_logs ghi mỗi lần đèn, quạt, rèm, điều hoà đổi trạng thái kèm khí hậu phòng, làm dữ liệu huấn luyện sau này), chi phí AI (ai_usage_logs, ai_model_prices) và vận hành (audit_log chỉ ghi thêm, notifications, firmware, ota_jobs). Mật khẩu được băm bcrypt; refresh token và mã kích hoạt chỉ lưu giá trị băm; khoá thiết bị lưu bản mã AES-256-GCM. Ghi nhiều bảng luôn nằm trong một transaction; lược đồ gốc ở tệp 001_schema.sql, thay đổi về sau qua migration chỉ ghi thêm.
+Ngoài các bảng ở Hình 2.19, cơ sở dữ liệu còn có các nhóm: dữ liệu đo dài hạn (telemetry_history tổng hợp theo giờ; số đo thô giữ 8 ngày), hình ảnh (camera_snapshots chỉ lưu metadata, tệp JPEG nằm trên đĩa máy chủ), hành vi (user_behavior_logs ghi mỗi lần đèn, quạt, điều hoà đổi trạng thái kèm khí hậu phòng, làm dữ liệu huấn luyện sau này), chi phí AI (ai_usage_logs, ai_model_prices) và vận hành (audit_log chỉ ghi thêm, notifications, firmware, ota_jobs). Mật khẩu được băm bcrypt; refresh token và mã kích hoạt chỉ lưu giá trị băm; khoá thiết bị lưu bản mã AES-256-GCM. Ghi nhiều bảng luôn nằm trong một transaction; lược đồ gốc ở tệp 001_schema.sql, thay đổi về sau qua migration chỉ ghi thêm.
 
 ### 2.6.3. Thiết kế API theo kênh
 
@@ -1398,11 +1396,11 @@ flowchart TD
 
 Hình 2.20. Lưu đồ nhận nhà bằng mã kích hoạt
 
-Quy trình thứ hai là đăng ký phần cứng thật: Admin hoặc Operator nhập mã thiết bị và khoá bí mật của gateway, nút, camera đã nạp trong NVS rồi chọn tài khoản khách hàng; nhà, thành viên OWNER, phòng và thiết bị (kể cả bốn thiết bị con của nút) được ghi trong một transaction. Operator chỉ thêm thiết bị vào nhà của khách khi có quyền còn hiệu lực; chuyển thiết bị giữa hai nhà chỉ Admin được làm. Cấp Wi-Fi cho gateway qua BLE/SoftAP và ghép cặp nút bằng ECDH đã được thiết kế nhưng chưa hiện thực.
+Quy trình thứ hai là đăng ký phần cứng thật: Admin hoặc Operator nhập mã thiết bị và khoá bí mật của gateway, nút, camera đã nạp trong NVS rồi chọn tài khoản khách hàng; nhà, thành viên OWNER, phòng và thiết bị (kể cả ba thiết bị con của nút) được ghi trong một transaction. Operator chỉ thêm thiết bị vào nhà của khách khi có quyền còn hiệu lực; chuyển thiết bị giữa hai nhà chỉ Admin được làm. Cấp Wi-Fi cho gateway qua BLE/SoftAP và ghép cặp nút bằng ECDH đã được thiết kế nhưng chưa hiện thực.
 
 ### 2.6.5. Hẹn giờ một lần
 
-Hẹn giờ một lần áp dụng cho đèn, quạt, rèm và điều hoà, theo giờ HH:MM của nhà hoặc sau N phút, trong khoảng 30 s tới 7 ngày, tối đa 50 lịch đang chờ mỗi nhà. Worker quét mỗi 5 s, chiếm lịch đến hạn một cách nguyên tử rồi gọi đúng hàm gửi lệnh của thao tác thủ công, nên quyền được kiểm lại tại thời điểm chạy; vòng đời một lịch được mô tả ở Hình 2.21.
+Hẹn giờ một lần áp dụng cho đèn, quạt và điều hoà, theo giờ HH:MM của nhà hoặc sau N phút, trong khoảng 30 s tới 7 ngày, tối đa 50 lịch đang chờ mỗi nhà. Worker quét mỗi 5 s, chiếm lịch đến hạn một cách nguyên tử rồi gọi đúng hàm gửi lệnh của thao tác thủ công, nên quyền được kiểm lại tại thời điểm chạy; vòng đời một lịch được mô tả ở Hình 2.21.
 
 <!-- HÌNH MỚI -->
 <div style="background:#ffffff">
@@ -1620,7 +1618,7 @@ LLM chỉ được cung cấp hai công cụ ở chế độ strict (mọi trư�
 | **Công cụ** | **Khi dùng** | **Nội dung** |
 |----|----|----|
 | ask_clarification | Thiếu hoặc mơ hồ thông tin | Câu hỏi lại kèm lựa chọn (ví dụ "8:00 sáng" / "20:00 tối"); tối đa 2 lần mỗi hội thoại |
-| propose_plan | Đã hiểu ý | Tối đa 10 bước, mỗi bước gồm thiết bị, thao tác (bật, tắt, nhiệt độ, vị trí rèm), thời điểm (now, at HH:MM + lệch ngày, after N phút), lý do và **đoạn trích** từ câu gốc làm bằng chứng |
+| propose_plan | Đã hiểu ý | Tối đa 10 bước, mỗi bước gồm thiết bị, thao tác (bật, tắt, nhiệt độ), thời điểm (now, at HH:MM + lệch ngày, after N phút), lý do và **đoạn trích** từ câu gốc làm bằng chứng |
 
 Bảng 2.16. Bộ công cụ của LLM trong AI Agent
 
@@ -1643,7 +1641,7 @@ Hình 2.29. Lưu đồ phân loại một bước của Trợ lý tại backend
 | Bước chạy ngay thì câu không có giờ hay dấu hiệu hoãn; câu lặp lại ("mỗi tối") luôn chờ xác nhận | "Bật đèn tối nay" cho bước chạy ngay |
 | Bước hẹn giờ phải có giờ trong câu và khớp giá trị; giờ 1--12 không nói buổi là mơ hồ | "8h bật đèn" |
 | Đoạn trích là cụm từ nguyên vẹn của câu gốc | Đoạn trích do LLM tự bịa |
-| Đoạn trích chứa đúng loại tải (đèn, quạt, rèm, điều hoà) | LLM suy ra "quạt" từ "nóng quá" |
+| Đoạn trích chứa đúng loại tải (đèn, quạt, điều hoà) | LLM suy ra "quạt" từ "nóng quá" |
 | Động từ hoặc giá trị khớp hướng lệnh | "Tắt đèn" nhưng bước là bật |
 | Đúng một thiết bị: nhà có nhiều thiết bị cùng loại thì phải nói phòng, tên hoặc "tất cả" | "Bật đèn" khi nhà có hai đèn |
 
@@ -1663,7 +1661,7 @@ Rủi ro còn lại: nếu STT nghe sai nhưng câu nghe sai vẫn là một l�
 
 ## 2.9. Kết luận chương 2
 
-Chương 2 đã trình bày thiết kế hệ thống nhà thông minh bốn tầng (thiết bị, gateway, máy chủ, ứng dụng), trong đó gateway là điểm duy nhất của ngôi nhà kết nối ra Internet. Các kết quả thiết kế chính gồm: nút phòng khách tự thiết kế trên ESP32-S3 với màn hình cảm ứng và bốn tải, nút camera ESP32-CAM, gateway có màn hình điều khiển tại chỗ cho cả ngôi nhà; ESP-NOW mã hoá giữa nút và gateway, tách kênh lệnh và kênh hình ảnh cho camera, MQTT trên TLS với cây chủ đề theo nhà kèm đường HTTPS dự phòng; backend mô-đun hoá theo miền nghiệp vụ, API tách theo kênh, cơ sở dữ liệu cô lập dữ liệu theo nhà, ba ứng dụng web theo vai trò và ứng dụng di động; phòng thủ nhiều lớp gồm PKI nội bộ với mTLS và thu hồi chứng chỉ, ACL theo tên chứng chỉ, HMAC hai lớp độc lập, bộ đếm chống phát lại, mã hoá khoá khi lưu và RBAC hai tầng; Trợ lý AI trong đó LLM chỉ đề xuất, backend phân loại từng bước bằng bộ luật tất định. Các phần đã thiết kế nhưng chưa hiện thực gồm: ghép cặp ECDH và cấp Wi-Fi qua BLE/SoftAP, lệnh chụp ảnh từ máy chủ và cảm biến chuyển động cho camera, lưu đệm số đo khi mất mạng, OTA có ký số cùng Secure Boot và mã hoá bộ nhớ chip. Chương 3 trình bày việc triển khai và kiểm chứng các thiết kế này.
+Chương 2 đã trình bày thiết kế hệ thống nhà thông minh bốn tầng (thiết bị, gateway, máy chủ, ứng dụng), trong đó gateway là điểm duy nhất của ngôi nhà kết nối ra Internet. Các kết quả thiết kế chính gồm: nút phòng khách tự thiết kế trên ESP32-S3 với màn hình cảm ứng và ba tải, nút camera ESP32-CAM, gateway có màn hình điều khiển tại chỗ cho cả ngôi nhà; ESP-NOW mã hoá giữa nút và gateway, tách kênh lệnh và kênh hình ảnh cho camera, MQTT trên TLS với cây chủ đề theo nhà kèm đường HTTPS dự phòng; backend mô-đun hoá theo miền nghiệp vụ, API tách theo kênh, cơ sở dữ liệu cô lập dữ liệu theo nhà, ba ứng dụng web theo vai trò và ứng dụng di động; phòng thủ nhiều lớp gồm PKI nội bộ với mTLS và thu hồi chứng chỉ, ACL theo tên chứng chỉ, HMAC hai lớp độc lập, bộ đếm chống phát lại, mã hoá khoá khi lưu và RBAC hai tầng; Trợ lý AI trong đó LLM chỉ đề xuất, backend phân loại từng bước bằng bộ luật tất định. Các phần đã thiết kế nhưng chưa hiện thực gồm: ghép cặp ECDH và cấp Wi-Fi qua BLE/SoftAP, lệnh chụp ảnh từ máy chủ và cảm biến chuyển động cho camera, lưu đệm số đo khi mất mạng, OTA có ký số cùng Secure Boot và mã hoá bộ nhớ chip. Chương 3 trình bày việc triển khai và kiểm chứng các thiết kế này.
 
 # CHƯƠNG 3. TRIỂN KHAI, THỬ NGHIỆM VÀ ĐÁNH GIÁ
 
@@ -1674,10 +1672,11 @@ Mô hình thực nghiệm là một ngôi nhà gồm phòng khách và vị trí
 | **Thiết bị** | **Thành phần** | **Số lượng** |
 |----|----|----|
 | Gateway | Waveshare ESP32-S3-Touch-LCD-4.3B-BOX (ESP32-S3 N16R8, LCD 4,3" 800×480, RTC PCF85063) | 1 |
-| Nút phòng khách | PCB tự thiết kế: ESP32-S3-WROOM-1 N16R8, TFT ILI9488 3,5" + XPT2046, SHT31, VS1838B + LED IR 940 nm, 2 relay HF46F 12 V, 28BYJ-48 + ULN2003, WS2812, MAX98357A + loa | 1 |
+| Nút phòng khách | PCB tự thiết kế: ESP32-S3-WROOM-1 N16R8, TFT ILI9488 3,5" + XPT2046, SHT31, VS1838B + LED IR 940 nm, WS2812, MAX98357A + loa, 2 header điều khiển module relay | 1 |
+| Module relay | 2 kênh 12 VDC (relay SRD-12VDC-SL-C), mỗi kênh có opto và jumper chọn kích mức cao/thấp | 1 |
 | Nút camera | ESP32-CAM AI-Thinker (OV2640, PSRAM 4 MB) + đế nạp ESP32-CAM-MB | 1 |
-| Tải thử | Đèn, quạt (qua relay), rèm mô hình (động cơ bước), điều hoà hoặc bộ thu IR | -- |
-| Nguồn | 12 V cho nút phòng khách; USB-C 5 V cho gateway; 5 V cho camera | -- |
+| Tải thử | Đèn, quạt (qua module relay), điều hoà hoặc bộ thu IR | -- |
+| Nguồn | 12 V cho nút phòng khách và module relay; USB-C 5 V cho gateway; 5 V cho camera | -- |
 | Máy chủ | Máy tính chạy Docker trong LAN | 1 |
 
 Bảng 3.1. Danh sách phần cứng thực nghiệm
@@ -1694,7 +1693,7 @@ Mạch in nút phòng khách đã được chế tạo và lắp ráp hoàn ch�
 | Cảm ứng XPT2046 | Hoạt động |
 | SHT31 | Đọc được nhiệt độ, độ ẩm, kiểm CRC đạt |
 | ESP-NOW tới gateway | Gateway xác nhận số đo của node-living-01 mỗi 10 s |
-| Relay đèn, quạt; động cơ rèm | Chạy đúng theo lệnh (Bảng 3.4) |
+| Đèn, quạt qua module relay | Chạy đúng theo lệnh (Bảng 3.4) |
 | Điều hoà hồng ngoại | Học và phát lại được mã remote |
 | LED WS2812 | Firmware biên dịch đạt \[CẦN XÁC NHẬN kết quả trên mạch\] |
 | Loa MAX98357A | Chạy thành công |
@@ -1706,7 +1705,7 @@ Bảng 3.2. Kết quả chạy thử từng khối trên PCB nút phòng khách
 
 Hình 3.1. Mô hình tổng thể trên bộ kit
 
-Giao diện LVGL của nút gồm trang chính, bảng Điều hoà với lưới học mã, bảng Rèm và màn hình hiệu chuẩn hai bước (Hình 3.2). Gateway đặt trong vỏ BOX của nhà sản xuất, cấp nguồn qua cổng USB-C; giao diện cảm ứng ba trang Camera, Phòng khách, Thiết bị chạy trên bo mạch (Hình 3.3). Camera và gateway hoạt động trên phần cứng thật: ảnh chụp về được gateway và hình trực tiếp hiển thị trên màn hình gateway ở VGA, chất lượng 12, đạt khoảng 3,3 khung/s với bộ giải nén TJpgDec ban đầu (Hình 3.4) \[CẦN SỐ LIỆU: số khung/s sau khi chuyển sang esp_new_jpeg\]. Firmware camera có kích thước khoảng 1,07 MB (còn trống 43 % khe OTA 1920 KB); firmware gateway biên dịch thành công với chữ ký v2, mTLS và đường ống hình ảnh hai task.
+Giao diện LVGL của nút gồm trang chính và bảng Điều hoà với lưới học mã (Hình 3.2). Gateway đặt trong vỏ BOX của nhà sản xuất, cấp nguồn qua cổng USB-C; giao diện cảm ứng ba trang Camera, Phòng khách, Thiết bị chạy trên bo mạch (Hình 3.3). Camera và gateway hoạt động trên phần cứng thật: ảnh chụp về được gateway và hình trực tiếp hiển thị trên màn hình gateway ở VGA, chất lượng 12, đạt khoảng 3,3 khung/s với bộ giải nén TJpgDec ban đầu (Hình 3.4) \[CẦN SỐ LIỆU: số khung/s sau khi chuyển sang esp_new_jpeg\]. Firmware camera có kích thước khoảng 1,07 MB (còn trống 43 % khe OTA 1920 KB); firmware gateway biên dịch thành công với chữ ký v2, mTLS và đường ống hình ảnh hai task.
 
 <!-- giữ ảnh cũ Hình 2.7 + Hình 3.3 (đặt cạnh nhau) -->
 ![](media/image31.png){width="2.6in" height="3.47in"} ![](media/image48.png){width="2.6in" height="3.47in"}
@@ -1760,12 +1759,12 @@ Kết quả kiểm thử tự động theo từng tầng được trình bày �
 
 | **Tầng** | **Lệnh** | **Kết quả** |
 |----|----|----|
-| Backend | npm test (node:test: chữ ký v2, mã hoá khoá, phân tích bản tin...) | 74/74 test đạt, 20 nhóm, 0,70 s |
-| Backend | npx tsc \--noEmit, npm run check:arch | Không lỗi kiểu; quy tắc kiến trúc đạt trên 539 tệp |
-| AI Agent | pytest (OpenAI và backend giả, không gọi mạng) | 216/216 test đạt, 10,35 s |
-| Web | npm run typecheck, npm run check:arch | Không lỗi kiểu; quy tắc kiến trúc đạt trên 391 tệp, 18 package |
-| Di động | flutter test | 236 test (theo ghi chép dự án, không chạy lại trong ngày) |
-| Firmware | idf.py build cho nút, camera, gateway | Biên dịch đạt (theo ghi chép dự án) |
+| Backend | npm test (node:test: chữ ký v2, mã hoá khoá, phân tích bản tin...) | 85/85 test đạt, 21 nhóm, 0,67 s |
+| Backend | npx tsc \--noEmit, npm run check:arch | Không lỗi kiểu; quy tắc kiến trúc đạt trên 540 tệp |
+| AI Agent | pytest (OpenAI và backend giả, không gọi mạng) | 223/223 test đạt, 9,06 s |
+| Web | npm run typecheck, npm run check:arch | Không lỗi kiểu; quy tắc kiến trúc đạt trên 389 tệp, 18 package |
+| Di động | flutter analyze, dart run tool/check_architecture.dart, flutter test | Không cảnh báo; quy tắc kiến trúc đạt trên 194 tệp; 229/229 test đạt, 32 s |
+| Firmware | idf.py build cho nút, camera, gateway | Nút và gateway biên dịch đạt, 0 cảnh báo; camera theo ghi chép dự án (không biên dịch lại) |
 
 Bảng 3.3. Kết quả kiểm thử tự động theo tầng
 
@@ -1778,9 +1777,8 @@ Mỗi ca kiểm thử gắn với một yêu cầu ở mục 2.1 và có tiêu c
 | **Nhóm** | **Kịch bản** | **Tiêu chí đạt** | **Kết quả** |
 |----|----|----|----|
 | Giám sát, điều khiển | Quan sát nhiệt độ, độ ẩm trên màn hình nút, gateway, web, ứng dụng | Bốn nơi cùng giá trị, chênh nhau không quá một chu kỳ 10 s | Đạt |
-| | Bật/tắt đèn trên màn hình nút | Relay đổi trạng thái; gateway và web cập nhật theo | Đạt |
-| | Bật/tắt quạt trên màn hình gateway | Nút trả CMD_ACK; công tắc trên nút và web đổi theo | Đạt |
-| | Đặt rèm 0 / 50 / 100 % từ web | Rèm chạy tới mức đích, số đo báo đúng vị trí khi dừng | Đạt |
+| | Bật/tắt đèn trên màn hình nút | Relay đổi trạng thái; gateway và web cập nhật theo | Đạt \[CẦN XÁC NHẬN: thử lại với module relay\] |
+| | Bật/tắt quạt trên màn hình gateway | Nút trả CMD_ACK; công tắc trên nút và web đổi theo | Đạt \[CẦN XÁC NHẬN: thử lại với module relay\] |
 | | Đặt điều hoà 26 °C từ ứng dụng di động | Nút phát mã IR, điều hoà nhận lệnh | Đạt |
 | | Học mã IR 26 °C từ web | Báo nhận thành công trong 15 s, ô 26 °C có dấu đã học | Chưa |
 | | Rút nguồn nút | Sau 90 s thiết bị hiện mất kết nối, thành viên nhận thông báo | Chưa thử |
@@ -1863,7 +1861,7 @@ Bộ đánh giá gồm 34 câu lệnh, mỗi câu kèm kết quả kỳ vọng (
 | **Nhóm** | **Số câu** | **Ví dụ** |
 |----|----|----|
 | Hẹn giờ | 10 | "8h tối bật đèn", "tắt quạt sau 30 phút nữa" |
-| Lệnh chạy ngay | 8 | "bật đèn", "mở rèm một nửa" |
+| Lệnh chạy ngay | 8 | "bật đèn", "đặt điều hoà 20 độ" |
 | Mơ hồ | 5 | "8h bật đèn" (sáng hay tối), "bật đèn" khi nhà có hai đèn |
 | Hỏi đáp trạng thái | 4 | "phòng khách bao nhiêu độ?", "quạt có đang chạy không?" |
 | Ngoài khả năng / sai quyền | 4 | "thêm thành viên mới", "đổi mật khẩu Wi-Fi của gateway" |
@@ -1897,11 +1895,11 @@ Bảng 3.10 đối chiếu các mục tiêu đặt ra với hiện trạng của
 | **Mục tiêu** | **Hiện trạng** |
 |----|----|
 | Giám sát môi trường | Đã hiện thực; số đo hiển thị đồng bộ trên nút, gateway, web và ứng dụng |
-| Điều khiển đèn, quạt, rèm, điều hoà tại chỗ và từ xa | Đã hiện thực và chạy trên phần cứng; ca học mã IR từ web chưa hoàn thành |
+| Điều khiển đèn, quạt, điều hoà tại chỗ và từ xa | Đã hiện thực và chạy trên phần cứng; ca học mã IR từ web chưa hoàn thành |
 | Giám sát hình ảnh camera | Xem trực tiếp trên gateway và web đã chạy; trên ứng dụng di động chưa thử; lệnh chụp từ máy chủ và cảm biến chuyển động chưa có |
 | Cảnh báo | Thông báo trong ứng dụng (mất kết nối, luật tự động hoá, hẹn giờ, Trợ lý); chưa có thông báo đẩy |
 | Nhận nhà qua mã QR | Đã hiện thực ở backend và ứng dụng |
-| Trợ lý AI | Đã hiện thực, chạy với OpenAI thật; 216 test đơn vị đạt |
+| Trợ lý AI | Đã hiện thực, chạy với OpenAI thật; 223 test đơn vị đạt |
 | Truyền tin an toàn | mTLS + ACL + CRL, HMAC hai lớp, bộ đếm chống phát lại; kịch bản tấn công chạy đạt trên broker và CSDL tạm |
 | Phân quyền | RBAC hai tầng, 404/403 theo nhà, Operator cần quyền có thời hạn |
 | Vận hành khi mất máy chủ | Điều khiển tại chỗ và đường HTTPS dự phòng đã có; chưa lưu đệm số đo; các ca thử mất kết nối chưa chạy |
@@ -1912,7 +1910,7 @@ Bảng 3.10. Đối chiếu mục tiêu với hiện trạng
 
 ## 3.7. Kết luận chương 3
 
-Chương 3 đã triển khai đủ bốn tầng của hệ thống: PCB nút phòng khách, nút camera và gateway hoạt động trên phần cứng thật; máy chủ Docker với broker mTLS, backend, cơ sở dữ liệu và AI Agent; ba ứng dụng web và ứng dụng di động. Phần mềm được kiểm tra tự động ở mọi tầng trừ firmware (74 test backend, 216 test agent đạt; kiểm kiểu và quy tắc kiến trúc đạt trên backend và web). Các cơ chế an toàn được kiểm chứng bằng kịch bản tấn công chạy lại được, bao phủ đủ sáu loại mối đe doạ STRIDE. Các ca thử khi mất kết nối và các phép đo hiệu năng sẽ được bổ sung sau khi chạy trên mô hình nhà.
+Chương 3 đã triển khai đủ bốn tầng của hệ thống: PCB nút phòng khách, nút camera và gateway hoạt động trên phần cứng thật; máy chủ Docker với broker mTLS, backend, cơ sở dữ liệu và AI Agent; ba ứng dụng web và ứng dụng di động. Phần mềm được kiểm tra tự động ở mọi tầng trừ firmware (85 test backend, 223 test agent, 229 test di động đạt; kiểm kiểu và quy tắc kiến trúc đạt trên backend và web). Các cơ chế an toàn được kiểm chứng bằng kịch bản tấn công chạy lại được, bao phủ đủ sáu loại mối đe doạ STRIDE. Các ca thử khi mất kết nối và các phép đo hiệu năng sẽ được bổ sung sau khi chạy trên mô hình nhà.
 
 # KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN
 
@@ -1920,7 +1918,7 @@ Chương 3 đã triển khai đủ bốn tầng của hệ thống: PCB nút ph�
 
 **1. Kết quả đạt được**
 
-- **Phần cứng:** thiết kế và chế tạo mạch in nút phòng khách trên ESP32-S3-WROOM-1 với màn hình cảm ứng 3,5 inch, cảm biến SHT31, relay đèn và quạt, động cơ bước kéo rèm, khối hồng ngoại điều khiển điều hoà và khối âm thanh; tích hợp nút camera ESP32-CAM và gateway Waveshare có màn hình điều khiển tại chỗ cho cả ngôi nhà.
+- **Phần cứng:** thiết kế và chế tạo mạch in nút phòng khách trên ESP32-S3-WROOM-1 với màn hình cảm ứng 3,5 inch, cảm biến SHT31, điều khiển đèn, quạt qua module relay rời, khối hồng ngoại điều khiển điều hoà và khối âm thanh; tích hợp nút camera ESP32-CAM và gateway Waveshare có màn hình điều khiển tại chỗ cho cả ngôi nhà.
 - **Truyền thông:** ESP-NOW mã hoá giữa nút và gateway; tách kênh lệnh (ESP-NOW) và kênh hình ảnh (Wi-Fi cục bộ) cho camera; MQTT trên TLS với cây chủ đề theo nhà và gateway, có đường HTTPS dự phòng.
 - **Máy chủ và ứng dụng:** Docker Compose gồm backend Express 5/TypeScript mô-đun hoá theo nghiệp vụ, PostgreSQL 31 bảng cô lập dữ liệu theo nhà, broker Mosquitto chỉ mở cổng TLS và dịch vụ AI Agent; ba ứng dụng web theo vai trò và ứng dụng di động Flutter; quy trình Operator tạo sẵn nhà, khách hàng nhận nhà bằng mã QR.
 - **An toàn thông tin:** PKI nội bộ với mTLS và thu hồi chứng chỉ, ACL theo tên chứng chỉ, chữ ký HMAC hai lớp độc lập (gateway không giữ khoá của nút), bộ đếm chống phát lại, mã hoá khoá bí mật khi lưu và RBAC hai tầng; các kịch bản giả mạo chữ ký, sửa nội dung, phát lại, hạ cấp giao thức và gửi dồn dập đều bị phát hiện và từ chối đúng thiết kế.

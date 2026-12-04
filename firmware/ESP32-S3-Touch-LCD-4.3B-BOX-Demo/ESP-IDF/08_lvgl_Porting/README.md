@@ -25,7 +25,7 @@ Thiết kế: [IOT_NODE_NETWORK](../../../../docs/firmware/IOT_NODE_NETWORK.md) 
 | Lệnh camera `snapshot` (camera tự chụp, gửi ảnh, `CMD_ACK`) | Có | như trên |
 | Heartbeat `home/<h>/gateway/<gw>/heartbeat`, sự kiện `.../camera/event`, gửi ảnh `POST /api/device/camera/snapshot` | Có — backend nhận từ 2026-11-10 (module `devices` heartbeat, module `camera`) | `gw_envelope.c`, `gw_api.c` |
 | Giao diện cảm ứng: header (WiFi, Server, giờ) · thanh nav 3 mục **Camera / Phòng khách / Thiết bị** · nội dung mục đang chọn · dòng trạng thái | Có — chữ tiếng Việt có dấu (font riêng `ui/fonts/`), cảm ứng GT911 bật | `ui/src/gw_ui.c` |
-| Trang Phòng khách: nhiệt độ, độ ẩm (ô lớn) + trạng thái quạt, điều hoà, đèn, rèm cửa + node kết nối/RSSI/lần cập nhật | Có ở màn hình; trường trạng thái là **đề xuất**, node chưa gửi (mục *Giao diện*) | như trên |
+| Trang Phòng khách: nhiệt độ, độ ẩm (ô lớn) + trạng thái quạt, điều hoà, đèn + node kết nối/RSSI/lần cập nhật | Có ở màn hình; trường trạng thái là **đề xuất**, node chưa gửi (mục *Giao diện*) | như trên |
 | Trang Thiết bị: bảng thiết bị đã ghép — loại, chấm kết nối xanh/vàng/đỏ, RSSI, giờ lần cuối kết nối (lưu NVS `seen`, nhớ qua khởi động lại) | Có — chi tiết: [MAN_HINH_GATEWAY](../../../../docs/guides/MAN_HINH_GATEWAY.md) | `ui/src/gw_ui.c`, `services/src/gw_registry.c` |
 | Xem trực tiếp ở trang Camera: kéo MJPEG `GET /stream` (ký HMAC camera, IP lấy từ DHCP Local AP theo MAC đã ghép); task `gw_live` CHỈ đọc mạng vào bộ đệm PSRAM, task `gw_decode` riêng (nhân 1) lấy khung MỚI NHẤT, giải nén bằng `espressif/esp_new_jpeg` thẳng ra RGB565 và thu về 448×336; góc phải hàng tiêu đề báo kết nối Camera ↔ Gateway | Có — luồng chạy khi đang ở trang Camera (hoặc có phiên xem từ xa); có chuyển động thì tự chuyển sang trang Camera. **Chưa đo trên board** sau khi đổi bộ giải nén (trước đó ≈ 3,3 khung/s với TJpgDec) | `services/src/gw_camera_live.c`, `ui/src/gw_live_view.c`, `ui/src/gw_jpeg_esp.c`, `application/src/gw_app.c` |
 | Ảnh chụp do chuyển động: nhận, kiểm HMAC, đẩy lên Server (không hiện trên màn hình) | Có — ảnh hiện trên web khách + Mobile ([LEN_SERVER](../../../../docs/guides/LEN_SERVER.md)) | `services/src/gw_local_http.c`, `application/src/gw_app.c` |
@@ -247,22 +247,22 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST -H "X-Device-Id: $ID" -H "X-Tim
 │ │2/2 trực...│ └────────────────────────────────────────────────────┘ │
 └ dòng trạng thái                     WiFi 192.168.x.x   Máy chủ OK ─┘
 
-Trang Living Room (công tắc và nút mức điều khiển thẳng Node qua ESP-NOW — docs/guides/MAN_HINH_GATEWAY.md):
+Trang Living Room (công tắc điều khiển thẳng Node qua ESP-NOW — docs/guides/MAN_HINH_GATEWAY.md):
   LIVING ROOM                                         ● Đã kết nối
   ┌ NHIỆT ĐỘ ───────────────┐ ┌ ĐỘ ẨM ──────────────────┐
   │ 28.4  °C                │ │ 61  %                   │
   └─────────────────────────┘ └─────────────────────────┘
-  ┌ Quạt  [●═]┐ ┌ Điều hòa[═●]┐ ┌ Đèn   [═●]┐ ┌ Rèm cửa   [═●]┐   (ô xanh = đang bật/mở; không chữ trạng thái)
-  │           │ │ Đặt 26°C    │ │           │ │               │
-  │           │ │             │ │           │ │ [50%] [100%]  │
-  └───────────┘ └─────────────┘ └───────────┘ └───────────────┘
+  ┌ Quạt  [●═]──┐ ┌ Điều hòa[═●]┐ ┌ Đèn   [═●]──┐   (ô xanh = đang bật; không chữ trạng thái)
+  │             │ │ Đặt 26°C    │ │             │
+  │             │ │             │ │             │
+  └─────────────┘ └─────────────┘ └─────────────┘
   Node <id>  |  Ánh sáng 350 lux  |  Cập nhật 12:30:05  |  -58 dBm
 ```
 
 | Trang | Nội dung |
 |---|---|
 | Camera | Hình trực tiếp (chỉ kéo luồng khi đang ở trang này — IOT_NODE_NETWORK §5.4). Góc phải: kết nối Camera ↔ Gateway — **xanh** đang nhận hình (kèm khung/s), **vàng** đang kết nối / đã thấy camera qua ESP-NOW nhưng chưa có hình, **đỏ** mất kết nối (luồng đứt hoặc không thấy gói ESP-NOW trong `CONFIG_GW_NODE_OFFLINE_S`). Luồng rớt thì tự nối lại; camera mất hẳn thì thử lại sau 5 s, lùi dần tới 60 s |
-| Phòng khách | Nhiệt độ, độ ẩm (ô lớn); trạng thái **quạt, điều hoà (kèm nhiệt độ đặt), đèn, rèm cửa** (chỉ xem, chưa điều khiển từ màn hình); góc phải: kết nối node ↔ Gateway; dòng cuối: node, ánh sáng, lần cập nhật, RSSI |
+| Phòng khách | Nhiệt độ, độ ẩm (ô lớn); trạng thái **quạt, điều hoà (kèm nhiệt độ đặt), đèn** (chỉ xem, chưa điều khiển từ màn hình); góc phải: kết nối node ↔ Gateway; dòng cuối: node, ánh sáng, lần cập nhật, RSSI |
 | Thiết bị | Bảng node/camera đã ghép: chấm kết nối, tín hiệu (RSSI), giờ lần cuối kết nối — [MAN_HINH_GATEWAY](../../../../docs/guides/MAN_HINH_GATEWAY.md) §2 |
 
 Trạng thái thiết bị phòng khách lấy từ `data` trong telemetry của node — **đề xuất, node chưa gửi** (`firmware/esp32_s3_firmware_node/README.md`, *Đề xuất hợp đồng cần chốt*). Gateway chỉ cập nhật trường có mặt, nên node gửi chung với số đo hay tách gói riêng (khi đổi trạng thái) đều được; chưa có trường nào thì ô hiện "--" / "Node chưa báo". Backend nhận `data` là object bất kỳ nên không phải sửa luồng ingest.
@@ -273,7 +273,6 @@ Trạng thái thiết bị phòng khách lấy từ `data` trong telemetry của
 | `light` | lux | dòng thông tin |
 | `fan`, `ac`, `lamp` | `0`/`1` hoặc `false`/`true` | QUẠT, ĐIỀU HÒA, ĐÈN (`light` đã là lux nên đèn dùng `lamp`) |
 | `ac_temp` | °C | nhiệt độ đặt, hiện khi điều hoà bật |
-| `curtain` | `0` đóng, `1` mở, `2..100` mở theo % | RÈM CỬA |
 
 | Tuỳ chọn (menuconfig → *Gateway S3: services*) | Mặc định |
 |---|---|

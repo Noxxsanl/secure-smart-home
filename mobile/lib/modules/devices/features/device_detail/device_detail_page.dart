@@ -19,11 +19,10 @@ import 'camera_snapshots_section.dart';
 import 'relay_control.dart';
 import 'telemetry_chart.dart';
 
-/// Device detail (FR-5.3 – 5.5): relay control by appliance (switch; curtain
-/// Đóng/50%/100%; air conditioner with set point and IR codes — optimistic,
-/// rolls back; see `relay_control.dart`),
-/// sensor values + 24 h / 7 d chart, door state, camera live view + pictures,
-/// rename.
+/// Device detail (FR-5.3 – 5.5): relay control by appliance (switch; air
+/// conditioner with set point and IR codes — optimistic, rolls back; see
+/// `relay_control.dart`), sensor values + 24 h / 7 d chart, door state, camera
+/// live view + pictures, rename.
 class DeviceDetailPage extends ConsumerStatefulWidget {
   const DeviceDetailPage({
     super.key,

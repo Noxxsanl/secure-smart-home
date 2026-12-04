@@ -69,24 +69,3 @@ esp_err_t node_state_set_u8(const char *key, uint8_t value)
     ESP_RETURN_ON_ERROR(nvs_open(NS_LOADS, NVS_READWRITE, &h), TAG, "nvs_open");
     return finish_write(h, nvs_set_u8(h, key, value), key);
 }
-
-esp_err_t node_state_get_i32(const char *key, int32_t *out)
-{
-    ESP_RETURN_ON_FALSE(valid_key(key) && out, ESP_ERR_INVALID_ARG, TAG, "bad key");
-    nvs_handle_t h;
-    esp_err_t err = open_ro(&h);
-    if (err != ESP_OK) {
-        return err;
-    }
-    err = nvs_get_i32(h, key, out);
-    nvs_close(h);
-    return err == ESP_ERR_NVS_NOT_FOUND ? ESP_ERR_NOT_FOUND : err;
-}
-
-esp_err_t node_state_set_i32(const char *key, int32_t value)
-{
-    ESP_RETURN_ON_FALSE(valid_key(key), ESP_ERR_INVALID_ARG, TAG, "bad key");
-    nvs_handle_t h;
-    ESP_RETURN_ON_ERROR(nvs_open(NS_LOADS, NVS_READWRITE, &h), TAG, "nvs_open");
-    return finish_write(h, nvs_set_i32(h, key, value), key);
-}

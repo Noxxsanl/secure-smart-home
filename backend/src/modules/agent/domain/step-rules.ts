@@ -144,7 +144,6 @@ export async function evaluateSteps(
       device: self,
       action: step.action,
       temperature: step.temperature,
-      position: step.position,
       when: toExplicitWhen(step.when),
       sameApplianceDevices: homeDevices.filter((candidate) => candidate.appliance === device.appliance),
     });

@@ -89,7 +89,11 @@ void main() {
             ],
           },
           'rejected': [
-            {'index': 2, 'code': 'NOT_FOUND', 'message': 'Không thấy rèm.'},
+            {
+              'index': 2,
+              'code': 'NOT_FOUND',
+              'message': 'Không thấy máy sưởi.',
+            },
             {'index': 3, 'code': 'FORBIDDEN'},
           ],
         }),
@@ -121,7 +125,7 @@ void main() {
       expect(pending.steps.last.roomName, isNull);
 
       expect(reply.rejected.map((r) => r.code), ['NOT_FOUND', 'FORBIDDEN']);
-      expect(reply.rejected.first.message, 'Không thấy rèm.');
+      expect(reply.rejected.first.message, 'Không thấy máy sưởi.');
       expect(reply.rejected.last.message, isNull);
     });
 
@@ -484,7 +488,7 @@ void main() {
       await chat().sendText('Bật');
       final clarify = lastAssistant().reply;
       expect(clarify.type, AgentReplyType.clarify);
-      expect(clarify.clarification!.options, hasLength(4));
+      expect(clarify.clarification!.options, hasLength(3));
       final conversation = state().conversationId;
 
       await chat().sendText(clarify.clarification!.options.first);

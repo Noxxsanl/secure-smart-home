@@ -70,7 +70,7 @@ function Schedules({ myHome }: { myHome: MyHome }) {
           <h1 className="text-lg font-semibold text-gray-900 dark:text-slate-100">Hẹn giờ</h1>
           <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
             {perms.mayControl
-              ? "Hẹn bật/tắt đèn, quạt, rèm, điều hoà một lần vào giờ đã chọn (tối đa 7 ngày tới). Khác với tự động hoá lặp lại hằng tuần."
+              ? "Hẹn bật/tắt đèn, quạt, điều hoà một lần vào giờ đã chọn (tối đa 7 ngày tới). Khác với tự động hoá lặp lại hằng tuần."
               : "Vai trò của bạn chỉ được xem các hẹn giờ của nhà."}
           </p>
         </div>

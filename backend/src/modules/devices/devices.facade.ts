@@ -9,7 +9,6 @@ import {
   markProvisioned,
   orAcCodes,
   updateAcSetpoint,
-  updateCurtainPos,
   updatePowerState,
 } from "./infrastructure/device.repository";
 
@@ -107,19 +106,18 @@ export async function setDevicePowerState(deviceDbId: number, power: boolean, db
 export interface DeviceLoadState {
   power: boolean | null;
   acSetpoint: number | null;
-  curtainPos: number | null;
 }
 
 /**
  * Khoá dòng devices (`SELECT … FOR UPDATE`) rồi đọc trạng thái hiện tại — gọi TRONG transaction (db = client của giao dịch),
- * TRƯỚC khi setDevicePowerState/setDeviceAcSetpoint/setDeviceCurtainPos. Giá trị trả về là "trạng thái trước" đáng tin
+ * TRƯỚC khi setDevicePowerState/setDeviceAcSetpoint. Giá trị trả về là "trạng thái trước" đáng tin
  * cho nhật ký hành vi: dòng devices là trọng tài duy nhất giữa đường lệnh và đường telemetry (appliance-sync cũng khoá
  * cùng cách), nên chỉ bên thật sự làm đổi trạng thái mới ghi dòng. Thiết bị không còn → null.
  */
 export async function lockDeviceLoadState(deviceDbId: number, db: Queryable): Promise<DeviceLoadState | null> {
   const row = await lockApplianceState(deviceDbId, db);
   if (!row) return null;
-  return { power: toBoolOrNull(row.power_state), acSetpoint: row.ac_setpoint, curtainPos: row.curtain_pos };
+  return { power: toBoolOrNull(row.power_state), acSetpoint: row.ac_setpoint };
 }
 
 /** Đánh dấu một ô mã IR đã học: ac_codes = COALESCE(ac_codes, 0) | mask (NULL coi như 0). */
@@ -132,27 +130,16 @@ export async function setDeviceAcSetpoint(deviceDbId: number, setpoint: number, 
   await updateAcSetpoint(deviceDbId, setpoint, db);
 }
 
-/** % mở của rèm sau khi Node ack lệnh set_pos/turn_on/turn_off. */
-export async function setDeviceCurtainPos(deviceDbId: number, position: number, db?: Queryable): Promise<void> {
-  await updateCurtainPos(deviceDbId, position, db);
-}
-
-// ── Điều hoà IR / rèm / relay thật của Node ─────────────────────────────────
+// ── Điều hoà IR / relay thật của Node ───────────────────────────────────────
 export {
   AC_SETPOINT_MAX,
   AC_SETPOINT_MIN,
-  CURTAIN_POS_MAX,
-  CURTAIN_POS_MIN,
   isValidAcCodes,
   isValidAcSetpoint,
-  isValidCurtainPos,
   learnSlotMask,
   parseLearnAction,
-  parseReportedCurtainPos,
-  parseSetPosAction,
   parseSetTempAction,
   toLearnAction,
-  toSetPosAction,
   toSetTempAction,
 } from "./domain/appliance";
 export type { LearnSlot } from "./domain/appliance";

@@ -46,7 +46,7 @@
 | Tổ chức mã | Micro-frontend: app chỉ có route + layout + config; nghiệp vụ nằm ở **11 module** `@shh/{auth,homes,devices,telemetry,automation,notifications,audit,ota,users,ai,stats}` trên 4 package nền `@shh/{ui,api-client,utils,config}`; luật R1–R6 kiểm bằng `npm run check:arch` |
 | Dữ liệu | API thật: Admin/Operator → `/api/dashboard/**`, khách → `/api/portal/**` + `/api/agent/**` (Trợ lý). Một origin (nginx hoặc Next rewrites), cookie HttpOnly theo cổng (`sh_admin`, `sh_operator`, `sh_user`), header `X-Portal` |
 | Realtime | Polling SWR (tổng quan nhà 2 s, thông báo 15 s, log 30 s, console 10 s); WebSocket **chỉ** cho camera xem trực tiếp |
-| Tính năng nổi bật | Console: Đăng ký Gateway thật cho khách, Smart Home 8 tab, Log Center 10 loại, Operator Access, AI Usage. Khách: điều khiển lạc quan, điều hoà IR + học mã, rèm theo %, camera trực tiếp, hẹn giờ, tự động hoá + gợi ý, Trợ lý AI giọng nói/chữ |
+| Tính năng nổi bật | Console: Đăng ký Gateway thật cho khách, Smart Home 8 tab, Log Center 10 loại, Operator Access, AI Usage. Khách: điều khiển lạc quan, điều hoà IR + học mã, camera trực tiếp, hẹn giờ, tự động hoá + gợi ý, Trợ lý AI giọng nói/chữ |
 | Không còn mock | Đã gỡ AI Dashboard mock, Settings, Provisioning KIT mô phỏng, Automation console (2026-11-13). Tab OTA giữ (API thật) |
 | Chưa làm | Responsive màn hẹp (sidebar hamburger, bảng → thẻ), biểu đồ theo loại cảm biến, Web Push, scene, kéo-thả automation, test tự động, global search |
 
@@ -109,7 +109,7 @@
 |---|---|
 | Ngữ cảnh | Breadcrumb Nhà → Phòng → Thiết bị; dark mode đầy đủ |
 | Số đo | Slot `renderTelemetry` ← `@shh/telemetry` (`recharts`, biểu đồ + bảng 7 ngày) |
-| Khách — điều khiển | Công tắc lạc quan; điều hoà: `AcControlPanel` (BẬT/TẮT, nhiệt độ 16–30 °C, lưới 16 ô mã IR, chế độ "Học mã"); rèm: 3 nút mức "Đóng · 50% · 100%" (`OpenCloseButtons`, gửi `set_pos` 0/50/100) |
+| Khách — điều khiển | Công tắc lạc quan; điều hoà: `AcControlPanel` (BẬT/TẮT, nhiệt độ 16–30 °C, lưới 16 ô mã IR, chế độ "Học mã") |
 | Khách — camera | Slot `renderCamera` ← `HomeCameraLive` (WebSocket) + `HomeCameraSnapshots` |
 | Khách — hẹn giờ | Slot `renderSchedule` ← `DeviceSchedule` của `@shh/automation` |
 | Còn thiếu | Biểu đồ theo loại cảm biến động (hiện cố định `temperature`/`humidity`); lịch sử OTA của thiết bị; nút "chụp ảnh ngay" cho camera |
@@ -295,7 +295,7 @@ không phải lớp bảo mật — backend kiểm JWT ở mọi `/api/**`.
 
 1. Đăng ký → (chưa có nhà) `HomeGate` hướng dẫn **Thêm Smart Home** bằng mã/QR, hoặc chấp nhận lời mời.
 2. Tổng quan: thẻ trạng thái, "Điều khiển nhanh", lưới phòng; camera (ảnh mới nhất, xem trực tiếp).
-3. Điều khiển: bấm công tắc (lạc quan), đặt nhiệt độ điều hoà, mở rèm theo %, học mã IR.
+3. Điều khiển: bấm công tắc (lạc quan), đặt nhiệt độ điều hoà, học mã IR.
 4. Hẹn giờ một lần, tạo luật tự động, chấp nhận/bỏ gợi ý thói quen.
 5. Mời thành viên (CONTROLLER/VIEWER/GUEST có hạn + danh sách thiết bị).
 6. Trợ lý AI: nói/gõ "tắt đèn phòng khách lúc 10 giờ tối" → đã làm / đã hẹn / cần xác nhận.
@@ -358,7 +358,7 @@ Camera: ảnh chụp gần nhất · History: lịch sử kích hoạt/claim · 
 ```
 Phòng › Phòng khách                                         [✎ Đổi tên]
 [28.4 °C] [61 %]     (số đo mới nhất của node trong phòng)
-┌ Đèn ● Bật [⏻] ┐ ┌ Quạt ○ Tắt [⏻] ┐ ┌ Rèm [Đóng][50%][100%] ┐ ┌ Điều hoà 24 °C [−][+][⏻] ┐
+┌ Đèn ● Bật [⏻] ┐ ┌ Quạt ○ Tắt [⏻] ┐ ┌ Điều hoà 24 °C [−][+][⏻] ┐
 ```
 
 ### 7.6. Gateway Detail (`/gateways/[id]`)
@@ -430,9 +430,9 @@ Firmware                                        [Upload firmware] ← Admin
 
 ```
 [Nhà demo ▾]                                             (🎤 Trợ lý) (🔔) (☾)
-[Thiết bị online 6/7] [Thiết bị đang bật 2] [Cảnh báo chưa xử lý 0] [Phòng 2]
-Điều khiển nhanh: [Đèn ⏻] [Quạt ⏻] [Rèm ▤] [Điều hoà 24 °C]
-Phòng: ┌ Phòng khách 28 °C · 3 đang bật ┐ ┌ Camera ┐
+[Thiết bị online 5/6] [Thiết bị đang bật 2] [Cảnh báo chưa xử lý 0] [Phòng 2]
+Điều khiển nhanh: [Đèn ⏻] [Quạt ⏻] [Điều hoà 24 °C]
+Phòng: ┌ Phòng khách 28 °C · 2 đang bật ┐ ┌ Camera ┐
 ```
 
 ### 7.14. Chi tiết thiết bị điều hoà (cổng khách)

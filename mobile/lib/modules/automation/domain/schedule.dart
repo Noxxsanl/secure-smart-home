@@ -7,7 +7,6 @@ enum ScheduleAction {
   turnOn('turn_on'),
   turnOff('turn_off'),
   setTemp('set_temp'),
-  setPos('set_pos'),
 
   /// An action this app version does not know (kept as is, never rewritten).
   unknown('');
@@ -99,7 +98,6 @@ class Schedule {
     this.roomName,
     this.appliance,
     this.temperature,
-    this.position,
     this.channel = 'web',
     this.createdByUserId,
     this.createdByName,
@@ -122,7 +120,6 @@ class Schedule {
   final ApplianceKind? appliance;
   final ScheduleAction action;
   final int? temperature;
-  final int? position;
 
   /// Built by the backend, e.g. "Đặt điều hoà 26°C" (no room name).
   final String actionLabel;
@@ -162,7 +159,6 @@ class Schedule {
     appliance: appliance,
     action: action,
     temperature: temperature,
-    position: position,
     actionLabel: actionLabel,
     runAt: runAt,
     status: status ?? this.status,

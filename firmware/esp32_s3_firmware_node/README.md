@@ -1,17 +1,17 @@
 # Node phòng khách ESP32-S3
 
-Firmware ESP-IDF v5.4.4 cho Node phòng khách: cảm biến SHT31 (I2C), màn hình TFT 3.5" ILI9488 SPI + cảm ứng XPT2046, LED phát hồng ngoại 940 nm + mắt thu VS1838B (điều hòa), relay HF46F 12 V (đèn, quạt), động cơ bước 28BYJ-48 qua ULN2003 (rèm cửa), LED RGB WS2812 (báo trạng thái), loa qua ampli I2S MAX98357A (âm báo, bật mặc định), mic INMP441 (viết sẵn, chưa gắn — mặc định tắt). Node chỉ nói chuyện với Gateway qua **ESP-NOW**: không giữ WiFi thật của nhà, không biết broker MQTT hay địa chỉ Server.
+Firmware ESP-IDF v5.4.4 cho Node phòng khách: cảm biến SHT31 (I2C), màn hình TFT 3.5" ILI9488 SPI + cảm ứng XPT2046, LED phát hồng ngoại 940 nm + mắt thu VS1838B (điều hòa), relay đèn, quạt (hai chân GPIO đưa ra header sang module relay rời 2 kênh 12 V), LED RGB WS2812 (báo trạng thái), loa qua ampli I2S MAX98357A (âm báo, bật mặc định), mic INMP441 (viết sẵn, chưa gắn — mặc định tắt). Node chỉ nói chuyện với Gateway qua **ESP-NOW**: không giữ WiFi thật của nhà, không biết broker MQTT hay địa chỉ Server.
 
 Thiết kế: [IOT_NODE_NETWORK](../../docs/firmware/IOT_NODE_NETWORK.md) §4.1, §4.3, §5.1, §6.1, §6.3, §7. Hợp đồng ESP-NOW: [API_DESIGN](../../docs/API_DESIGN.md) §11. Lệnh build/nạp chung: [ESP_IDF_BUILD](../../docs/guides/ESP_IDF_BUILD.md).
 
-> **Trạng thái (2026-11-13):** đủ mọi tải theo sơ đồ chân của PCB (mục [Sơ đồ chân](#sơ-đồ-chân-pcb-node-phòng-khách)):
-> - **Màn hình** TFT 3.5" + cảm ứng + LVGL 8.4.0 (cùng bản Gateway), tiếng Việt: 2 ô **nhiệt độ / độ ẩm từ SHT31**, 4 ô **Đèn / Quạt / Rèm cửa / Điều hòa** nhận chạm (mục [Màn hình](#màn-hình)).
+> **Trạng thái (2026-12-03):** đủ mọi tải theo sơ đồ chân của PCB (mục [Sơ đồ chân](#sơ-đồ-chân-pcb-node-phòng-khách)):
+> - **Màn hình** TFT 3.5" + cảm ứng + LVGL 8.4.0 (cùng bản Gateway), tiếng Việt: 2 ô **nhiệt độ / độ ẩm từ SHT31**, 3 ô **Đèn / Quạt / Điều hòa** nhận chạm (Đèn | Quạt một hàng, Điều hòa rộng hết hàng) (mục [Màn hình](#màn-hình)).
 > - **Điều hòa qua hồng ngoại** (VS1838B GPIO1 học mã remote, LED IR GPIO2 phát lại — [Học mã IR điều hòa](../../docs/guides/HOC_MA_IR_DIEU_HOA.md)).
-> - **Đèn, quạt** qua relay HF46F 12 V (GPIO41, GPIO42), **rèm** qua động cơ bước 28BYJ-48 + ULN2003 (GPIO8/18/17/16, hiệu chuẩn trên màn hình); đèn/quạt khôi phục trạng thái khi có điện lại (mục [Đèn, quạt, rèm cửa](#đèn-quạt-rèm-cửa)).
+> - **Đèn, quạt** qua relay: GPIO41, GPIO42 ra header sang **module relay rời 2 kênh 12 V**; đèn/quạt khôi phục trạng thái khi có điện lại (mục [Đèn, quạt](#đèn-quạt)).
 > - **LED WS2812** (GPIO40) báo trạng thái (mục [LED debug](#led-debug-ws2812)); **loa MAX98357A** (âm báo bật/tắt/lỗi + âm khởi động, bật mặc định), **mic INMP441** viết sẵn, chưa gắn (mục [Loa và mic](#loa-max98357a-và-mic-inmp441)). Loa MAX98357A (2026-11-29) mới biên dịch, chưa nạp thử trên mạch.
 > - Số đo + trạng thái tải gửi về Gateway qua **ESP-NOW** (`TELEMETRY_V2`: chữ ký HMAC phủ nội dung + bộ đếm chống phát lại, xem mục [Bảo mật](#bảo-mật)); Server điều khiển mọi tải qua Gateway (mục [Hợp đồng lệnh và telemetry](#hợp-đồng-lệnh-và-telemetry)).
 >
-> Đã chạy trên PCB (2026-11-09, COM8): màn hình, SHT31, đầu-cuối Node → Gateway (`TELEMETRY node-living-01 verified` mỗi 10 s), điều hòa IR. **Relay, rèm, LED WS2812 mới biên dịch (ESP-IDF 5.4.4, 0 warning, cả cấu hình bật mic/loa), chưa nạp thử trên mạch** — làm theo mục [Chạy thử trên mạch](#chạy-thử-trên-mạch-sau-khi-nạp). Cảm ứng: T_DO luôn 0 khi SDO của LCD còn nối chung GPIO12; nay SDO để trống, GPIO12 chỉ nối T_DO — chưa thử lại trên board.
+> PCB mới (2 header sang module relay rời) đã chạy (2026-12-03, theo xác nhận của nhóm). Đã chạy trên PCB (2026-11-09, COM8): màn hình, SHT31, đầu-cuối Node → Gateway (`TELEMETRY node-living-01 verified` mỗi 10 s), điều hòa IR. **Đóng/cắt tải qua module relay rời và LED WS2812: đã biên dịch, chưa có kết quả thử trên mạch được ghi lại** — làm theo mục [Chạy thử trên mạch](#chạy-thử-trên-mạch-sau-khi-nạp). Cảm ứng: T_DO luôn 0 khi SDO của LCD còn nối chung GPIO12; nay SDO để trống, GPIO12 chỉ nối T_DO — chưa thử lại trên board.
 
 ## Cấu trúc
 
@@ -32,26 +32,25 @@ esp32_s3_firmware_node/
     │       ├── node_app.c       # LED → NVS → màn hình → ESP-NOW → tải; task climate (SHT31), task report (TELEMETRY, LED)
     │       ├── node_ac.c        # điều hòa IR: học mã remote, phát mã
     │       ├── node_switches.c  # đèn, quạt (relay), khôi phục sau mất điện
-    │       ├── node_curtain.c   # rèm (động cơ bước): lệnh, vị trí + hiệu chuẩn lưu NVS
     │       ├── node_status_led.c # LED WS2812 báo trạng thái
     │       └── node_audio.c     # loa (âm báo, âm khởi động) + mic — loa bật, mic tắt mặc định
     ├── board/                   # chỗ DUY NHẤT có số chân GPIO
-    │   ├── Kconfig.projbuild    # menu "Node S3: màn hình", "cảm biến I2C", "hồng ngoại", "relay", "rèm cửa",
-    │   │                        # "LED debug", "âm thanh"
+    │   ├── Kconfig.projbuild    # menu "Node S3: màn hình", "cảm biến I2C", "hồng ngoại", "relay", "LED debug",
+    │   │                        # "âm thanh"
     │   ├── include/             # board_display.h, board_sensors.h, board_ir.h, board_loads.h, board_led.h, board_audio.h
     │   └── src/
     │       ├── board_display.c  # SPI2 → ILI9488 → LVGL → XPT2046 (như gw_display của Gateway)
     │       ├── board_sensors.c  # I2C0 (SDA 15, SCL 7) → SHT31, tự tìm 0x44/0x45
     │       ├── board_ir.c       # VS1838B (RMT RX + DMA, GPIO1) + LED IR 940 nm (RMT TX 38 kHz, GPIO2)
-    │       ├── board_loads.c    # relay đèn GPIO41 / quạt GPIO42 + ULN2003 IN1..IN4 = GPIO8/18/17/16
+    │       ├── board_loads.c    # relay đèn GPIO41 / quạt GPIO42 (ra header sang module relay rời)
     │       ├── board_led.c      # WS2812 GPIO40 (RMT TX), độ sáng theo menuconfig
     │       └── board_audio.c    # MAX98357A (I2S0: DIN 9, BCLK 10, LRC 11) + INMP441 (I2S1: 4/5/6, chưa gắn)
     ├── drivers/                 # phần cứng, chia theo THIẾT BỊ; chân GPIO truyền qua *_config_t
     │   ├── idf_component.yml    # lvgl/lvgl ~8.4.0 từ ESP Registry (cùng bản Gateway)
     │   ├── include/             # drv_bus.h, drv_sht3x.h, drv_aht20.h, drv_bh1750.h, drv_mic.h,
-    │   │                        # drv_speaker.h, drv_ir_nec.h, drv_ir_tx.h, drv_ir_rx.h, drv_relay.h, drv_stepper.h,
+    │   │                        # drv_speaker.h, drv_ir_nec.h, drv_ir_tx.h, drv_ir_rx.h, drv_relay.h,
     │   │                        # drv_ws2812.h, drv_ili9488.h, drv_xpt2046.h (cảm ứng), drv_display.h (LVGL)
-    │   └── src/{bus,sensors,audio,ir,relay,stepper,led,lcd,touch}/
+    │   └── src/{bus,sensors,audio,ir,relay,led,lcd,touch}/
     ├── lvgl__lvgl/              # LVGL 8.4.0 đặt sẵn như Gateway — gitignore (~99 MB), xem mục LVGL
     ├── services/                # NVS, đồng hồ, ESP-NOW, telemetry có HMAC, kho mã IR, trạng thái tải
     │   ├── Kconfig.projbuild    # menu "Node S3: services"
@@ -60,7 +59,7 @@ esp32_s3_firmware_node/
     │   └── src/
     └── ui/                      # giao diện LVGL (như components/ui của Gateway)
         ├── include/node_ui.h
-        ├── src/node_ui.c        # ô nhiệt độ/độ ẩm, 4 ô thiết bị nhận chạm, bảng Điều hòa, bảng Rèm cửa, kiểm tra cảm ứng
+        ├── src/node_ui.c        # ô nhiệt độ/độ ẩm, 3 ô thiết bị nhận chạm, bảng Điều hòa, kiểm tra cảm ứng
         └── fonts/               # node_font_vi_16/24.c (tiếng Việt có dấu) + gen_fonts.sh
 
 ../common/                       # dùng chung với Gateway/Camera
@@ -111,8 +110,7 @@ main ──► application ──► services ──► common/security_manager,
 | `drv_ir_tx` | LED IR 940 nm (RMT TX) | `drv_ir_tx_send_nec`, `drv_ir_tx_send_raw` | Sóng mang 38 kHz duty 33%, đổi được tần số theo từng mã |
 | `drv_ir_rx` | VS1838B (RMT RX) | `drv_ir_rx_receive` → chuỗi mark/space µs | 192 ký hiệu không DMA, bật `use_dma` để học mã điều hoà dài |
 | `drv_ir_nec` | Giao thức NEC | `drv_ir_nec_encode`, `drv_ir_nec_decode` | Cùng định dạng mark/space với TX/RX |
-| `drv_relay` | HF46F (1–8 kênh) | `drv_relay_set/toggle/get/all_off` | Tắt hết khi init, chặn đổi trạng thái nhanh hơn `min_switch_interval_ms` (Node đặt 500 ms) |
-| `drv_stepper` | Động cơ bước 4 pha 28BYJ-48 qua ULN2003 | `drv_stepper_move_to`, `_stop`, `_set_position`, `_position`, `_is_moving`, callback dừng | Nửa bước (8 pha, 4096 bước/vòng), đếm bằng esp_timer, không chặn task gọi; đang chạy đổi đích được; 32 bước đầu chạy chậm gấp đôi; dừng thì **ngắt dòng cuộn dây** |
+| `drv_relay` | Relay 1–8 kênh (Node: qua module relay rời có opto) | `drv_relay_set/toggle/get/all_off` | Tắt hết khi init, chặn đổi trạng thái nhanh hơn `min_switch_interval_ms` (Node đặt 500 ms) |
 | `drv_ws2812` | LED WS2812B/SK6812 (RMT TX) | `drv_ws2812_set`, `_show`, `_clear` | Copy encoder + chuỗi ký hiệu dựng sẵn (0,1 µs/tick), kèm mã reset 300 µs; không cần thư viện `led_strip` |
 | `drv_ili9488` | TFT 3.5" 320×480 SPI | `drv_ili9488_init`, `_panel` (esp_lcd), `_fill`, `_set_rotation`, `_set_backlight` | Cài theo `esp_lcd_panel_t`, tự đổi RGB565 → RGB666 (ILI9488 qua SPI không nhận 16 bit) |
 | `drv_xpt2046` | Cảm ứng điện trở XPT2046 (SPI) | `drv_xpt2046_init`, `_read` (điểm ảnh), `_read_raw` (số thô 12 bit) | Chung bus SPI với LCD, 2 MHz. Áp lực Z để nhận chạm, trung vị 5 lần đo, bỏ qua SPI khi T_IRQ cao. Hiệu chuẩn bằng số thô tại 4 mép + `swap_xy` |
@@ -127,12 +125,12 @@ main ──► application ──► services ──► common/security_manager,
 | `node_link` | ESP-NOW: dò kênh 1–13 (thử kênh cũ trước), heartbeat 30 s, PING xin giờ, nhận `CMD`, gửi `TELEMETRY`/`EVENT`/`CMD_ACK`, dò lại khi mất ack 3 lần | `node_link_start(cfg, {on_cmd, on_state})`, `_send_telemetry`, `_send_event`, `_send_cmd_ack` |
 | `node_telemetry` | Dựng body `TELEMETRY_V2` (`sn_timestamp`, `sn_ctr`, `sn_hmac`, `data`), ≤ 246 byte. Bộ đếm `sn_ctr` lấy từ `sm_counter_next` (`firmware/common/security_manager`, dùng chung với Gateway/Camera; thay `node_counter` cũ, cùng thuật toán và cùng sàn NVS `sec/ctr_floor`) | `node_telemetry_build`, `node_telemetry_send` |
 | `node_ir_store` | Lưu mã IR đã học (namespace `ir_codes`) | `node_ir_store_save/load/erase` |
-| `node_state_store` | Trạng thái tải giữ qua mất điện (namespace `loads`: `lamp`, `fan`, `cur_pos`, `cur_travel`) | `node_state_get/set_u8`, `node_state_get/set_i32` |
+| `node_state_store` | Trạng thái tải giữ qua mất điện (namespace `loads`: `lamp`, `fan`) | `node_state_get/set_u8` |
 
 Body khung ESP-NOW `TELEMETRY_V2` (`0x12`, giao thức v2 từ 2026-11-16; khung `0x10` cũ Gateway bỏ). `data` là **khoá cuối** của chuỗi JSON và **không có `sensor_id`** (Gateway biết node qua MAC/LMK); Gateway cắt đúng chuỗi byte `data` làm `data_raw`, thêm `sensor_id` và bọc lớp 2 thành envelope v2 gửi lên Server ([API_DESIGN](../../docs/API_DESIGN.md) §3, §11):
 
 ```json
-{"sn_timestamp":1762500000,"sn_ctr":1762500000123,"sn_hmac":"<64 hex>","data":{"temperature":28.4,"humidity":61.0,"ac":1,"ac_temp":26,"lamp":1,"fan":0,"curtain":45}}
+{"sn_timestamp":1762500000,"sn_ctr":1762500000123,"sn_hmac":"<64 hex>","data":{"temperature":28.4,"humidity":61.0,"ac":1,"ac_temp":26,"lamp":1,"fan":0}}
 ```
 
 Ý nghĩa từng trường: mục [Hợp đồng lệnh và telemetry](#hợp-đồng-lệnh-và-telemetry).
@@ -150,9 +148,8 @@ Body khung ESP-NOW `TELEMETRY_V2` (`0x12`, giao thức v2 từ 2026-11-16; khung
 | 7 | Lệnh có `ts` phải trong ±30 s so với giờ node. `CONFIG_NODE_CMD_REQUIRE_TS` bắt buộc mọi lệnh có `ts` (Gateway đã gửi `ts`, xem [Hợp đồng](#hợp-đồng-lệnh-và-telemetry)) | `node_link` |
 | 8 | `command_id` chỉ `[A-Za-z0-9_-]` ≤ 64, `action` chỉ `[a-z0-9_]` ≤ 32, tên trường đo và tên mã IR có kiểm ký tự; `device_id` từ NVS cũng kiểm trước khi ghép vào JSON | `node_link`, `node_telemetry`, `node_ir_store` |
 | 9 | Relay tắt hết khi khởi động (đặt mức trước khi bật output) rồi mới khôi phục trạng thái đã lưu (cách nhau 300 ms); chặn đóng/cắt nhanh hơn 500 ms; cảnh báo nếu dùng chân strapping | `drv_relay`, `node_switches` |
-| 10 | Rèm: cuộn dây động cơ không cấp điện lúc khởi động và khi dừng; có điện lại thì **không tự chạy**; lệnh chạy luôn bị chặn trong [0, hành trình] (chỉ nút Đóng / Mở giữ-để-chạy ở màn Hiệu chuẩn mới vượt, mỗi lần ≤ 1024 bước nên lỡ mất sự kiện thả tay vẫn tự dừng); đang hiệu chuẩn thì từ chối lệnh từ xa | `drv_stepper`, `node_curtain` |
-| 11 | Lệnh xếp hàng quá 2,5 s (Gateway đã báo hết giờ) bị bỏ, không đóng relay / chạy rèm / phát IR muộn | `node_switches`, `node_curtain`, `node_ac` |
-| 12 | OTA 2 slot + rollback; stack canary; driver WiFi không ghi cấu hình xuống NVS | `sdkconfig.defaults`, `partitions_node.csv` |
+| 10 | Lệnh xếp hàng quá 2,5 s (Gateway đã báo hết giờ) bị bỏ, không đóng relay / phát IR muộn | `node_switches`, `node_ac` |
+| 11 | OTA 2 slot + rollback; stack canary; driver WiFi không ghi cấu hình xuống NVS | `sdkconfig.defaults`, `partitions_node.csv` |
 
 **Chưa bật (cho bản production, đốt eFuse không đảo ngược được, làm khi đã ổn định):** Flash Encryption + Secure Boot v2, NVS Encryption (S3 dùng khoá HMAC trong eFuse), tắt JTAG và chế độ tải UART. Theo [Firmware](../../docs/firmware/EMBEDDED_ARCHITECTURE_ESP_IDF.md) và [Bảo mật](../../docs/SECURITY_ARCHITECTURE.md). Chưa có: ghép nối ECDH (`PAIR_*`), PMK chung, ký nội dung `data`.
 
@@ -202,38 +199,24 @@ Sau khi nạp, màn hình (ngang 480×320):
 │ ┌ Nhiệt độ ──────────────┐ ┌ Độ ẩm ───────────────────┐  │
 │ │  23.1               °C │ │  86                    % │  │
 │ └────────────────────────┘ └──────────────────────────┘  │
-│ ┌ Đèn            [══●] ┐ ┌ Quạt                 [●══] ┐  │  lưới 2×2, mỗi ô 1 công tắc gạt
-│ │                      │ │                            │  │  (nền xanh = đang bật/mở)
+│ ┌ Đèn            [══●] ┐ ┌ Quạt                 [●══] ┐  │  hàng 1: Đèn | Quạt, mỗi ô 1 công tắc gạt
+│ │                      │ │                            │  │  (nền xanh = đang bật)
 │ └──────────────────────┘ └────────────────────────────┘  │
-│ ┌ Rèm cửa         [══●] ┐ ┌ Điều hòa            [══●] ┐  │
-│ │ [  50%  ] [ 100%  ]   │ │ Đặt 26°C                  │  │
-│ └───────────────────────┘ └───────────────────────────┘  │
+│ ┌ Điều hòa                                      [══●] ┐  │  hàng 2: Điều hòa rộng hết hàng
+│ │ Đặt 26°C                                            │  │
+│ └─────────────────────────────────────────────────────┘  │
 │ (wifi)  Sẵn sàng                                         │  biểu tượng kết nối + dòng thông báo
 └──────────────────────────────────────────────────────────┘
 ```
 
 - **Tiêu đề**: "Living Room", ngày giờ (`--/--/----  --:--` khi chưa nối Gateway, vì Node lấy giờ từ Gateway), chấm **xanh** = đã nối Gateway, **vàng** = đang tìm, **đỏ** = chưa ghép nối.
-- **Công tắc**: Đèn, Quạt, Điều hòa = bật/tắt; Rèm = mở lại mức vừa dùng (mặc định 100 %) / đóng hẳn. Bấm 50 % / 100 % để chọn độ mở (nút đang có hiệu lực tô xanh dương). Ô không có chữ trạng thái — công tắc và nền xanh đã cho biết; chỉ Điều hòa hiện "Đặt 26°C" khi đang bật (khi rèm chạy, công tắc và nút mức đã theo mức đích). Công tắc luôn quay về trạng thái thật: thao tác bị từ chối (VD bấm quá nhanh) thì công tắc trả lại và dòng thông báo nói lý do. Chạm phần còn lại của ô Đèn / Quạt cũng bật/tắt; của ô **Rèm** mở bảng Rèm (thanh kéo, DỪNG, Hiệu chuẩn); của ô **Điều hòa** mở bảng Điều hòa.
+- **Công tắc**: Đèn, Quạt, Điều hòa = bật/tắt, đặt sát mép phải của ô (ô Điều hòa rộng hết hàng, công tắc vẫn sát phải). Ô không có chữ trạng thái — công tắc và nền xanh đã cho biết; chỉ Điều hòa hiện "Đặt 26°C" khi đang bật. Công tắc luôn quay về trạng thái thật: thao tác bị từ chối (VD bấm quá nhanh) thì công tắc trả lại và dòng thông báo nói lý do. Chạm phần còn lại của ô Đèn / Quạt cũng bật/tắt; của ô **Điều hòa** mở bảng Điều hòa.
 - **Dòng dưới cùng**: biểu tượng sóng cùng màu chấm kết nối (Node không vào WiFi nhà nên không có IP) + thông báo: "Sẵn sàng", việc vừa xảy ra trong 5 giây ("Lệnh từ xa: bật đèn", "Đèn: bấm quá nhanh…", "Điều hòa: chưa học mã 26°C"), lỗi cảm biến màu đỏ cho tới khi hết lỗi.
-- Ô của thiết bị tắt trong menuconfig: công tắc mờ, dòng phụ "Chưa lắp" (rèm chưa lắp thì ẩn thêm 2 nút mức).
+- Ô của thiết bị tắt trong menuconfig: công tắc mờ, dòng phụ "Chưa lắp".
 
 **Bảng Điều hòa** (chạm ô Điều hòa): công tắc **Nguồn**; nhiệt độ đặt cỡ lớn với nút **−** / **+** và **thanh kéo 16–30°C** (ngừng chỉnh 0,6 giây mới phát mã); nhiệt độ + độ ẩm phòng; nút **Học mã** mở lưới 16 ô (TẮT, 16..30°C, ô đã học có dấu ✓ nền xanh) — chạm ô để học, khi chờ remote có **thanh đếm ngược 10 giây** và ô nháy viền; giữ lâu ô đã học để phát thử. Mức nhiệt chưa học mã: số chuyển vàng, không gửi lệnh, dòng dưới hướng dẫn học. Chi tiết: [Học mã IR điều hòa](../../docs/guides/HOC_MA_IR_DIEU_HOA.md).
 
-**Bảng Rèm** (chạm phần còn lại của ô Rèm cửa; chỉ có khi rèm được bật trong menuconfig). Màn điều khiển: tiêu đề "Rèm cửa", nút **Hiệu chuẩn** (tô xanh dương khi chưa hiệu chuẩn) và **Quay lại**; số % mở cỡ lớn kèm trạng thái (Đang mở... / Đang đóng... / Đóng hẳn / Mở hẳn / Mở một phần / Chưa rõ vị trí) và nút **DỪNG**; **thanh kéo 0–100 %** (nhãn "0% Đóng", "50%", "Mở 100%"). Đang kéo thì số lớn hiện mức đang kéo, trạng thái "Thả tay để chạy" và rèm **chưa chạy**; **thả tay** mới gửi đúng 1 lệnh chạy tới mức đó (thả đúng mức hiện tại thì không gửi). Không kéo thì núm theo mức đích khi rèm đang chạy, theo vị trí khi đứng yên — lệnh từ web, Gateway hay công tắc ở trang chính cũng làm núm di chuyển. Dòng dưới: "Kéo thanh rồi thả tay, rèm sẽ chạy tới mức đó." hoặc, khi chưa hiệu chuẩn (màu vàng), "Chưa hiệu chuẩn, mức % có thể lệch: bấm Hiệu chuẩn." Bấm **Hiệu chuẩn** sang màn "Hiệu chuẩn rèm" (các bước ở mục [Hiệu chuẩn rèm](#hiệu-chuẩn-rèm-lần-đầu-lắp-hoặc-khi--bị-lệch)).
-
-```
- Màn điều khiển                              Màn "Hiệu chuẩn rèm"
-┌──────────────────────────────────┐      ┌──────────────────────────────────┐
-│ Rèm cửa  [Hiệu chuẩn]  [Quay lại]│      │ Hiệu chuẩn rèm        [Quay lại] │
-│     65 %            [ DỪNG ]     │      │ (1) Đóng hẳn  —  (2) Mở hẳn      │
-│     Đang mở...                   │      │ dòng hướng dẫn                   │
-│ ───────────●──────────────────── │      │ [ Đóng ]  [ Mở ]   giữ để chạy   │
-│ 0% Đóng       50%      Mở 100%   │      │ Vị trí 5120 / 20480 bước         │
-│ Kéo thanh rồi thả tay, ...       │      │ [ Lưu mốc đóng hẳn ]             │
-└──────────────────────────────────┘      └──────────────────────────────────┘
-```
-
-Trạng thái đẩy vào bằng `node_ui_set_device` (−1 chưa biết, 0 tắt, 1 bật), `node_ui_set_curtain`, `node_ui_set_ac_setpoint`, `node_ui_set_notice`, cùng quy ước khoá `lamp/fan/curtain/ac/ac_temp` mà trang Living Room của Gateway đọc.
+Trạng thái đẩy vào bằng `node_ui_set_device` (−1 chưa biết, 0 tắt, 1 bật), `node_ui_set_ac_setpoint`, `node_ui_set_notice`, cùng quy ước khoá `lamp/fan/ac/ac_temp` mà trang Living Room của Gateway đọc.
 
 ### Hiệu chuẩn cảm ứng (lần đầu lắp)
 
@@ -282,45 +265,39 @@ Hoạt động:
 | `CRC mismatch` thỉnh thoảng | Dây dài/nhiễu: dây ngắn lại, thêm trở kéo lên 4,7 kΩ |
 | Nhiệt độ cao hơn phòng 2–5 °C | Cảm biến đặt sát ESP32/ổn áp/đèn nền: đưa ra xa nguồn nhiệt |
 
-## Đèn, quạt, rèm cửa
+## Đèn, quạt
 
-### Đấu dây tải (chân trên PCB = mặc định menuconfig)
+### Đấu dây tải
 
-| Tải | Mạch | ESP32-S3 | Ghi chú |
-|---|---|---|---|
-| Đèn | Relay_1 HF46F 12 V, kích qua transistor (mức CAO = đóng) | GPIO41 | Tiếp điểm 10 A; tải 220 V: cầu chì, khoảng cách an toàn với mạch 3,3 V |
-| Quạt | Relay_2 HF46F 12 V | GPIO42 | |
-| Rèm | ULN2003 IN1 / IN2 / IN3 / IN4 → 28BYJ-48 5 V | GPIO8 / GPIO18 / GPIO17 / GPIO16 | Nguồn 5 V riêng cho động cơ (≥ 300 mA), chung GND với ESP32; không có công tắc hành trình |
+Đèn và quạt được đóng/cắt bằng **module relay rời 2 kênh 12 VDC** (2 × SRD-12VDC-SL-C, tiếp điểm 10 A; mỗi kênh có opto, transistor, LED báo và một jumper chọn mức kích S1, S2: Low – Com – High). PCB Node chỉ đưa hai chân GPIO ra header `Relay_1`, `Relay_2`; trên PCB không có relay, transistor kích hay diode dập.
+
+| Từ PCB Node / nguồn | Module relay | Tải |
+|---|---|---|
+| Header Relay_1 (GPIO41) | IN1 | Đèn, qua COM1–NO1 |
+| Header Relay_2 (GPIO42) | IN2 | Quạt, qua COM2–NO2 |
+| Nguồn 12 V / GND chung với PCB | DC+ / DC− | NC1, NC2 để trống |
+
+- Jumper S1, S2 đặt **High** (mức cao = đóng), khớp mặc định `NODE_RELAY_ACTIVE_HIGH=y`.
+- **Không đặt jumper Low khi nối thẳng GPIO**: mức của module tính theo nguồn 12 V, chân 3,3 V có thể không nhả được relay và 12 V có thể đẩy dòng ngược vào GPIO.
+- GPIO xuất 3,3 V. Hãng bán module không công bố mức này đủ kích ở chế độ High và dự án chưa có số đo: **cần thử trên mạch**. Relay đóng không chắc thì thêm mỗi kênh một transistor NPN (S8050/2N2222, trở nền 1 kΩ, trở kéo xuống 10 kΩ) giữa header và IN rồi chuyển jumper sang Low; firmware không đổi (GPIO cao = đóng).
+- GPIO41/42 là chân JTAG, trạng thái lúc reset không xác định: relay "tách" một cái khi cấp điện / nhấn reset thì thêm trở kéo xuống 10 kΩ từ chân header xuống GND.
+- Tiếp điểm tải nằm trên module, không nằm trên PCB. Tải 220 V: cầu chì, khoảng cách an toàn với mạch 3,3 V.
 
 menuconfig:
 - **Node S3: relay (đèn, quạt)** — bật/tắt, chân đèn/quạt, mức kích (mặc định CAO), khoảng cách tối thiểu giữa 2 lần đóng/cắt (500 ms).
-- **Node S3: rèm cửa (ULN2003 + động cơ bước)** — bật/tắt, 4 chân, thời gian 1 nửa bước (1000 µs ≈ 4 giây/vòng), đảo chiều, hành trình mặc định khi chưa hiệu chuẩn (20480 nửa bước = 5 vòng).
 - **Node S3: ứng dụng** → *Khôi phục trạng thái đèn, quạt khi có điện lại* (mặc định bật).
 
 ### Hoạt động
 
 - **Đèn, quạt** (`node_switches`): gạt công tắc / chạm ô; lệnh từ web/app đi Server → Gateway → Node, hoặc bấm trên màn hình Gateway (Gateway gửi thẳng xuống Node, không qua Server). Mỗi lần đổi: ô trên màn hình, lưu NVS, gửi telemetry ngay (Gateway + web cập nhật trong ~1 s, kể cả khi bấm trên Node). Khởi động: relay tắt hết rồi đóng lại theo trạng thái đã lưu, cách nhau 300 ms (log `lamp restored ON`). Đổi nhanh hơn 500 ms bị từ chối (log `switching too fast`, web báo lỗi).
-- **Rèm** (`node_curtain`): vị trí đếm theo nửa bước, 0 = ĐÓNG hẳn, hành trình = MỞ hẳn; lưu NVS 2 giây/lần khi đang chạy và ngay khi dừng; có điện lại thì **không tự chạy**. Trên ô: công tắc (bật = mở lại mức vừa dùng, tắt = đóng hẳn) + 2 nút **50% / 100%**; chạm phần còn lại của ô mở bảng Rèm: % mở + trạng thái, **thanh kéo 0–100 %** (kéo thì chưa chạy, thả tay mới gửi 1 lệnh chạy tới mức đó), nút **DỪNG** và nút **Hiệu chuẩn**. Lệnh từ xa ack ngay khi bắt đầu chạy (rèm chạy lâu hơn 3 s Gateway chờ); telemetry báo **mức đích** ngay lúc bắt đầu chạy (Gateway, web đổi màu ngay) và vị trí thật khi dừng. Động cơ ngắt điện khi đứng yên (hộp số giữ trục).
-
-### Hiệu chuẩn rèm (lần đầu lắp, hoặc khi % bị lệch)
-
-1. Chạm ô **Rèm cửa** (ngoài công tắc và 2 nút mức) để mở bảng Rèm, bấm **Hiệu chuẩn** (nút tô xanh dương khi rèm chưa hiệu chuẩn). Mỗi lần mở màn Hiệu chuẩn đều bắt đầu lại từ bước 1; thanh trên cùng hiện "(1) Đóng hẳn — (2) Mở hẳn" (bước đang làm xanh dương, bước xong có ✓ xanh lá).
-2. Bước 1: **giữ** nút **Đóng** tới khi rèm đóng hẳn (giữ là chạy, thả là dừng; đang hiệu chuẩn thì bỏ qua giới hạn hành trình vì rèm không có công tắc hành trình) → bấm **Lưu mốc đóng hẳn**.
-3. Bước 2: **giữ** nút **Mở** tới khi rèm mở hẳn → bấm **Lưu mốc mở hẳn**. Dòng "Vị trí N / M bước" cho biết vị trí đang đếm; thành công thì màn hình báo "Đã lưu hành trình N bước (khoảng X vòng)", giá trị lưu NVS và thay hành trình mặc định.
-4. Bấm **Xong** về màn điều khiển → thử thanh kéo, công tắc và các nút 50% / 100%.
-
-Lưu không được (rèm còn đang chạy; hành trình ngắn hơn 512 nửa bước) thì màn ở lại bước đó và dòng hướng dẫn báo lý do. Riêng mốc mở hẳn đã đặt nhưng không ghi được NVS: màn vẫn sang **Xong** (hành trình dùng được tới khi mất điện), dòng vàng báo mất điện sẽ phải hiệu chuẩn lại. **Quay lại** bất kỳ lúc nào để về màn điều khiển.
-
-Bấm MỞ mà rèm đóng lại: bật *Đảo chiều quay* trong menuconfig rồi hiệu chuẩn lại. Không có công tắc hành trình nên trượt bước (rèm nặng, kẹt) làm % lệch dần — chỉ lệch mốc đóng thì làm bước 1 (có **Lưu mốc đóng hẳn**) rồi bấm **Quay lại** (hành trình đã lưu giữ nguyên).
 
 | Hiện tượng | Kiểm |
 |---|---|
-| Log `relays not available` / `curtain motor not available` (LED đỏ nháy nhanh) | Chân trùng/không hợp lệ trong menuconfig |
-| Relay "tách" một cái lúc cấp điện / nhấn reset | GPIO41/42 là chân JTAG, trạng thái lúc reset không xác định: thêm trở kéo xuống 10 kΩ ở cực B/G của transistor kích relay |
-| Relay kêu nhưng tải không chạy | Dây tải vào tiếp điểm NO/COM, nguồn tải |
-| Động cơ rung/kêu mà không quay | Thứ tự IN1..IN4 (đổi chân trong menuconfig hoặc đổi dây), nguồn 5 V yếu, tăng *Thời gian 1 nửa bước* lên 2000–3000 |
-| LED trên module ULN2003 không nháy khi chạy | Chung GND, dây IN1..IN4 |
-| % sai sau khi mất điện giữa chừng | Lệch tối đa ~2 giây đường chạy: hiệu chuẩn lại mốc ĐÓNG |
+| Log `relays not available` (LED đỏ nháy nhanh) | Chân trùng/không hợp lệ trong menuconfig |
+| Relay "tách" một cái lúc cấp điện / nhấn reset | Trở kéo xuống 10 kΩ từ chân header Relay_1 / Relay_2 xuống GND (GPIO41/42 là chân JTAG, trạng thái lúc reset không xác định) |
+| Relay không đóng, hoặc đóng chập chờn | Jumper S1, S2 phải ở High. GPIO chỉ ra 3,3 V nên chưa chắc đủ kích (chưa đo): thêm transistor NPN mỗi kênh, chuyển jumper sang Low (mục [Đấu dây tải](#đấu-dây-tải)). Đừng đặt Low khi nối thẳng GPIO |
+| LED báo trên module không sáng | Nguồn 12 V vào DC+ / DC−, GND chung với PCB; dây từ header tới IN1 / IN2 |
+| LED báo sáng, relay kêu nhưng tải không chạy | Dây tải vào COM–NO (không phải NC), nguồn tải |
 
 ## LED debug (WS2812)
 
@@ -329,8 +306,7 @@ LED RGB WS2812 1 bóng ở **GPIO40** (`node_status_led`, task vẽ 50 ms/lần)
 | Màu (ưu tiên từ trên xuống) | Ý nghĩa |
 |---|---|
 | Trắng chớp ngắn | Nhận lệnh từ Gateway / gửi telemetry thành công |
-| Đỏ nháy nhanh (0,1 s) | Lỗi: không thấy / đọc lỗi SHT31, relay hoặc động cơ rèm không khởi tạo được — xem log |
-| Tím liền | Rèm đang chạy |
+| Đỏ nháy nhanh (0,1 s) | Lỗi: không thấy / đọc lỗi SHT31, relay không khởi tạo được — xem log |
 | Xanh dương liền | Đang khởi động |
 | Đỏ nháy chậm (1 s) | Chưa ghép nối Gateway (NVS thiếu identity / MAC Gateway / LMK) |
 | Vàng nháy (0,25 s) | Đang dò kênh tìm Gateway, hoặc đã thấy Gateway nhưng chưa có giờ |
@@ -340,7 +316,7 @@ LED không sáng: nguồn LED, chiều DIN/DOUT, trở 330 Ω nối tiếp DIN. 
 
 ## Loa MAX98357A và mic INMP441
 
-Loa qua ampli I2S **MAX98357A** (module 7 chân, I2S0 TX) phát âm báo khi bật/tắt đèn, quạt, rèm và âm khởi động — **bật mặc định**. Mic **INMP441** (I2S1 RX) viết sẵn nhưng **chưa gắn**, mặc định tắt. Đường code: `board_audio` (chân, khởi tạo) → `drv_speaker` / `drv_mic` → `node_audio` (task `audio` phát âm báo, không làm chậm relay / rèm / ack). Loa (2026-11-29, thay NS4168) **mới biên dịch, chưa nạp thử trên mạch**.
+Loa qua ampli I2S **MAX98357A** (module 7 chân, I2S0 TX) phát âm báo khi bật/tắt đèn, quạt và âm khởi động — **bật mặc định**. Mic **INMP441** (I2S1 RX) viết sẵn nhưng **chưa gắn**, mặc định tắt. Đường code: `board_audio` (chân, khởi tạo) → `drv_speaker` / `drv_mic` → `node_audio` (task `audio` phát âm báo, không làm chậm relay / ack). Loa (2026-11-29, thay NS4168) **mới biên dịch, chưa nạp thử trên mạch**.
 
 ### Đấu dây loa
 
@@ -348,7 +324,7 @@ Nối theo tên tín hiệu — thứ tự chân khác module NS4168 cũ:
 
 | Chân module | Nối tới | Ghi chú |
 |---|---|---|
-| VIN | 5 V | 2,5–5,5 V; ở 5 V ra ~3 W với loa 4 Ω, ~1,8 W với 8 Ω. Chung nguồn 5 V với động cơ rèm thì thêm tụ 220–470 µF + 100 nF sát VIN–GND |
+| VIN | 5 V | 2,5–5,5 V; ở 5 V ra ~3 W với loa 4 Ω, ~1,8 W với 8 Ω. Thêm tụ 220–470 µF + 100 nF sát VIN–GND |
 | GND | GND chung ESP32 | |
 | LRC | GPIO11 (net LRCLK) | Tín hiệu 3,3 V của ESP32 nối thẳng được |
 | BCLK | GPIO10 (net BCLK) | |
@@ -364,15 +340,15 @@ Firmware phát PCM 16 bit mono, cùng mẫu lên cả 2 khe I2S (BCLK = 32 × fs
 | Âm | Khi nào | Nốt (Hz, ms) |
 |---|---|---|
 | Khởi động (`NODE_AUDIO_BEEP_BOOT`) | 1 lần cuối `node_app_start` (sau màn hình, ESP-NOW, khôi phục đèn/quạt; không chờ Gateway) | (1047, 80) (1319, 80) (1568, 80) |
-| Bật (`NODE_AUDIO_BEEP_ON`) | Đèn, quạt bật; rèm bắt đầu mở — bấm trên Node, lệnh web/app, màn hình Gateway | (1047, 60) (1568, 80) |
-| Tắt (`NODE_AUDIO_BEEP_OFF`) | Đèn, quạt tắt; rèm bắt đầu đóng | (1568, 60) (1047, 80) |
-| Lỗi (`NODE_AUDIO_BEEP_ERROR`) | Bấm lại trong 0,5 s; relay / động cơ rèm lỗi | (660, 110) (lặng, 70) (660, 110) |
+| Bật (`NODE_AUDIO_BEEP_ON`) | Đèn, quạt bật — bấm trên Node, lệnh web/app, màn hình Gateway | (1047, 60) (1568, 80) |
+| Tắt (`NODE_AUDIO_BEEP_OFF`) | Đèn, quạt tắt | (1568, 60) (1047, 80) |
+| Lỗi (`NODE_AUDIO_BEEP_ERROR`) | Bấm lại trong 0,5 s; relay lỗi | (660, 110) (lặng, 70) (660, 110) |
 
 Khôi phục đèn/quạt lúc khởi động không bíp. Điều hòa không bíp (máy lạnh tự kêu khi nhận mã).
 
 ### Cấu hình
 
-menuconfig **Node S3: âm thanh (loa MAX98357A + mic INMP441)**: *Bật loa* (bật), chân BCLK 10 / LRC 11 / DIN 9, *SD* (-1 = để trống), âm lượng 60 %, *Bật mic INMP441* (tắt — chưa gắn) + chân SCK 4 / WS 5 / SD 6, tần số lấy mẫu 16 kHz. **Node S3: ứng dụng**: *Bíp khi bật/tắt đèn, quạt, rèm* (bật), *Phát âm báo khi khởi động xong* (bật), *[Thử mic]…* (chỉ khi bật mic).
+menuconfig **Node S3: âm thanh (loa MAX98357A + mic INMP441)**: *Bật loa* (bật), chân BCLK 10 / LRC 11 / DIN 9, *SD* (-1 = để trống), âm lượng 60 %, *Bật mic INMP441* (tắt — chưa gắn) + chân SCK 4 / WS 5 / SD 6, tần số lấy mẫu 16 kHz. **Node S3: ứng dụng**: *Bíp khi bật/tắt đèn, quạt* (bật), *Phát âm báo khi khởi động xong* (bật), *[Thử mic]…* (chỉ khi bật mic).
 
 Đổi tên 2026-11-29: `NODE_AUDIO_ENABLE` (chung mic + loa, mặc định tắt) → `NODE_SPK_ENABLE` + `NODE_MIC_ENABLE`; `NODE_SPK_PIN_CTRL` → `NODE_SPK_PIN_SD`. Có `sdkconfig` cũ: chạy `idf.py reconfigure build`, kiểm `findstr NODE_SPK sdkconfig` thấy `CONFIG_NODE_SPK_ENABLE=y` (giá trị cũ của `NODE_AUDIO_ENABLE` không chuyển sang, tên mới nhận mặc định bật).
 
@@ -405,10 +381,10 @@ Module **ESP32-S3-WROOM-1 N16R8**. Chân nào cũng chỉnh được trong menuc
 | 6 | IO6 | MIC_SD | INMP441 SD (chưa gắn) | I2S1 | âm thanh |
 | 7 | IO7 | SCL | SHT31 | I2C0 | cảm biến I2C |
 | 8 | IO15 | SDA | SHT31 | I2C0 | cảm biến I2C |
-| 9 | IO16 | IN4 | ULN2003 | GPIO | rèm cửa |
-| 10 | IO17 | IN3 | ULN2003 | GPIO | rèm cửa |
-| 11 | IO18 | IN2 | ULN2003 | GPIO | rèm cửa |
-| 12 | IO8 | IN1 | ULN2003 | GPIO | rèm cửa |
+| 9 | IO16 | — | để trống | — | — |
+| 10 | IO17 | — | để trống | — | — |
+| 11 | IO18 | — | để trống | — | — |
+| 12 | IO8 | — | để trống | — | — |
 | 17 | IO9 | DIN | MAX98357A DIN | I2S0 | âm thanh |
 | 18 | IO10 | BCLK | MAX98357A BCLK | I2S0 | âm thanh |
 | 19 | IO11 | LRCLK | MAX98357A LRC | I2S0 | âm thanh |
@@ -421,28 +397,27 @@ Module **ESP32-S3-WROOM-1 N16R8**. Chân nào cũng chỉnh được trong menuc
 | 31 | IO38 | LCD_RESET | LCD RESET | GPIO | màn hình |
 | 32 | IO39 | LCD_CS | LCD CS | SPI2 | màn hình |
 | 33 | IO40 | RGB | WS2812 DIN | RMT TX | LED debug |
-| 34 | IO41 | Relay_1 | Đèn | GPIO | relay |
-| 35 | IO42 | Relay_2 | Quạt | GPIO | relay |
+| 34 | IO41 | Relay_1 | Đèn (header → IN1 của module relay) | GPIO | relay |
+| 35 | IO42 | Relay_2 | Quạt (header → IN2 của module relay) | GPIO | relay |
 | 38 | IO2 | IR_TX | LED IR 940 nm | RMT TX | hồng ngoại |
 | 39 | IO1 | IR_RX | VS1838B | RMT RX | hồng ngoại |
 | 36 / 37 | IO44 / IO43 | RXD0 / TXD0 | UART0 (ra header) | — | — |
 | 27 | IO0 | GPIO0 | nút BOOT | — | — |
 
-Không dùng: IO19/IO20 (USB native — nạp + log), IO35–37 (PSRAM Octal), IO3/IO45/IO46 (strapping, để trống). PCB **không còn GPIO trống**: cảm biến I2C mới (BH1750, AHT20…) nối chung SDA 15 / SCL 7.
+Không dùng: IO19/IO20 (USB native — nạp + log), IO35–37 (PSRAM Octal), IO3/IO45/IO46 (strapping, để trống). Còn 4 GPIO trống dùng được cho việc khác: IO8, IO16, IO17, IO18. Cảm biến I2C mới (BH1750, AHT20…) nối chung SDA 15 / SCL 7.
 
-Ngoại vi đã dùng: RMT TX 3/4 khối (LED IR 2 khối, WS2812 1 khối), RMT RX 1 kênh + DMA (VS1838B), I2S0 (loa, bật mặc định), I2S1 (mic, khi bật), SPI2, I2C0, LEDC timer 0 kênh 0, esp_timer (tick LVGL 2 ms, nhịp động cơ bước).
+Ngoại vi đã dùng: RMT TX 3/4 khối (LED IR 2 khối, WS2812 1 khối), RMT RX 1 kênh + DMA (VS1838B), I2S0 (loa, bật mặc định), I2S1 (mic, khi bật), SPI2, I2C0, LEDC timer 0 kênh 0, esp_timer (tick LVGL 2 ms).
 
 ## Ghi chú phần cứng
 
 | Thiết bị | Lưu ý |
 |---|---|
-| HF46F 12 V | Cuộn ~30 mA lấy từ nguồn 12 V, kích qua transistor (GPIO mức cao = đóng) + diode dập song song cuộn + điện trở kéo xuống ở cực B/G. Tải 220 V: cầu chì, khoảng cách an toàn giữa đường 220 V và mạch 3,3 V |
-| ULN2003 + 28BYJ-48 5 V | Nguồn 5 V riêng ≥ 300 mA (nửa bước có lúc 2 cuộn cùng cấp điện, ~240 mA), chung GND với ESP32. Không có công tắc hành trình: vị trí là số bước đếm |
+| Module relay 2 kênh 12 V (SRD-12VDC-SL-C, 10 A) | Cấp 12 V vào DC+ / DC−, GND chung với PCB; header Relay_1 / Relay_2 nối IN1 / IN2; jumper S1, S2 = High (mức cao = đóng); NC1, NC2 để trống. GPIO xuất 3,3 V, hãng không công bố mức này đủ kích ở chế độ High và chưa có số đo: cần thử trên mạch (không đủ thì thêm NPN, mục [Đèn, quạt](#đèn-quạt)). Tải 220 V: cầu chì, khoảng cách an toàn giữa đường 220 V và mạch 3,3 V |
 | WS2812 | Trở 330 Ω nối tiếp DIN, tụ 100 nF–10 µF ở chân nguồn LED |
 | LED IR 940 nm | Xung ~100 mA để phát xa: kích qua transistor, điện trở hạn dòng theo nguồn (VD 5 V → 22–47 Ω) |
 | VS1838B | Cấp **3,3 V** (cấp 5 V thì ngõ ra lên 5 V, quá áp chân S3). RC 100 Ω + 4,7 µF ở chân nguồn |
 | INMP441 (chưa gắn) | 3,3 V; L/R nối GND → kênh trái (mặc định driver) |
-| MAX98357A | VIN 5 V; chung nguồn 5 V với động cơ rèm thì thêm tụ 220–470 µF + 100 nF sát VIN–GND. SD + GAIN để trống = ampli luôn bật, 9 dB; lúc im lặng firmware gửi mẫu 0. Loa 4–8 Ω nối 2 cọc, không nối cực loa xuống GND |
+| MAX98357A | VIN 5 V; thêm tụ 220–470 µF + 100 nF sát VIN–GND. SD + GAIN để trống = ampli luôn bật, 9 dB; lúc im lặng firmware gửi mẫu 0. Loa 4–8 Ω nối 2 cọc, không nối cực loa xuống GND |
 | ILI9488 + XPT2046 | Không nối SDO của LCD vào bus; MISO chỉ nối T_DO. Đèn nền 60–100 mA: module thường có sẵn transistor ở chân LED, nếu không thì tự kích qua transistor |
 | I2C | Trở kéo lên 4,7 kΩ (module cảm biến thường có sẵn — nhiều module cùng bus thì trở song song, kiểm lại) |
 
@@ -450,7 +425,7 @@ Ngoại vi đã dùng: RMT TX 3/4 khối (LED IR 2 khối, WS2812 1 khối), RMT
 
 1. Chân + khởi tạo driver vào `components/board/` (`Kconfig.projbuild` + `board_*.c`) — chỗ **duy nhất** có số chân; application không include driver.
 2. Logic vào một module riêng trong `components/application/` như `node_switches`: task + hàng đợi, nhận lệnh từ `on_cmd` của `node_app.c` theo `params.target` (ack ≤ 3 s), đẩy trạng thái lên `node_ui`, cờ `*_take_changed` để `report_tick` gửi telemetry ngay.
-3. Trường telemetry mới: thêm vào `add_*` trong `node_app.c` — kiểm tổng gói ≤ 246 byte (gói thường hiện ~230 byte với `device_id` 14 ký tự; thiếu chỗ thì tách gói như `ac_codes`).
+3. Trường telemetry mới: thêm vào `add_*` trong `node_app.c` — kiểm tổng gói ≤ 246 byte (gói thường hiện ~215 byte với `device_id` 14 ký tự; thiếu chỗ thì tách gói như `ac_codes`).
 4. Điều khiển tại chỗ: callback từ `ui` lên application (`node_ui_set_*_callbacks`), `ui` không gọi thẳng driver. Mọi lời gọi `lv_*` ngoài task LVGL phải nằm giữa `drv_display_lock(-1)` / `drv_display_unlock()`.
 
 ## LVGL
@@ -475,9 +450,9 @@ idf.py build
 
 Có sẵn `components/lvgl__lvgl/` thì build không cần mạng. Chưa có (máy mới clone) thì lần build đầu cần Internet để tải LVGL (mục [LVGL](#lvgl)).
 
-Sau khi kéo code có menu mới (relay, rèm, LED, âm thanh — 2026-11-13; âm thanh tách loa / mic, loa bật — 2026-11-29) mà đã có `sdkconfig` cũ: chạy `idf.py reconfigure build` để các tuỳ chọn mới vào `sdkconfig` với giá trị mặc định theo PCB (kiểm lại: `findstr NODE_RELAY sdkconfig`, `findstr NODE_SPK sdkconfig` phải có `CONFIG_NODE_SPK_ENABLE=y`).
+Sau khi kéo code có menu mới (relay, LED, âm thanh — 2026-11-13; âm thanh tách loa / mic, loa bật — 2026-11-29) mà đã có `sdkconfig` cũ: chạy `idf.py reconfigure build` để các tuỳ chọn mới vào `sdkconfig` với giá trị mặc định theo PCB (kiểm lại: `findstr NODE_RELAY sdkconfig`, `findstr NODE_SPK sdkconfig` phải có `CONFIG_NODE_SPK_ENABLE=y`).
 
-Đổi tuỳ chọn không bí mật: `idf.py menuconfig` → các menu *Node S3: …* (màn hình, cảm biến I2C, hồng ngoại, relay, rèm cửa, LED debug, âm thanh, services, ứng dụng); LVGL ở *Component config → LVGL configuration*.
+Đổi tuỳ chọn không bí mật: `idf.py menuconfig` → các menu *Node S3: …* (màn hình, cảm biến I2C, hồng ngoại, relay, LED debug, âm thanh, services, ứng dụng); LVGL ở *Component config → LVGL configuration*.
 
 ## Ghép nối Gateway (nạp NVS, giai đoạn dev)
 
@@ -523,10 +498,9 @@ Server gửi lệnh tới UID `<node_id>-<target>` (topic `home/<home_id>/gatewa
 | `target` | `action` | Ack |
 |---|---|---|
 | `lamp`, `fan` | `turn_on`, `turn_off`, `toggle` | Sau khi đóng/cắt relay, `power` = trạng thái mới. Lỗi nếu đổi nhanh hơn 500 ms |
-| `curtain` | `turn_on` (mở hẳn), `turn_off` (đóng hẳn), `toggle`, `stop`, `set_pos_<0..100>` | **Ngay khi bắt đầu chạy**, `power` = đích > 0 (mở). Lỗi khi đang hiệu chuẩn trên màn hình |
 | `ac` | `turn_on`, `turn_off`, `set_temp_<16..30>`, `learn_off`, `learn_t<16..30>` | Sau khi phát / học xong ([Học mã IR điều hòa](../../docs/guides/HOC_MA_IR_DIEU_HOA.md)) |
 
-Backend hiện gửi `turn_on`/`turn_off` (cộng `set_temp_*`, `learn_*` cho điều hòa); `toggle`, `stop`, `set_pos_*` Node nhận sẵn cho tính năng sau. Lệnh không có `target`, `target` lạ, hoặc tải tắt trong menuconfig → ack lỗi ngay.
+Backend hiện gửi `turn_on`/`turn_off` (cộng `set_temp_*`, `learn_*` cho điều hòa); `toggle` Node nhận sẵn cho tính năng sau. Lệnh không có `target`, `target` lạ, hoặc tải tắt trong menuconfig → ack lỗi ngay.
 
 TELEMETRY_V2 (`data` của body, ký HMAC lớp 1 — chữ ký v2 phủ cả `data`):
 
@@ -535,24 +509,21 @@ TELEMETRY_V2 (`data` của body, ký HMAC lớp 1 — chữ ký v2 phủ cả `d
 | `temperature`, `humidity` | °C, %RH (1 số lẻ) | SHT31 đọc được trong 6 giây gần nhất |
 | `ac`, `ac_temp` | 0/1, 16..30 | Đã phát mã IR từ lúc khởi động (trước đó chưa biết điều hòa đang ra sao) |
 | `lamp`, `fan` | 0/1 | Relay bật trong menuconfig |
-| `curtain` | 0 = đóng hẳn, 2..100 = % mở | Rèm bật trong menuconfig (1 % làm tròn lên 2 vì Gateway hiểu 1 là "mở"). Đang chạy: gửi **mức đích** (gửi ngay khi nhận lệnh, để Gateway/web đổi trạng thái không chờ rèm chạy xong; không gửi vị trí giữa chừng nên web không nhảy mở/đóng qua lại); dừng xong gửi ngay vị trí thật |
-| `ac_codes` | bitmask 0..65535 mã IR đã học | **Gói riêng** (số đo + `ac`, `ac_temp`, `ac_codes`; không có `lamp/fan/curtain`): khi đổi, ngay sau khi nối Gateway, rồi 10 phút/lần |
+| `ac_codes` | bitmask 0..65535 mã IR đã học | **Gói riêng** (số đo + `ac`, `ac_temp`, `ac_codes`; không có `lamp/fan`): khi đổi, ngay sau khi nối Gateway, rồi 10 phút/lần |
 
-Gói thường ~230 byte với `device_id` 14 ký tự (giới hạn 246 byte/khung ESP-NOW) — **`device_id` của Node phải ≤ 30 ký tự**, dài hơn thì gói bị từ chối (log `telemetry exceeds one ESP-NOW frame`) và cả 4 thiết bị con thành offline trên Server. Gửi mỗi `CONFIG_NODE_APP_TELEMETRY_INTERVAL_S` (10 s) và **ngay khi tải đổi trạng thái** (kể cả bấm trên màn hình Node). Gateway chỉ cập nhật trường có mặt; Backend (`telemetry/domain/ingest-common.ts`, chung đường MQTT và HTTP) đồng bộ `power_state` của `<node>-lamp|fan|curtain|ac` (rèm: mở = bật) và tính online của chúng theo gói này.
+Gói thường ~215 byte với `device_id` 14 ký tự (giới hạn 246 byte/khung ESP-NOW) — **`device_id` của Node phải ≤ 30 ký tự**, dài hơn thì gói bị từ chối (log `telemetry exceeds one ESP-NOW frame`) và cả 3 thiết bị con thành offline trên Server. Gửi mỗi `CONFIG_NODE_APP_TELEMETRY_INTERVAL_S` (10 s) và **ngay khi tải đổi trạng thái** (kể cả bấm trên màn hình Node). Gateway chỉ cập nhật trường có mặt; Backend (`telemetry/domain/ingest-common.ts`, chung đường MQTT và HTTP) đồng bộ `power_state` của `<node>-lamp|fan|ac` và tính online của chúng theo gói này.
 
 Còn mở:
 - Gateway đã gửi `ts` trong mọi `CMD`: có thể bật `CONFIG_NODE_CMD_REQUIRE_TS` (menuconfig *Node S3: services*) để từ chối lệnh không có `ts`.
-- Web có 3 nút rèm Đóng / 50% / 100% (`set_pos_<N>`, backend lưu `devices.curtain_pos`); app Mobile vẫn chỉ Mở/Đóng.
 
 ## Chạy thử trên mạch (sau khi nạp)
 
 1. `idf.py reconfigure build`, rồi `idf.py -p COM8 flash monitor`. Không cần nạp lại NVS (namespace `loads` tự tạo).
-2. Log khởi động có: `drv_ws2812: 1 LED(s) on GPIO 40`, `board_loads: relays: lamp GPIO 41, fan GPIO 42 (active high)`, `drv_stepper: ULN2003 on GPIO 8/18/17/16, 1000 us per half-step`, `node_curtain: curtain at 0% (...)`, `board_audio: speaker MAX98357A on I2S0: BCLK 10, LRC 11, DIN 9, SD not connected (amp always on)`, `node_audio: audio ready: speaker ok, mic off, 16000 Hz`. LED: xanh dương → vàng nháy → xanh lá. Khởi động xong nghe 3 nốt đi lên.
+2. Log khởi động có: `drv_ws2812: 1 LED(s) on GPIO 40`, `board_loads: relays: lamp GPIO 41, fan GPIO 42 (active high)`, `board_audio: speaker MAX98357A on I2S0: BCLK 10, LRC 11, DIN 9, SD not connected (amp always on)`, `node_audio: audio ready: speaker ok, mic off, 16000 Hz`. LED: xanh dương → vàng nháy → xanh lá. Khởi động xong nghe 3 nốt đi lên.
 3. Cấp điện / nhấn reset: relay không "tách".
 4. Gạt công tắc **Đèn**: relay đóng, ô chuyển nền xanh, log `node_cmd: [2] lamp -> ON (relay switched)   [screen]`, trang Living Room của Gateway đổi theo trong ~1 s. Tương tự **Quạt**. Bật nghe 2 nốt đi lên, tắt nghe 2 nốt đi xuống; gạt lại trong 0,5 s nghe "bíp-bíp".
 5. Bật đèn → rút điện → cắm lại: đèn sáng lại, log `lamp restored ON`.
-6. Rèm: hiệu chuẩn 2 bước (mục trên) → công tắc, 50% / 100%; trên bảng Rèm kéo thanh rồi thả tay (rèm chỉ chạy khi thả, núm theo mức đích), DỪNG giữa chừng; LED tím khi chạy. Rút điện khi đang chạy → cắm lại → % gần đúng chỗ dừng.
-7. Từ web (backend đã chạy migration `set_node_appliances_real_2026_11`): bật/tắt Đèn, Quạt, rèm Đóng / 50% / 100% → Node chạy, web báo thành công, LED chớp trắng, log hiện đủ 4 dòng `node_cmd` (mục [Theo dõi lệnh trên terminal](#theo-dõi-lệnh-trên-terminal)). Bấm trên Node → web tự cập nhật.
+6. Từ web (backend đã đăng ký đủ 3 thiết bị con `-lamp`, `-fan`, `-ac` của Node): bật/tắt Đèn, Quạt → Node chạy, web báo thành công, LED chớp trắng, log hiện đủ 4 dòng `node_cmd` (mục [Theo dõi lệnh trên terminal](#theo-dõi-lệnh-trên-terminal)). Bấm trên Node → web tự cập nhật.
 
 ## Theo dõi lệnh trên terminal
 
@@ -568,15 +539,15 @@ Bỏ `--print-filter` thì thấy toàn bộ log như cũ. Bấm một nút trê
 I (51234) node_cmd: [1] recv from server: target=lamp action=turn_on   (cmd 3f2a9c1e-...)
 I (51236) node_cmd: [2] lamp -> ON (relay switched)   [remote]
 I (51241) node_cmd: [3] ack OK power=ON -> gateway, 7 ms after receive   (cmd 3f2a9c1e-...)
-I (51420) node_cmd: [4] state -> gateway: temperature=28.4 humidity=61.0 lamp=1 fan=0 curtain=0
+I (51420) node_cmd: [4] state -> gateway: temperature=28.4 humidity=61.0 lamp=1 fan=0
 ```
 
 | Bước | In ở | Ý nghĩa |
 |---|---|---|
 | `[1] recv from server` / `recv from gateway screen` | `node_app` (`on_cmd`) | Lệnh đã tới Node, kèm `target`, `action`, `command_id`. `server` = từ web/app (Server → Gateway → ESP-NOW, id là UUID, trùng với backend / log Gateway); `gateway screen` = bấm trên màn hình Gateway (id `gw-…`, Server không có bản ghi lệnh này) |
-| `[2] …` | `node_switches`, `node_curtain`, `node_ac` | Node làm gì: đóng/cắt relay, rèm chạy từ % nào tới % nào, phát mã IR. Đuôi `[remote]` = lệnh đến qua ESP-NOW (web/app hoặc màn hình Gateway), `[screen]` = bấm trên màn hình Node (không có bước 1 và 3). Rèm in thêm `[2] curtain stopped at N%` khi dừng |
+| `[2] …` | `node_switches`, `node_ac` | Node làm gì: đóng/cắt relay, phát mã IR. Đuôi `[remote]` = lệnh đến qua ESP-NOW (web/app hoặc màn hình Gateway), `[screen]` = bấm trên màn hình Node (không có bước 1 và 3). |
 | `[3] ack …` | `node_link` | Kết quả gửi lại Gateway: `OK`/`ERROR`, `power`, số ms từ lúc nhận lệnh. Dòng cảnh báo `NOT delivered to gateway` = Node làm xong nhưng Gateway không nhận ack → web sẽ báo hết giờ |
-| `[4] state -> gateway` | `node_app` (task report) | Gói TELEMETRY báo trạng thái mới (web và màn hình Gateway cập nhật theo gói này). Rèm: bước 4 chỉ có sau khi rèm dừng |
+| `[4] state -> gateway` | `node_app` (task report) | Gói TELEMETRY báo trạng thái mới (web và màn hình Gateway cập nhật theo gói này). |
 
 Dòng màu vàng (W) của `node_cmd` cho biết vì sao lệnh không chạy:
 
@@ -585,7 +556,6 @@ Dòng màu vàng (W) của `node_cmd` cho biết vì sao lệnh không chạy:
 | `[2] target=… NOT accepted` | `target` lạ, tải tắt trong menuconfig, hoặc hàng đợi đầy |
 | `[2] lamp -> ON REFUSED: switching too fast` | Bấm lại trong vòng 0,5 giây |
 | `[2] … DROPPED: waited too long in queue` | Lệnh xếp hàng quá 2,5 giây (VD sau lúc học mã IR) — Gateway đã báo hết giờ nên Node bỏ |
-| `[2] curtain … REJECTED: curtain is being calibrated on the screen` | Đang giữ nút Đóng / Mở ở màn Hiệu chuẩn |
 | `[2] ac … FAILED: IR code not learned yet or IR send error` | Chưa học mã cho mức nhiệt đó |
 | `node_link: duplicate CMD …` | Gateway gửi lại cùng `command_id`: Node không làm lại, chỉ gửi lại ack cũ |
 

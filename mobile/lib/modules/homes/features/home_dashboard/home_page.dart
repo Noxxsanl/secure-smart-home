@@ -224,8 +224,8 @@ class _HomeContent extends ConsumerWidget {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: relays.length,
-            // Fixed height: a curtain tile carries three level buttons and an
-            // air-conditioner tile a set-point row under the name.
+            // Fixed height: an air-conditioner tile carries a set-point row
+            // under the name.
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               mainAxisSpacing: 16,

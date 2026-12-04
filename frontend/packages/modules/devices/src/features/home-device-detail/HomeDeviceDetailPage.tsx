@@ -11,12 +11,10 @@ import { renameDevice, useDevice } from "../../api/portalDevices.api";
 import { permissionsFor } from "@shh/auth";
 import DeviceIcon, { CATEGORY_LABELS } from "../../ui/DeviceIcon";
 import DeviceReading from "../../ui/DeviceReading";
-import OpenCloseButtons from "../../ui/OpenCloseButtons";
 import { useDevicePower } from "../../api/useDevicePower";
 import AcControlPanel from "../../ui/AcControlPanel";
 import { useAcLearn } from "../../api/useAcLearn";
 import { APPLIANCE_TEXT, applianceKind, isAirConditioner } from "../../model/appliance";
-import { curtainStatusText } from "../../model/curtain";
 
 // Đường dẫn /devices/abc không phải số → coi như không tìm thấy, không gọi API.
 const NOT_FOUND = new FetchError(404, { error: "NOT_FOUND" });
@@ -35,17 +33,17 @@ type HomeDeviceDetailPageProps = {
   renderTelemetry?: (props: { deviceId: number; deviceName: string }) => React.ReactNode;
   /** Camera — app ghép `HomeCameraLive` (xem trực tiếp) + `HomeCameraSnapshots` (ảnh chụp); cùng module, feature khác nên đi qua slot. */
   renderCamera?: (props: { deviceId: number; deviceName: string }) => React.ReactNode;
-  /** Hẹn giờ một lần — app ghép `DeviceSchedule` của @shh/automation; chỉ với relay đèn/quạt/rèm/điều hoà mà tài khoản điều khiển được. */
+  /** Hẹn giờ một lần — app ghép `DeviceSchedule` của @shh/automation; chỉ với relay đèn/quạt/điều hoà mà tài khoản điều khiển được. */
   renderSchedule?: (props: HomeDeviceScheduleSlotProps) => React.ReactNode;
 };
 
 export type HomeDeviceScheduleSlotProps = {
   deviceId: number;
   deviceName: string;
-  appliance: "lamp" | "fan" | "curtain" | "ac" | null;
+  appliance: "lamp" | "fan" | "ac" | null;
 };
 
-const SCHEDULABLE_APPLIANCES = ["lamp", "fan", "curtain", "ac"] as const;
+const SCHEDULABLE_APPLIANCES = ["lamp", "fan", "ac"] as const;
 
 // GET /devices/:id (polling 5 s); lịch sử số đo của cảm biến do slot `renderTelemetry` hiển thị.
 export default function DeviceDetailPage({ renderTelemetry, renderCamera, renderSchedule }: HomeDeviceDetailPageProps) {
@@ -155,25 +153,19 @@ export default function DeviceDetailPage({ renderTelemetry, renderCamera, render
         {isRelay && !acPanel && (
           <div className="mt-5 flex items-center justify-between gap-4 rounded border border-gray-100 dark:border-slate-700 px-4 py-3">
             <div>
-              <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
-                {kind === "curtain" ? curtainStatusText(power.curtainPosOf(device), power.powerOf(device)) : on ? words.on : words.off}
-              </p>
+              <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">{on ? words.on : words.off}</p>
               <p className="text-xs text-gray-400 dark:text-slate-500">
                 {power.isPending(device)
                   ? "Đang chờ thiết bị xác nhận…"
-                  : (blockedReason ?? (kind === "curtain" ? "Chọn Đóng, 50% hoặc 100% để điều khiển rèm" : "Bấm công tắc để bật/tắt"))}
+                  : (blockedReason ?? "Bấm công tắc để bật/tắt")}
               </p>
             </div>
-            {kind === "curtain" ? (
-              <OpenCloseButtons device={device} power={power} size="lg" />
-            ) : (
-              <Switch
-                checked={on}
-                disabled={!power.canToggle(device)}
-                onChange={() => power.toggle(device)}
-                label={`${on ? words.turnOff : words.turnOn} ${device.device_name}`}
-              />
-            )}
+            <Switch
+              checked={on}
+              disabled={!power.canToggle(device)}
+              onChange={() => power.toggle(device)}
+              label={`${on ? words.turnOff : words.turnOn} ${device.device_name}`}
+            />
           </div>
         )}
 

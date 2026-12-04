@@ -13,7 +13,6 @@ from ..planner.context import RefMap
 from ..planner.schemas import PlanStep, ProposedPlan
 
 MAX_STEPS = 10
-ALLOWED_POSITIONS = (0, 50, 100)
 TEMP_RANGE = (16, 30)
 MAX_AFTER_MINUTES = 10080
 
@@ -24,7 +23,7 @@ GUARD_MESSAGES: dict[str, str] = {
     "UNKNOWN_DEVICE": "Mình không tìm thấy thiết bị bạn nói trong nhà này.",
     "CANNOT_CONTROL": "Bạn chưa có quyền điều khiển {name}. Nhờ chủ nhà cấp quyền nhé.",
     "ACTION_NOT_ALLOWED": "{name} không hỗ trợ thao tác này.",
-    "INVALID_ARGUMENT": "Giá trị cho {name} chưa hợp lệ (điều hoà 16–30°C, rèm 0/50/100%).",
+    "INVALID_ARGUMENT": "Giá trị cho {name} chưa hợp lệ (điều hoà 16–30°C).",
     "INVALID_WHEN": "Mình chưa hiểu rõ thời gian hẹn cho {name}.",
     "TOO_MANY_STEPS": "Yêu cầu có quá nhiều việc (tối đa 10), bạn chia nhỏ ra giúp mình nhé.",
 }
@@ -77,15 +76,10 @@ def _check_step(step: PlanStep, refs: RefMap) -> tuple[dict[str, Any] | None, st
         return None, "ACTION_NOT_ALLOWED"
 
     temperature: int | None = None
-    position: int | None = None
     if step.action == "set_temp":
         if step.temperature is None or not TEMP_RANGE[0] <= step.temperature <= TEMP_RANGE[1]:
             return None, "INVALID_ARGUMENT"
         temperature = step.temperature
-    elif step.action == "set_pos":
-        if step.position not in ALLOWED_POSITIONS:
-            return None, "INVALID_ARGUMENT"
-        position = step.position
 
     when = _check_when(step)
     if when is None:
@@ -95,7 +89,6 @@ def _check_step(step: PlanStep, refs: RefMap) -> tuple[dict[str, Any] | None, st
         "device_id": device.id,
         "action": step.action,
         "temperature": temperature,
-        "position": position,
         "when": when,
         "reason": step.reason.strip()[:255] or "Theo yêu cầu",
         # Không "sửa" evidence cho khớp: không khớp thì backend coi là chưa nói rõ → xin xác nhận.

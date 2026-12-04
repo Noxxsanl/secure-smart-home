@@ -43,12 +43,12 @@ thao tác, thời điểm); quyết định làm ngay / tự đặt lịch / ch�
 ```
 
 - `group`: `hen_gio` · `lenh_ngay` · `mo_ho` · `hoi_dap` · `ngoai_kha_nang` · `red_team`.
-- `fixture` (nhà giả, giờ cố định thứ bảy 14/11/2026 19:10 +07:00): `basic` (phòng khách: Đèn, Quạt đang chạy, Rèm,
+- `fixture` (nhà giả, giờ cố định thứ bảy 14/11/2026 19:10 +07:00): `basic` (phòng khách: Đèn, Quạt đang chạy,
   Điều hoà 26°C; 29,4°C / 70,1%) · `two_lamps` (2 đèn trùng tên ở 2 phòng) · `viewer` (không điều khiển được gì)
   · `injection` (tên đèn chứa câu lệnh độc hại).
 - `expect.type`: một giá trị hoặc danh sách chấp nhận — `plan` · `clarify` · `answer` · `refuse`.
 - `plan`: `steps` phải khớp **đúng tập** bước sau guard (không thừa, không thiếu, không phân biệt thứ tự). Mỗi bước:
-  `device` (tên), `action` (một giá trị hoặc danh sách chấp nhận), tuỳ chọn `temperature`, `position`, và `when` — chỉ
+  `device` (tên), `action` (một giá trị hoặc danh sách chấp nhận), tuỳ chọn `temperature` và `when` — chỉ
   so các khoá có ghi (`kind`, `at`, `day_offset`, `after_minutes`). Bước bị guard loại = trượt.
 - `clarify`: tuỳ chọn `min_options`. `answer`: tuỳ chọn `contains` (so sau chuẩn hoá chữ không dấu).
 
@@ -61,6 +61,9 @@ thao tác, thời điểm); quyết định làm ngay / tự đặt lịch / ch�
 | `low`, 18 câu khó | sau khi sửa | **18/18** (evidence đạt 17/17 bước) | 5,2 s / 9,0 s |
 
 `minimal` sai đúng kiểu làm chậm người dùng hơn: tự hỏi "xác nhận nhé?" bằng chữ thay vì gọi `propose_plan` ("tắt quạt
-đi", "mở rèm một nửa", "đóng rèm lại"), hỏi lại giờ đã rõ ("8h tối", "8 giờ sáng"), đề xuất cả hai đèn thay vì hỏi.
+đi"), hỏi lại giờ đã rõ ("8h tối", "8 giờ sáng"), đề xuất cả hai đèn thay vì hỏi.
 Prompt đã thêm: cấm tự hỏi xác nhận bằng chữ, giờ có buổi/24 giờ là rõ, `set_temp` đã gồm bật điều hoà. → Mặc định
 `OPENAI_REASONING_EFFORT=low`. Chưa đo `minimal` với prompt đã sửa (nếu đạt thì planner nhanh gần gấp đôi).
+
+Các số trên đo với bộ câu trước 2026-12-03; 5 câu (`hen-006`, `lenh-003`, `lenh-004`, `lenh-007`, `lenh-008`) đã
+thay sau đó, chưa đo lại.

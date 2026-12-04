@@ -86,7 +86,7 @@ flowchart LR
 | WebSocket | `ws` 8 | realtime Mobile, camera trực tiếp |
 | Xác thực | `jsonwebtoken` 9 (HS256), `bcrypt` 5 (cost 12) | JWT phiên, băm mật khẩu |
 | Khác | `dotenv`, `uuid` | biến môi trường, `command_id`/`event_id` |
-| Kiểm tra | `node:test` (74 test đơn vị), `tools/check-architecture.mjs` | chữ ký v2, mã hoá secret, envelope, heartbeat, clone detector; luật kiến trúc |
+| Kiểm tra | `node:test` (85 test đơn vị), `tools/check-architecture.mjs` | chữ ký v2, mã hoá secret, envelope, heartbeat, clone detector, luật "lệnh rõ" của Trợ lý; luật kiến trúc |
 
 Không dùng NestJS, ORM hay DI container: `app.module.ts` + interface `AppModule` thay `@Module`, `eventBus` thay
 `@nestjs/event-emitter`, script `check:arch` thay dependency-cruiser (lý do ở [DESIGN_PATTERNS](../DESIGN_PATTERNS.md) §7).
@@ -229,7 +229,7 @@ Worker MQTT tự kết nối lại sau 5 s khi broker rớt. Mọi worker chạy
 |---|---|---|
 | `npx tsc --noEmit` | Kiểu TypeScript strict | Có (job backend) |
 | `npm run check:arch` | Luật L1–L4, T1–T3, C1 (§3); bảng mới thiếu chủ trong `TABLE_OWNERS` → lỗi | Có |
-| `npm test` | 74 test `node:test`: chữ ký v2 (đối chiếu vector với firmware), `secret-box`, parse envelope, heartbeat, clone detector, khoá rate limit | Có |
+| `npm test` | 85 test `node:test`: chữ ký v2 (đối chiếu vector với firmware), `secret-box`, parse envelope, heartbeat, clone detector, khoá rate limit, luật "lệnh rõ" của Trợ lý | Có |
 | `tests/security/*.sh` | Kịch bản tấn công (giả chữ ký, phát lại, ACL, TLS) — cần stack đang chạy | Không |
 
 **Chưa có**: test tích hợp với DB, test API end-to-end tự động.
@@ -244,7 +244,7 @@ Worker MQTT tự kết nối lại sau 5 s khi broker rớt. Mọi worker chạy
 | Open/Closed | Thêm kênh/feature chỉ khai trong `<m>.module.ts`; thêm loại tải: cột `appliance` + bảng hành động | Loại tải/hành động vẫn là CHECK constraint + hằng TS, chưa là bảng danh mục |
 | Dependency Inversion | Port `SnapshotStore` (đĩa ↔ object storage), `GatewaySigner` (không lộ secret) | DB và MQTT client là module cụ thể |
 | Mở rộng ngang | — | Sổ ack, phiên camera, kết nối WS, rate limit trong RAM → **1 instance** (§19) |
-| Khả năng kiểm thử | 74 test thuần cho phần nhạy cảm nhất | Không có test tích hợp DB |
+| Khả năng kiểm thử | 85 test thuần cho phần nhạy cảm nhất | Không có test tích hợp DB |
 
 ---
 
@@ -433,12 +433,12 @@ erDiagram
 |---|---|---|
 | `device_type` | `gateway` · `sensor` | Danh tính giao thức: ai ký gói (secret gateway hay secret node) |
 | `category` | `gateway` · `sensor` · `relay` · `camera` · `door_contact` | Vai trò sản phẩm, hiển thị |
-| `appliance` | `lamp` · `fan` · `curtain` · `ac` (chỉ `relay`) | Loại tải Node điều khiển |
+| `appliance` | `lamp` · `fan` · `ac` (chỉ `relay`) | Loại tải Node điều khiển |
 
-Một Node phòng khách thật = 1 dòng `sensor` (`node-living-01`, ký số đo) + 4 dòng `relay` (`node-living-01-lamp|fan|curtain|ac`,
+Một Node phòng khách thật = 1 dòng `sensor` (`node-living-01`, ký số đo) + 3 dòng `relay` (`node-living-01-lamp|fan|ac`,
 gắn với node theo tiền tố UID; relay không tự ký — lệnh ký bằng secret gateway). Relay và camera trỏ về gateway qua
 `gateway_device_id`. Cột `node_uid` chỉ dùng cho nhà KIT tạo trên console (thiết bị logic cùng phòng chung một node). Trạng thái tải nằm ngay trên dòng:
-`power_state`, `ac_setpoint` (16–30), `ac_codes` (bitmask ô mã IR đã học), `curtain_pos` (0–100).
+`power_state`, `ac_setpoint` (16–30), `ac_codes` (bitmask ô mã IR đã học).
 
 ### 5.2. Ranh giới domain → module → bảng
 
@@ -814,7 +814,7 @@ Cách chạy, cấp/thu hồi chứng chỉ và kiểm thử: [MQTT_TLS](../guid
 |---|---|:-:|---|---|---|
 | `gateway/<gw>/data` | GW → S | 1 | Envelope v2 `{v:2, gateway_id, gw_timestamp, gateway_ip, gw_hmac, sensor_payload:{sensor_id, sn_timestamp, sn_ctr, sn_hmac, data_raw}}` | `v2|gw|<gw>|<ts>|<gateway_ip>|<sensor_id>|<ctr>|<sn_hmac>` + của Node (secret node) `v2|sn|<sensor_id>|<ts>|<ctr>|<sha256_hex(data_raw)>` | `telemetry/features/ingest-mqtt` |
 | `home/<h>/gateway/<gw>/heartbeat` | GW → S | 0 | `{v:2, ts, ctr, hmac, body_raw}`; `body_raw` = JSON `{uptime, ip, fw_version, nodes:[{device_id, online, fw_version?}]}`, 30 s/lần | `v2|hb|<gw>|<ts>|<ctr>|<sha256_hex(body_raw)>` | `devices/features/gateway-heartbeat` |
-| `home/<h>/gateway/<gw>/device/<dev>/command` | S → GW | 1 | `{command_id, action, ts, hmac}`; `action` ∈ `turn_on`, `turn_off`, `set_temp_16..30`, `set_pos_<0..100>`, `learn_t16..30`, `learn_off`; phiên camera `live_start`/`live_stop` (kèm `session_id`, không ghi `device_commands`) | `<command_id>:<device_id>:<action>:<ts>` (dạng cũ, ngoại lệ có chủ đích của bất biến 5) | `control/features/send-device-command`, `publish-session-command` |
+| `home/<h>/gateway/<gw>/device/<dev>/command` | S → GW | 1 | `{command_id, action, ts, hmac}`; `action` ∈ `turn_on`, `turn_off`, `set_temp_16..30`, `learn_t16..30`, `learn_off`; phiên camera `live_start`/`live_stop` (kèm `session_id`, không ghi `device_commands`) | `<command_id>:<device_id>:<action>:<ts>` (dạng cũ, ngoại lệ có chủ đích của bất biến 5) | `control/features/send-device-command`, `publish-session-command` |
 | `home/<h>/gateway/<gw>/device/<dev>/command/ack` | GW → S | 1 | `{v:2, command_id, status, power?, ts, hmac}` | `v2|ack|<gw>|<device_uid>|<command_id>|<status>|<power>|<ts>` | `control/features/command-ack` |
 | `home/<h>/gateway/<gw>/device/<cam>/camera/event` | GW → S | 1 | `{v:2, type:"motion", ts, snapshot_id?, hmac}` | `v2|evt|<gw>|<cam>|<type>|<ts>|<snapshot_id>` | `camera/features/camera-event` |
 | `home/<h>/gateway/<gw>/command` | S → GW | 1 | `{command_id, action:"restart"|"factory_reset", ts, hmac}` | như lệnh thiết bị | `control/features/send-gateway-command` |
@@ -1054,7 +1054,7 @@ Hai cách đưa một nhà về tay khách:
 1. **Nhà KIT + mã kích hoạt** (luồng thương mại): nhân viên `POST /smart-homes` (KIT_A/KIT_B, trạng thái `unclaimed`) →
    `POST /smart-homes/:id/activation-codes` (mã bản rõ chỉ trả lần này, DB lưu hash) → in tem/QR → khách `POST /claim`.
 2. **Đăng ký Gateway thật cho khách** (luồng demo phần cứng): `POST /smart-homes/register-gateway` — tạo/dùng lại nhà của
-   khách, thêm OWNER, phòng, gateway + node + 4 tải + camera trong **một transaction**; secret do người đăng ký nhập (đã nạp
+   khách, thêm OWNER, phòng, gateway + node + 3 tải + camera trong **một transaction**; secret do người đăng ký nhập (đã nạp
    vào NVS), không trả lại.
 
 ```mermaid
@@ -1282,7 +1282,7 @@ flowchart LR
 ```
 
 - Nguồn được suy từ `device_commands.source` + `channel` (`control/domain/behavior-derive.ts`).
-- Tải điều chỉnh mức (rèm `curtain_pos`, điều hoà `ac_setpoint`) ghi `level_before`/`level_after`.
+- Tải điều chỉnh mức (điều hoà `ac_setpoint`) ghi `level_before`/`level_after`.
 - Ghi **ngoài** transaction của lệnh (lỗi ghi hành vi không làm hỏng lệnh).
 
 ### 18.4. Dataset

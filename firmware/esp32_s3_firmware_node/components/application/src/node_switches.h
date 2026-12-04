@@ -1,5 +1,5 @@
 /*
- * node_switches — đèn và quạt qua relay HF46F 12 V (riêng của application).
+ * node_switches — đèn và quạt qua relay (riêng của application).
  *
  * Nguồn lệnh, xử lý tuần tự trong 1 task (đóng/cắt relay → màn hình → NVS → ack):
  *   - Gateway: CMD có params.target = "lamp" / "fan", action turn_on, turn_off, toggle → ack NGAY sau khi đóng/cắt,

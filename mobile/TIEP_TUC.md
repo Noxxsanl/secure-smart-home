@@ -10,12 +10,12 @@ App Flutter `mobile/` đã được sửa để chạy giống web `frontend/app
 |---|---|
 | Điều hướng | 4 tab: Trang chủ · Tự động · **[Mic]** · Thông báo · Hồ sơ. Nút mic nằm giữa thanh nav (mép thanh nhô cong lên). Đã bỏ tab Phòng |
 | Trang chủ | Thống kê, gợi ý, **Điều khiển nhanh** (nút "Tất cả thiết bị"), mục **Camera** (thẻ ảnh mới nhất + nút "Xem trực tiếp" — mở trang camera và phát luôn). Đã bỏ mục Phòng |
-| Thiết bị | Loại đồ vật theo backend (`appliance`); rèm 3 mức Đóng/50%/100% (`set_pos`); điều hoà đặt 16–30 °C (bấm nhanh gộp 1 lệnh), lưới 16 mã IR + Học mã (`learn_code`). Trang **Thiết bị** (nhóm theo phòng, lọc); chạm tên phòng → chi tiết phòng |
+| Thiết bị | Loại đồ vật theo backend (`appliance`: đèn, quạt, điều hoà); điều hoà đặt 16–30 °C (bấm nhanh gộp 1 lệnh), lưới 16 mã IR + Học mã (`learn_code`). Trang **Thiết bị** (nhóm theo phòng, lọc); chạm tên phòng → chi tiết phòng |
 | Hẹn giờ (FR-5.10) | Tab Tự động có 2 tab con "Hẹn giờ \| Tự động hoá"; thêm "Lúc HH:MM"/"Sau N phút", huỷ, lịch sử; mục "Hẹn giờ" ở chi tiết thiết bị; giờ theo múi giờ nhà |
 | Trợ lý AI (FR-7.x) | **Giữ mic để nói, thả để gửi** (giữ ~0,3 s; kéo xa ~80 dp rồi thả = huỷ; chạm nhanh = mở khung Trợ lý). Gõ chữ, thẻ Cần xác nhận / Đã làm / Đã hẹn (huỷ được). Ghi âm bằng package `record` ^7.2.0 (WAV trong RAM, ≤ 30 s) |
 | Camera (FR-5.8) | Xem trực tiếp + ảnh chụp như web. Backend mới: WebSocket `/api/mobile/cameras/:id/live` (khung đầu `{"type":"auth","token"}`) |
 | Đăng nhập | Email **hoặc mã người dùng** (`ten#1234`); màn Quên mật khẩu |
-| Dữ liệu giả | `user01` có đúng 1 nhà **"Nhà của Nguyễn Hoàng Đạt"** giống web: phòng **Phòng khách** (cảm biến, đèn, quạt, rèm, điều hoà) + phòng **Camera**; ảnh chụp mẫu + luồng xem trực tiếp mô phỏng (chỉ khi `USE_MOCK=true`) |
+| Dữ liệu giả | `user01` có đúng 1 nhà **"Nhà của Nguyễn Hoàng Đạt"** giống web: phòng **Phòng khách** (cảm biến, đèn, quạt, điều hoà) + phòng **Camera**; ảnh chụp mẫu + luồng xem trực tiếp mô phỏng (chỉ khi `USE_MOCK=true`) |
 | Hạ tầng | nginx cổng 80: `/api/agent/` chỉ chuyển sang agent khi có `Authorization: Bearer` (cho mobile) |
 
 Tài liệu đã cập nhật: `mobile/README.md`, `CLAUDE.md`, `docs/API_DESIGN.md`, `docs/PRD_SMART_HOME.md`,
@@ -23,7 +23,7 @@ Tài liệu đã cập nhật: `mobile/README.md`, `CLAUDE.md`, `docs/API_DESIGN
 
 ## 2. Kết quả kiểm tra (đã chạy thật)
 
-- `cd mobile && flutter analyze` → sạch · `dart run tool/check_architecture.dart` → OK 193 file · `flutter test` → **236 pass**.
+- `cd mobile && flutter analyze` → sạch · `dart run tool/check_architecture.dart` → OK 194 file · `flutter test` → **229 pass**.
 - `cd backend && npx tsc --noEmit && npm run check:arch` → sạch.
 - `docker compose exec nginx nginx -t` → OK.
 - Backend thật (Docker, dữ liệu của bạn), gọi đúng như app qua `http://localhost` (nginx):
@@ -48,7 +48,7 @@ Tài liệu đã cập nhật: `mobile/README.md`, `CLAUDE.md`, `docs/API_DESIGN
 5. **Kiểm trên máy**:
    - [ ] Trang chủ → Camera → "Xem trực tiếp" ra hình thật (cần Gateway + camera online).
    - [ ] Ảnh chụp hiện khi camera phát hiện chuyển động.
-   - [ ] Rèm 0/50/100 %, điều hoà −/+, học mã IR với Node thật.
+   - [ ] Điều hoà −/+, học mã IR với Node thật.
    - [ ] Hẹn giờ "Sau 1 phút" chạy đúng, thông báo về.
    - [ ] Trợ lý: cần `OPENAI_API_KEY` trong `agent/.env` rồi `docker compose up -d agent`. Micro máy ảo: cửa sổ máy ảo
          ⋮ → Microphone → bật "Virtual microphone uses host audio input"; lần đầu bấm giữ mic → cho phép quyền.
@@ -85,7 +85,7 @@ Cấu hình VS Code nằm ở `.vscode/launch.json` (thư mục `.vscode` bị g
 | Thanh nav + mic giữa | `lib/app/shell/bottom_nav_bar.dart`, `app_shell_page.dart`, `lib/modules/ai/features/assistant/assistant_nav_mic.dart`, `lib/modules/ai/ui/hold_to_talk_mic.dart` |
 | Trợ lý | `lib/modules/ai/**`, `lib/core/network/api_client.dart` (`postUrl`/`postBytesUrl`, chỉ gửi Bearer tới origin đã cấu hình), `lib/core/config/app_config.dart` (`AGENT_BASE_URL`) |
 | Camera | `lib/modules/devices/{data/camera_live_ws_source.dart, data/camera_live_mock_source.dart, ui/camera_card.dart, features/device_detail/camera_live_view.dart}`; backend `backend/src/modules/camera/features/live-relay/{live-mobile-viewer.controller.ts, live-viewer.run.ts}` |
-| Thiết bị | `lib/modules/devices/{domain/device_command.dart, ac_codes.dart, curtain.dart, ui/device_list_view.dart, features/device_list/}`, `lib/modules/homes/application/homes_providers.dart` |
+| Thiết bị | `lib/modules/devices/{domain/device_command.dart, ac_codes.dart, ui/device_list_view.dart, features/device_list/}`, `lib/modules/homes/application/homes_providers.dart` |
 | Hẹn giờ | `lib/modules/automation/{domain/schedule*.dart, data/schedule_*, application/schedule_providers.dart, ui/*schedule*, features/schedules/}` |
 | Giờ theo nhà | `lib/core/utils/home_time.dart` |
 | Dữ liệu giả | `lib/mock/mock_backend.dart`, `lib/core/utils/png_encoder.dart` |

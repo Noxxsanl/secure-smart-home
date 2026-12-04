@@ -231,3 +231,21 @@ def test_system_prompt_asks_for_complete_evidence_and_no_extra_steps():
     assert "trích nguyên văn, liền mạch" in prompt
     assert "không tự thêm bước" in prompt
     assert "lệnh rõ ràng được làm ngay hoặc hẹn giờ" in prompt
+
+
+def test_propose_plan_schema_has_three_actions_and_strict_fields():
+    from smarthome_agent.tools import tool_definitions
+
+    items = tool_definitions()[1]["parameters"]["properties"]["steps"]["items"]
+    assert items["properties"]["action"]["enum"] == ["turn_on", "turn_off", "set_temp"]
+    assert set(items["properties"]) == {
+        "device_ref",
+        "action",
+        "temperature",
+        "when",
+        "reason",
+        "evidence_span",
+    }
+    # strict: mọi thuộc tính phải nằm trong required, không có thuộc tính thừa
+    assert set(items["required"]) == set(items["properties"])
+    assert items["additionalProperties"] is False

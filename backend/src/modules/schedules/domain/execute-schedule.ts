@@ -46,7 +46,7 @@ async function notifyCreator(row: ScheduleRow, notice: Notice): Promise<void> {
 }
 
 function buildNotice(row: ScheduleRow, outcome: ScheduleOutcome): Notice | null {
-  const label = actionLabel(row.action, row.appliance, row.device_name);
+  const label = actionLabel(row.action, row.device_name);
   const hhmm = homeLocalParts(row.run_at, row.timezone).hhmm;
   switch (outcome.status) {
     case "done":

@@ -1,8 +1,8 @@
 // Kiểu của hẹn giờ MỘT LẦN (bảng scheduled_actions) và DTO trả cho Portal/Mobile (hợp đồng giai đoạn 1 §2).
 import type { Appliance } from "../../devices";
 
-/** Thao tác khách chọn (dạng đã tách); lưu DB là chuỗi DeviceCommandAction (turn_on | turn_off | set_temp_<NN> | set_pos_<N>). */
-export const SCHEDULE_ACTIONS = ["turn_on", "turn_off", "set_temp", "set_pos"] as const;
+/** Thao tác khách chọn (dạng đã tách); lưu DB là chuỗi DeviceCommandAction (turn_on | turn_off | set_temp_<NN>). */
+export const SCHEDULE_ACTIONS = ["turn_on", "turn_off", "set_temp"] as const;
 export type ScheduleAction = (typeof SCHEDULE_ACTIONS)[number];
 
 export type ScheduleStatus = "scheduled" | "running" | "done" | "skipped" | "failed" | "cancelled" | "missed";
@@ -22,7 +22,6 @@ export interface ScheduleInput {
   deviceId: number;
   action: ScheduleAction;
   temperature: number | null;
-  position: number | null;
   when: ScheduleWhen;
 }
 
@@ -74,7 +73,6 @@ export interface Schedule {
   appliance: Appliance | null;
   action: ScheduleAction;
   temperature: number | null;
-  position: number | null;
   action_label: string;
   run_at: string;
   status: ScheduleStatus;

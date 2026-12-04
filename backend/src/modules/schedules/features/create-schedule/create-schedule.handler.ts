@@ -35,7 +35,7 @@ export async function createSchedule(
   assertHomeWritable(access.home);
 
   if (!isSchedulableDevice(device) || device.appliance === null) {
-    throw new HttpError(400, "NOT_CONTROLLABLE", "Only lamp, fan, curtain and air conditioner relays can be scheduled");
+    throw new HttpError(400, "NOT_CONTROLLABLE", "Only lamp, fan and air conditioner relays can be scheduled");
   }
   if (!isActionAllowed(device.appliance, input.action)) {
     throw new HttpError(400, "NOT_CONTROLLABLE", "This action is not supported by the device type");
@@ -49,7 +49,7 @@ export async function createSchedule(
   );
   if (id === null) throw new HttpError(409, "SCHEDULE_LIMIT", `A home can have at most ${MAX_SCHEDULED_PER_HOME} pending schedules`);
 
-  const label = actionLabel(command, device.appliance, device.device_name);
+  const label = actionLabel(command, device.device_name);
   await logEvent({
     eventType: "SCHEDULE_CREATED",
     homeId,

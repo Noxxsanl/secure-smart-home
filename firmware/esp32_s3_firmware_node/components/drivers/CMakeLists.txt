@@ -3,8 +3,7 @@
 #   sensors/  SHT3x, AHT20 (nhiệt/ẩm), BH1750 (ánh sáng) — I2C
 #   audio/    mic INMP441 (I2S RX), loa qua ampli I2S (I2S TX)
 #   ir/       LED phát 940 nm (RMT TX + sóng mang 38 kHz), mắt thu VS1838B (RMT RX), mã NEC
-#   relay/    relay HF46F qua transistor/opto
-#   stepper/  động cơ bước 4 pha 28BYJ-48 qua ULN2003 (nửa bước, đếm bước bằng esp_timer)
+#   relay/    relay (GPIO → module relay rời có opto)
 #   led/      LED địa chỉ hoá WS2812B/SK6812 (RMT TX, copy encoder)
 #   lcd/      TFT 3.5" ILI9488 SPI (esp_lcd panel, RGB565 → RGB666) + drv_display: LVGL 8.4 trên panel đó
 #             (tick, task lv_timer_handler, khoá, thiết bị trỏ). LVGL 8.4 ở components/lvgl__lvgl như Gateway.
@@ -23,7 +22,6 @@ idf_component_register(SRCS "src/bus/drv_bus.c"
                             "src/ir/drv_ir_tx.c"
                             "src/ir/drv_ir_rx.c"
                             "src/relay/drv_relay.c"
-                            "src/stepper/drv_stepper.c"
                             "src/led/drv_ws2812.c"
                             "src/lcd/drv_ili9488.c"
                             "src/lcd/drv_display.c"

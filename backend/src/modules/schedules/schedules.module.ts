@@ -1,4 +1,4 @@
-// Module schedules: hẹn giờ MỘT LẦN cho thiết bị (bật/tắt, đặt nhiệt độ điều hoà, mở rèm) + worker chạy lịch đến hạn.
+// Module schedules: hẹn giờ MỘT LẦN cho thiết bị (bật/tắt, đặt nhiệt độ điều hoà) + worker chạy lịch đến hạn.
 // Sở hữu scheduled_actions. Khác module automation (luật lặp lại theo ngày/ngưỡng cảm biến).
 //
 // Bảng route (customer = /api/portal [channel web] + /api/mobile [channel mobile], cùng handler):

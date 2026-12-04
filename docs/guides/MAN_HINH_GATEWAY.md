@@ -36,7 +36,7 @@ Màn hình 800×480, chữ tiếng Việt có dấu:
 | Trang | Nội dung |
 |---|---|
 | **Camera** | Hình trực tiếp 448×336 từ ESP32-CAM; góc phải hàng tiêu đề: chấm + chữ kết nối Camera ↔ Gateway (kèm số khung/giây khi có hình). Luồng chạy khi đang ở trang này hoặc khi có người xem từ xa; góc trên trái khung hình có nhãn **"Đang được xem từ xa"** khi có phiên xem từ xa (mục 3.2) |
-| **LIVING ROOM** | Nhiệt độ, độ ẩm; 4 ô Quạt, Điều hòa, Đèn, Rèm cửa, mỗi ô có **công tắc** điều khiển Node; ô Rèm có thêm 2 nút mức **50% / 100%** — mục 3.3. Kết nối node ↔ Gateway ở góc phải hàng tiêu đề |
+| **LIVING ROOM** | Nhiệt độ, độ ẩm; 3 ô Quạt, Điều hòa, Đèn, mỗi ô có **công tắc** điều khiển Node — mục 3.3. Kết nối node ↔ Gateway ở góc phải hàng tiêu đề |
 | **Thiết bị** | Bảng các thiết bị đã ghép với Gateway — mục 2 |
 
 Ba nơi dùng **cùng một quy tắc** 3 trạng thái kết nối (mục 2.2): chấm trong bảng Thiết bị, dòng phụ dưới mục nav, chấm ở góc phải trang Camera / LIVING ROOM.
@@ -162,22 +162,20 @@ gw_camera_relay: relay sent <F> fps, <G> KB/s, offered <N>, dropped <M>  # chỉ
 
 Server gửi lệnh MQTT `live_start` (command_id = session_id) tới camera → Gateway mở WebSocket TLS `/api/device/camera/live` và đẩy khung JPEG lên Server (≤ `CONFIG_GW_CAMERA_RELAY_MAX_FPS`, mặc định 15). Trong lúc phiên còn hiệu lực, trang Camera hiện nhãn "Đang được xem từ xa" (chấm đỏ trên nền đen mờ, góc trên trái khung hình, kể cả khi chưa có hình). Nhãn tắt khi `live_stop`, khi Server đóng, hoặc khi rớt mạng quá 3 lần nối lại (1, 2, 4 s). Rời trang Camera thì LCD không giải nén nữa nhưng luồng camera vẫn được kéo cho phiên xem từ xa. Chi tiết giao thức: README của Gateway, mục *Xem từ xa*.
 
-- Trạng thái quạt / điều hoà / đèn / rèm đọc từ trường `fan`, `ac`, `ac_temp`, `lamp`, `curtain` trong telemetry của node (`curtain`: 0 = đóng, 2..100 = % mở; khi rèm đang chạy Node báo mức MỤC TIÊU).
+- Trạng thái quạt / điều hoà / đèn đọc từ trường `fan`, `ac`, `ac_temp`, `lamp` trong telemetry của node.
 
 ### 3.3. Điều khiển cục bộ ở trang LIVING ROOM (2026-11-14)
 
 ```
- Quạt        ◯──     Điều hòa    ──●     Đèn        ──●     Rèm cửa              ──●
+ Quạt        ◯──     Điều hòa    ──●     Đèn        ──●
                          Đặt 24°C
-                                                             [  50%  ] [ 100% ]
 ```
 
 | Thành phần | Hành vi |
 |---|---|
-| Công tắc (góc trên phải mỗi ô) | Xám = tắt, xanh = bật (ô cũng chuyển nền xanh sẫm). Gạt → lệnh `turn_on` / `turn_off` tới Node (rèm: mở 100% / đóng hẳn). Vùng chạm rộng hơn hình công tắc 16 px |
-| 2 nút mức rèm | `set_pos_50`, `set_pos_100` (không còn 75%). Nút to (cao 56 px, chữ cỡ 20), vùng chạm nới 3 px, 2 nút cách nhau 8 px nên không chồng vùng chạm. Nút khớp mức hiện tại (±1%) tô xanh dương (màu nhấn); công tắc rèm tự bật |
-| Chữ trong ô | Không còn chữ "Đang chạy/bật/sáng/tắt/Đóng/Mở N%": công tắc + nền xanh đã cho biết. Chỉ giữ: Điều hòa "Đặt NN°C" khi bật; "Node chưa báo" khi chưa biết trạng thái. Rèm không có chữ (nút mức nói lên) |
-| Chưa biết trạng thái | Node chưa báo trạng thái thiết bị đó → công tắc (và nút mức rèm) bị khoá mờ, chữ "Node chưa báo" |
+| Công tắc (góc trên phải mỗi ô) | Xám = tắt, xanh = bật (ô cũng chuyển nền xanh sẫm). Gạt → lệnh `turn_on` / `turn_off` tới Node. Vùng chạm rộng hơn hình công tắc 16 px |
+| Chữ trong ô | Bật/tắt đã có ở công tắc + nền xanh nên không có chữ trạng thái. Chỉ có: Điều hòa "Đặt NN°C" khi bật; "Node chưa báo" khi chưa biết trạng thái |
+| Chưa biết trạng thái | Node chưa báo trạng thái thiết bị đó → công tắc bị khoá mờ, chữ "Node chưa báo" |
 
 Luồng lệnh (không đi qua Server):
 
@@ -191,10 +189,9 @@ Node gửi telemetry với trạng thái mới ─► công tắc/ô cập nhậ
 ```
 
 - **Node nhận lệnh**: Node phòng khách = Node đã ghép gửi telemetry gần nhất, chưa có thì Node đầu tiên trong NVS `nodes`.
-- **Cập nhật ngay khi có ack**: khi Node ack `ok` cho một lệnh, Gateway ghi trạng thái mới vào mô hình màn hình ngay (không chờ telemetry kế tiếp) rồi màn hình vẽ lại (chu kỳ 200 ms). Áp cho CẢ lệnh cục bộ lẫn lệnh Server (MQTT) tới Node phòng khách (lệnh Server chỉ áp khi nhắm thiết bị con `<node>-lamp|fan|curtain|ac`). Quạt/đèn/điều hòa: theo `power` của ack, không có thì theo `turn_on`/`turn_off`. Rèm: theo action (`set_pos_N` → N, `turn_on` → 100, `turn_off` → 0). Action khác (VD đặt nhiệt độ, học mã IR) không đổi trạng thái. Ack lỗi hoặc hết giờ: không đổi mô hình.
-- **Công tắc luôn theo trạng thái Node**: sau khi gạt, công tắc giữ vị trí mới tối đa 3 s chờ ack/telemetry (rèm cũng 3 s: Node báo mức MỤC TIÊU ngay khi rèm bắt đầu chạy). Ack hoặc telemetry tới thì lấy theo đó; lệnh lỗi thì công tắc quay về trạng thái Node đã báo lần cuối.
+- **Cập nhật ngay khi có ack**: khi Node ack `ok` cho một lệnh, Gateway ghi trạng thái mới vào mô hình màn hình ngay (không chờ telemetry kế tiếp) rồi màn hình vẽ lại (chu kỳ 200 ms). Áp cho CẢ lệnh cục bộ lẫn lệnh Server (MQTT) tới Node phòng khách (lệnh Server chỉ áp khi nhắm thiết bị con `<node>-lamp|fan|ac`). Quạt/đèn/điều hòa: theo `power` của ack, không có thì theo `turn_on`/`turn_off`. Action khác (VD đặt nhiệt độ, học mã IR) không đổi trạng thái. Ack lỗi hoặc hết giờ: không đổi mô hình.
+- **Công tắc luôn theo trạng thái Node**: sau khi gạt, công tắc giữ vị trí mới tối đa 3 s chờ ack/telemetry. Ack hoặc telemetry tới thì lấy theo đó; lệnh lỗi thì công tắc quay về trạng thái Node đã báo lần cuối.
 - **Kết quả** (dòng trạng thái ở footer): thành công `Đã gửi lệnh: bật quạt` (xám); lỗi (màu đỏ): `Chưa có giờ, chưa điều khiển được` (Gateway chưa có NTP/RTC — cần giờ để ký lệnh), `Đang chờ Node phản hồi` (lệnh trước cho cùng thiết bị chưa có ack), `Không gửi được tới Node`, `Node báo lỗi khi ...`, `Node không phản hồi` (không có ack trong `CONFIG_GW_NODE_ACK_TIMEOUT_MS`, mặc định 3 s).
-- Rèm ack lúc **bắt đầu chạy**; màn hình hiện luôn mức đích từ action, telemetry sau đó báo mức mục tiêu (rồi mức thật).
 - **Server không biết về lệnh cục bộ**: không có dòng nào trong lịch sử lệnh của Server và không có ack MQTT; Server chỉ thấy **trạng thái kết quả** khi Gateway chuyển tiếp telemetry của Node như bình thường (web/Mobile thấy công tắc đổi theo). Lệnh từ web/Mobile vẫn đi đường cũ (MQTT → Gateway → ESP-NOW → ack MQTT).
 - Log để lần theo (cổng Serial của Gateway cạnh log `node_cmd` của Node): `gw_app: local command gw-1a2b3c4d → fan turn_on, waiting CMD_ACK` rồi `local command gw-1a2b3c4d → fan turn_on: Node acked ok`.
 
@@ -226,7 +223,7 @@ LVGL hiển thị được tiếng Việt nếu font có glyph; font Montserrat 
 
 | File | Thay đổi |
 |---|---|
-| `components/ui/src/gw_ui.c`, `include/gw_ui.h` | Header: ngày + giờ căn phải (`fmt_datetime`); WiFi / Máy chủ chuyển xuống footer; trang và nav đổi tên **LIVING ROOM**; 4 ô thiết bị dùng `lv_switch` + 2 nút mức rèm (50% / 100%); API mới `gw_ui_control_cb_t`, `gw_ui_set_control_handler`, `gw_ui_control_failed`, `gw_ui_set_actuator` (cập nhật ngay từ ack); bỏ chữ trạng thái trong ô; làm tươi 200 ms |
+| `components/ui/src/gw_ui.c`, `include/gw_ui.h` | Header: ngày + giờ căn phải (`fmt_datetime`); WiFi / Máy chủ chuyển xuống footer; trang và nav đổi tên **LIVING ROOM**; 3 ô thiết bị dùng `lv_switch`; API mới `gw_ui_control_cb_t`, `gw_ui_set_control_handler`, `gw_ui_control_failed`, `gw_ui_set_actuator` (cập nhật ngay từ ack); bỏ chữ trạng thái trong ô; làm tươi 200 ms |
 | `components/application/src/gw_app.c` | Sự kiện `EV_LOCAL_CMD`; `handle_local_cmd` gửi ESP-NOW CMD tới Node; ô chờ ack đánh dấu `local` (ack/timeout báo lên màn hình, không publish MQTT); ô chờ ack lưu `target`/`action` cho cả lệnh Server; `apply_ack_to_ui` gọi `gw_ui_set_actuator` khi ack ok |
 
 ### 5.2. Bảng Thiết bị (2026-11-09)

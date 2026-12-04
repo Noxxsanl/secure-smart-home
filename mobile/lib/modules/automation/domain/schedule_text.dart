@@ -94,11 +94,11 @@ const scheduleErrors = <String, String>{
 
 /// Short explanation for the screen when nothing can be scheduled.
 const noSchedulableDeviceMessage =
-    'Chưa có thiết bị nào hẹn giờ được. Hẹn giờ dùng cho đèn, quạt, rèm cửa và '
-    'điều hoà mà bạn có quyền điều khiển.';
+    'Chưa có thiết bị nào hẹn giờ được. Hẹn giờ dùng cho đèn, quạt và điều '
+    'hoà mà bạn có quyền điều khiển.';
 
 /// Subtitle of the schedules screen by what the role may do.
 String scheduleIntro({required bool canCreate}) => canCreate
-    ? 'Hẹn bật/tắt đèn, quạt, rèm, điều hoà một lần vào giờ đã chọn (tối đa 7 '
+    ? 'Hẹn bật/tắt đèn, quạt, điều hoà một lần vào giờ đã chọn (tối đa 7 '
           'ngày tới). Khác với tự động hoá lặp lại hằng tuần.'
     : 'Vai trò của bạn chỉ được xem các hẹn giờ của nhà.';

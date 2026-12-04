@@ -27,7 +27,6 @@ RealtimeEvent? parseRealtimeEvent(RealtimeMessage message) {
               : DeviceStatus.fromApi(statusValue),
           acSetpoint: device.readIntOrNull('ac_setpoint'),
           acCodes: device.readIntOrNull('ac_codes'),
-          curtainPos: device.readIntOrNull('curtain_pos'),
         );
       case 'telemetry':
         return TelemetryEvent(

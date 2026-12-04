@@ -6,15 +6,13 @@ import '../../../core/utils/date_format.dart';
 import '../../../core/widgets/app_widgets.dart';
 import '../application/device_control_providers.dart';
 import '../application/device_providers.dart';
-import '../domain/appliance.dart';
 import '../domain/device.dart';
 import 'ac_setpoint_control.dart';
-import 'curtain_level_buttons.dart';
 import 'device_presentation.dart';
 
 /// List row of a device (room detail, device list). Relays carry an optimistic
-/// switch; a curtain has the three levels "Đóng · 50% · 100%" and an air
-/// conditioner the backend has classified "Đặt 26°C" with − / + under the row.
+/// switch; an air conditioner the backend has classified has "Đặt 26°C" with
+/// − / + under the row.
 class DeviceRow extends ConsumerWidget {
   const DeviceRow({
     super.key,
@@ -36,7 +34,6 @@ class DeviceRow extends ConsumerWidget {
       setpointDraftsProvider.select((drafts) => drafts.containsKey(device.id)),
     );
     final hint = deviceControlHint(device, homeSuspended: homeSuspended);
-    final isCurtain = ApplianceKind.of(device) == ApplianceKind.curtain;
     final subtitle = device.online
         ? deviceSubtitle(device)
         : formatLastOnline(device.lastSeen);
@@ -80,18 +77,7 @@ class DeviceRow extends ConsumerWidget {
                     ),
                   ),
                   StatusDot(online: device.online, size: 8),
-                  if (device.isRelay && isCurtain) ...[
-                    const SizedBox(width: 6),
-                    if (pending)
-                      const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
-                        ),
-                      ),
-                  ] else if (device.isRelay) ...[
+                  if (device.isRelay) ...[
                     const SizedBox(width: 6),
                     if (pending)
                       const Padding(
@@ -118,13 +104,7 @@ class DeviceRow extends ConsumerWidget {
                     ),
                 ],
               ),
-              if (isCurtain) ...[
-                const SizedBox(height: 8),
-                CurtainLevelButtons(
-                  device: device,
-                  homeSuspended: homeSuspended,
-                ),
-              ] else if (device.isAirConditioner) ...[
+              if (device.isAirConditioner) ...[
                 const SizedBox(height: 8),
                 AcSetpointControl(device: device, homeSuspended: homeSuspended),
               ],

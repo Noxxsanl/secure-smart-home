@@ -19,7 +19,7 @@
 //      "8 giờ kém 15" là mơ hồ); bước "sau N phút" chỉ nhận đơn vị giờ khi là "tiếng" hoặc có "sau/trong … / … nữa" (không nhận "lúc 2 giờ")
 //   Phạm vi của động từ gồm cả các đoạn liền trước không có động từ ("Lúc 8 giờ tối, bật đèn", "Ở phòng ngủ, bật đèn").
 //   C1 evidence là cụm từ nguyên vẹn của câu · C2 nhắc đúng LOẠI TẢI · C3 động từ/giá trị đúng hướng của bước (giá trị nói rõ
-//      thì không cần động từ: "điều hoà 25 độ", "rèm về 50%" — vị trí rèm là ĐÍCH, động từ nếu có không được ngược đích) ·
+//      thì không cần động từ: "điều hoà 25 độ") ·
 //   C5 chỉ định ĐÚNG MỘT thiết bị cùng loại, chấm điểm theo "vùng đối tượng" của động từ (không lẫn phòng của mệnh đề khác).
 // Giới hạn còn lại (ghi ở SECURITY_ARCHITECTURE): STT nghe sai mà vẫn thành một lệnh rõ thì vẫn chạy; "tắt cả đèn lẫn quạt" bị
 // "tắt cả" ≈ "tất cả" làm mất động từ nên chỉ hỏi lại; người gõ không dấu bị xét bảo thủ ("toi" trong "8h toi" tính là buổi tối,
@@ -52,9 +52,8 @@ export interface ExplicitStepInput {
   utterance: string;
   /** Thiết bị của bước. */
   device: ExplicitStepDevice;
-  action: "turn_on" | "turn_off" | "set_temp" | "set_pos";
+  action: "turn_on" | "turn_off" | "set_temp";
   temperature: number | null;
-  position: number | null;
   when: ExplicitStepWhen;
   /** Thiết bị CÙNG loại tải mà người dùng XEM được trong nhà (gồm cả `device`). */
   sameApplianceDevices: readonly ExplicitStepDevice[];
@@ -64,7 +63,6 @@ export interface ExplicitStepInput {
 const APPLIANCE_WORDS: Record<Appliance, readonly string[]> = {
   lamp: ["den"],
   fan: ["quat"],
-  curtain: ["rem"],
   ac: ["dieu hoa", "may lanh"],
 };
 
@@ -135,8 +133,6 @@ const REPEAT_ACCENTED: ReadonlySet<string> = new Set(["mỗi", "hằng"].map((wo
 const REPEAT_HANG = "hàng".normalize("NFC");
 const REPEAT_HANG_NEXT: ReadonlySet<string> = new Set(["ngay", "tuan", "toi", "sang"]);
 
-// Rèm "một nửa": KHÔNG dùng `nua` đơn lẻ ("nữa" và "nửa" cùng thành `nua`); số 50 xét riêng (không phải "50 phút")
-const HALF_PHRASES: readonly (readonly string[])[] = [["mot", "nua"], ["nua", "chung"], ["nua", "rem"]];
 // Lượng từ "tất cả" ("tat ca" xét riêng vì cũng phải loại chữ `tat` khỏi động từ); "het" có luật vị trí riêng (xem hasQuantifier)
 const QUANTIFIERS: readonly (readonly string[])[] = [["tat", "ca"], ["toan", "bo"], ["ca", "nha"]];
 const TRAILING_PARTICLES: ReadonlySet<string> = new Set(["di", "nhe", "nha", "luon", "nhen", "a", "ne"]);
@@ -310,45 +306,6 @@ interface Hit {
   numberPos?: number;
 }
 
-function hasHalfSign(ctx: Ctx, region: [number, number]): boolean {
-  const slice = ctx.utt.norm.slice(region[0], region[1]);
-  if (HALF_PHRASES.some((phrase) => indexOfSequence(slice, phrase) !== -1)) return true;
-  // spoken = true: "năm mươi phần trăm" (STT hay viết chữ) cũng là 50; "năm phút" đã bị loại vì là biểu thức giờ
-  return plainNumbers(ctx.utt.norm, region[0], region[1], ctx.covered, true).some((n) => n.value === 50);
-}
-
-/**
- * Rèm: vị trí token nói ĐÚNG vị trí đích `position` (0 / 50 / 100) trong vùng đối tượng ∩ evidence — "50", "năm mươi", "một nửa",
- * "100", "một trăm", "0"; -1 nếu không có. Số trong biểu thức giờ ("sau 50 phút") không tính.
- */
-function curtainValuePos(ctx: Ctx, region: [number, number], position: number): number {
-  const lo = Math.max(region[0], ctx.evLo);
-  const hi = Math.min(region[1], ctx.evHi);
-  if (lo >= hi) return -1;
-  const slice = ctx.utt.norm.slice(lo, hi);
-  if (position === 50) {
-    for (const phrase of HALF_PHRASES) {
-      const at = indexOfSequence(slice, phrase);
-      if (at !== -1) return lo + at;
-    }
-  }
-  if (position === 100) {
-    const at = indexOfSequence(slice, ["mot", "tram"]);
-    if (at !== -1) return lo + at;
-  }
-  const found = plainNumbers(ctx.utt.norm, lo, hi, ctx.covered, true).find((n) => n.value === position);
-  return found === undefined ? -1 : found.pos;
-}
-
-/** Rèm đặt theo con số: động từ (nếu có) không được ngược đích — 50 nhận cả mở/đóng (rèm đang 100% "về 50%" là kéo vào). */
-function curtainVerbAllows(verb: string | null, position: number): boolean {
-  if (verb === null) return true;
-  if (position === 50) return verb === "mo" || VERBS_CLOSE.has(verb);
-  if (position === 100) return verb === "mo";
-  if (position === 0) return VERBS_CLOSE.has(verb);
-  return false;
-}
-
 /** Vị trí token số nhiệt độ `temperature` (số trần) trong phạm vi ∩ evidence; -1 nếu không có. */
 function temperaturePosIn(ctx: Ctx, scope: Scope, temperature: number): number {
   for (const [from, to] of scope.ranges) {
@@ -385,27 +342,6 @@ function findHit(input: ExplicitStepInput, ctx: Ctx): Hit | null {
       return { anchor: number.pos, anchorIsVerb: false, occ, occLength, region, numberPos: number.pos };
     }
 
-    if (appliance === "curtain") {
-      if (verb !== null) {
-        const half = hasHalfSign(ctx, region);
-        const opening = action === "turn_on" || (action === "set_pos" && input.position === 100);
-        const halfOpen = action === "set_pos" && input.position === 50;
-        const closing = action === "turn_off" || (action === "set_pos" && input.position === 0);
-        const ok = opening ? verb === "mo" && !half : halfOpen ? verb === "mo" && half : closing ? VERBS_CLOSE.has(verb) : false;
-        if (ok) return { anchor: verbPos, anchorIsVerb: true, occ, occLength, region };
-      }
-      // Đặt vị trí bằng con số nói rõ ("rèm về 50%", "rèm cửa năm mươi phần trăm", "đóng rèm một nửa", "rèm 100%"): đích đã rõ nên
-      // không bắt buộc động từ (như "điều hoà 25 độ"); mỏ neo là token số khi không có động từ → R2/R3/R4 và "đang 50%" xét như set_temp.
-      if (action === "set_pos" && input.position !== null) {
-        const valuePos = curtainValuePos(ctx, region, input.position);
-        if (valuePos !== -1 && curtainVerbAllows(verb, input.position)) {
-          return verb !== null
-            ? { anchor: verbPos, anchorIsVerb: true, occ, occLength, region, numberPos: valuePos }
-            : { anchor: valuePos, anchorIsVerb: false, occ, occLength, region, numberPos: valuePos };
-        }
-      }
-      continue;
-    }
     if (verb === null) continue;
     // lamp / fan / ac
     if ((action === "turn_on" && VERBS_ON.has(verb)) || (action === "turn_off" && VERBS_OFF.has(verb))) {

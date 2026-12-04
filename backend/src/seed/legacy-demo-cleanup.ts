@@ -6,7 +6,7 @@
 //   - Nhà "mô phỏng": có thiết bị và MỌI thiết bị đều is_simulated (nhà KIT của seed — Nhà Quận 7, Kit KIT_A #0003,
 //     Kit KIT_B #0004, Kit KIT_A #0005 — và nhà tạo bằng Provisioning Wizard khi bật bộ mô phỏng) cùng thiết bị, số đo,
 //     log, lịch sử kích hoạt, OTA theo nhà của chúng. Nhà có gateway thật (đăng ký bằng hw:register / trang Đăng ký
-//     Gateway) giữ nguyên, kể cả các relay mô phỏng (đèn/quạt/rèm) bên trong.
+//     Gateway) giữ nguyên, kể cả các relay mô phỏng (đèn/quạt) bên trong.
 //   - Thiết bị mô phỏng không thuộc nhà nào.
 //   - Firmware/OTA, thông báo nhân viên và audit chung do seed cũ tạo (nhận diện theo checksum / nội dung cố định).
 //   - Khách demo hung@ và kimanh@ (trừ khi đang làm chủ một nhà thật).

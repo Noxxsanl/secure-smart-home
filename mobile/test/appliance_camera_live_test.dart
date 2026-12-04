@@ -85,10 +85,6 @@ void main() {
     expect(ApplianceKind.of(_device('Đèn phòng khách')), ApplianceKind.lamp);
     expect(ApplianceKind.of(_device('Quạt phòng khách')), ApplianceKind.fan);
     expect(
-      ApplianceKind.of(_device('Rèm cửa phòng khách')),
-      ApplianceKind.curtain,
-    );
-    expect(
       ApplianceKind.of(_device('Điều hòa phòng khách')),
       ApplianceKind.airConditioner,
     );
@@ -102,9 +98,8 @@ void main() {
       isNull,
     );
 
-    expect(ApplianceKind.curtain.stateOf(true), 'Đang mở');
-    expect(ApplianceKind.curtain.turnOff, 'Đóng');
-    expect(deviceSubtitle(_device('Rèm cửa phòng khách')), 'Đang đóng');
+    expect(ApplianceKind.fan.stateOf(true), 'Đang chạy');
+    expect(deviceSubtitle(_device('Quạt phòng khách')), 'Đang tắt');
     expect(deviceTypeLabel(_device('Điều hòa phòng khách')), 'Điều hòa');
   });
 

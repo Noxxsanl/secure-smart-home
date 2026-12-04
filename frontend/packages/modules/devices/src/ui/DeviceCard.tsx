@@ -7,11 +7,9 @@ import type { CustomerDevice } from "@shh/api-client/portal";
 import { lastSeenText } from "@shh/utils";
 import DeviceIcon from "./DeviceIcon";
 import DeviceReading from "./DeviceReading";
-import OpenCloseButtons from "./OpenCloseButtons";
 import type { DevicePowerControl } from "../model/power";
 import AcSetpointControl from "./AcSetpointControl";
 import { APPLIANCE_TEXT, applianceKind, isAirConditioner } from "../model/appliance";
-import { curtainStatusText } from "../model/curtain";
 
 type DeviceCardProps = {
   device: CustomerDevice;
@@ -37,8 +35,7 @@ export default function DeviceCard({ device, power, showRoom = true }: DeviceCar
         <div className={`flex h-10 w-10 items-center justify-center rounded ${on ? "bg-brand text-white" : "bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-400"}`}>
           <DeviceIcon device={device} className="h-5 w-5" />
         </div>
-        {isRelay && kind === "curtain" && <OpenCloseButtons device={device} power={power} />}
-        {isRelay && kind !== "curtain" && (
+        {isRelay && (
           <span title={reason ?? undefined}>
             <Switch
               checked={on}
@@ -78,11 +75,7 @@ export default function DeviceCard({ device, power, showRoom = true }: DeviceCar
         )}
         {isRelay && (
           <span className={`shrink-0 font-semibold ${on ? "text-brand" : "text-gray-400 dark:text-slate-500"}`}>
-            {pending
-              ? "Đang gửi lệnh…"
-              : kind === "curtain"
-                ? curtainStatusText(power.curtainPosOf(device), value)
-                : on ? words.on : words.off}
+            {pending ? "Đang gửi lệnh…" : on ? words.on : words.off}
           </span>
         )}
       </div>

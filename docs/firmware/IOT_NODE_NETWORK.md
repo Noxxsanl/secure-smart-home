@@ -36,7 +36,7 @@
 |---|---|---|---|
 | **Gateway** | Waveshare ESP32-S3-Touch-LCD-4.3B-BOX (ESP32-S3 N16R8: 16 MB flash, 8 MB PSRAM; LCD 4.3" 800×480 cảm ứng; RTC) | Wi-Fi Station → router nhà → Server: MQTT mTLS 8883, HTTPS/WSS 443 | Thiết bị **duy nhất** giữ Wi-Fi thật. Gom số đo, kiểm MAC/giờ/bộ đếm, ký lớp 2, chuyển lệnh xuống node, nhận ảnh/luồng camera, hiển thị + điều khiển tại chỗ |
 | **Camera cửa** | ESP32-CAM AI-Thinker (OV2640, 4 MB flash, 4 MB PSRAM) + PIR GPIO13 | ESP-NOW (sự kiện, lệnh chụp, giờ) + Wi-Fi vào **Local AP của Gateway** (ảnh, luồng MJPEG) | Chụp khi có chuyển động hoặc theo lệnh; phát luồng khi Gateway yêu cầu |
-| **Node phòng khách** | PCB tự thiết kế, ESP32-S3-WROOM-1 N16R8 + SHT31 + TFT 3.5" cảm ứng + relay đèn/quạt + động cơ bước rèm + IR điều hoà | ESP-NOW tới Gateway | Đo nhiệt/ẩm; điều khiển đèn, quạt, rèm (0–100 %), điều hoà (IR, học mã); màn hình tại chỗ |
+| **Node phòng khách** | PCB tự thiết kế, ESP32-S3-WROOM-1 N16R8 + SHT31 + TFT 3.5" cảm ứng + 2 chân ra module relay rời (đèn/quạt) + IR điều hoà | ESP-NOW tới Gateway | Đo nhiệt/ẩm; điều khiển đèn, quạt, điều hoà (IR, học mã); màn hình tại chỗ |
 
 Ba quyết định chính:
 
@@ -130,7 +130,7 @@ Giao diện LVGL 8.4, tiếng Việt (bất biến 10), font Montserrat + font t
 | Trang | Nội dung (đang có) |
 |---|---|
 | **Camera** | Khung trực tiếp 448×336 (giải nén `esp_new_jpeg`), số khung/giây, nhãn "Đang được xem từ xa" khi có phiên relay; tự chuyển sang trang này khi có chuyển động. Rời trang → dừng luồng LCD (luồng vẫn chạy nếu có người xem từ xa) |
-| **Phòng khách** | Nhiệt độ, độ ẩm; công tắc đèn/quạt, nút mức rèm, điều hoà — gửi lệnh tại chỗ qua ESP-NOW (`command_id` tiền tố `gw-`) |
+| **Phòng khách** | Nhiệt độ, độ ẩm; công tắc quạt, điều hoà, đèn — gửi lệnh tại chỗ qua ESP-NOW (`command_id` tiền tố `gw-`) |
 | **Thiết bị** | Bảng node/camera: liên kết 3 mức, RSSI, lần cuối thấy |
 
 Quy tắc:
@@ -193,20 +193,19 @@ Camera **chỉ** vào Local AP của Gateway (NVS `wifi/*` là thông tin Local 
 ### 4.3. Node phòng khách
 
 PCB nhóm tự thiết kế, ESP32-S3-WROOM-1 N16R8 (16 MB, PSRAM octal 8 MB), nạp và xem log qua USB native. Chân lấy từ Kconfig
-"Node S3: …" (`components/board/Kconfig.projbuild`); bảng đấu dây + hiệu chuẩn: [README của Node](../../firmware/esp32_s3_firmware_node/README.md).
+"Node S3: …" (`components/board/Kconfig.projbuild`); bảng đấu dây: [README của Node](../../firmware/esp32_s3_firmware_node/README.md).
 
 | Nhóm | Thiết bị | Chân ESP32-S3 | Firmware |
 |---|---|---|---|
 | Cảm biến | SHT31 nhiệt/ẩm (I2C, tự dò 0x44/0x45, CRC) | SDA 15, SCL 7 (kéo lên nội) | `board_sensors`, task `climate`; gửi `temperature`, `humidity` |
 | Màn hình | TFT 3.5" ILI9488 SPI 320×480 + cảm ứng XPT2046, LVGL 8.4 | SCK 21, MOSI 13, T_DO 12, LCD CS 39, RST 38, DC 48, BL 47, T_CS 14 | `board_display` + `node_ui` |
 | Điều hoà | LED IR 940 nm (RMT TX) + VS1838B (RMT RX) | TX 2, RX 1 | `node_ac`: học mã remote 10 s, phát lại sóng mang 38 kHz ([Học mã IR](../guides/HOC_MA_IR_DIEU_HOA.md)) |
-| Đèn, quạt | Relay HF46F 12 V qua transistor (mức cao = đóng) | Đèn 41, Quạt 42 | `node_switches`: chống đổi < 500 ms, khôi phục sau mất điện |
-| Rèm | 28BYJ-48 5 V qua ULN2003, không công tắc hành trình | IN1 8, IN2 18, IN3 17, IN4 16 | `node_curtain`: nửa bước, hành trình mặc định 20480 bước, hiệu chuẩn 2 bước trên màn hình, vị trí lưu NVS |
+| Đèn, quạt | 2 net `Relay_1`, `Relay_2` ra header, nối IN1/IN2 của module relay rời 2 kênh 12 VDC, jumper H/L đặt High (mức cao = đóng); tiếp điểm tải nằm trên module, không nằm trên PCB (đấu dây: [README của Node](../../firmware/esp32_s3_firmware_node/README.md)) | Đèn 41, Quạt 42 | `node_switches`: chống đổi < 500 ms, khôi phục sau mất điện |
 | LED trạng thái | WS2812 1 bóng (RMT) | 40 | `node_status_led`: xanh dương khởi động · đỏ nháy chưa ghép · vàng nháy đang tìm Gateway · xanh lá đã liên kết |
 | Âm thanh | Loa qua ampli I2S MAX98357A + mic INMP441 (chưa gắn) | Loa DIN 9, BCLK 10, LRC 11 (SD, GAIN để trống); mic SCK 4, WS 5, SD 6 | `node_audio` — loa **bật** (âm báo bật/tắt/lỗi + âm khởi động, `NODE_SPK_ENABLE=y`), mic tắt (`NODE_MIC_ENABLE=n`) |
 
-Nguồn điện lưới (relay 12 V, động cơ 5 V riêng), không deep-sleep. Số đo gửi mỗi 10 s gồm cả trạng thái tải: `temperature`,
-`humidity`, `lamp`, `fan`, `curtain` (%), `ac` (bật/tắt), `ac_temp` (°C), `ac_codes` (bitmask mã IR đã học). Lệnh `action` và
+Nguồn điện lưới (module relay dùng 12 V, GND chung với PCB), không deep-sleep. Số đo gửi mỗi 10 s gồm cả trạng thái tải: `temperature`,
+`humidity`, `lamp`, `fan`, `ac` (bật/tắt), `ac_temp` (°C), `ac_codes` (bitmask mã IR đã học). Lệnh `action` và
 trường số đo của từng thiết bị: [API_DESIGN](../API_DESIGN.md) §11.
 
 ---
@@ -433,7 +432,7 @@ sequenceDiagram
   S->>G: MQTT …/device/<dev>/command {command_id, action, ts, hmac}
   G->>G: token hợp lệ, ts ±300 s, HMAC (thời gian hằng), command_id chưa có trong 16 lệnh gần nhất
   G->>N: ESP-NOW CMD {command_id, action, ts}
-  N->>N: ts ±30 s, command_id mới → relay / rèm / IR
+  N->>N: ts ±30 s, command_id mới → relay / IR
   N->>G: CMD_ACK {command_id, status, power}
   G->>S: MQTT …/command/ack (v2|ack)
   S-->>M: 200 + trạng thái mới
@@ -441,7 +440,7 @@ sequenceDiagram
 
 - Backend chờ ack 5 s (học mã IR 15 s); Gateway chờ Node 3 s (`GW_NODE_ACK_TIMEOUT_MS`; học IR 14 s), quá thì ack `error`.
 - Gateway gửi lại cùng `command_id` → Node trả **đúng ack cũ** từ bộ đệm 8 ack (idempotent, không đổi trạng thái hai lần).
-- `action` thiết bị con: `<node>-lamp|fan` `turn_on/off`; `<node>-curtain` thêm `set_pos_<0..100>`; `<node>-ac` thêm
+- `action` thiết bị con: `<node>-lamp|fan` `turn_on/off`; `<node>-ac` thêm
   `set_temp_16..30`, `learn_off`, `learn_t<NN>`. Camera: `snapshot` (ảnh đi như §6.2 kèm `X-Command-Id`, ack sau khi ảnh tới Gateway).
 
 ---
@@ -472,7 +471,7 @@ server qua TLS (V-14).
 |---|---|---|---|
 | Gateway | `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting` (dựng trên ví dụ LVGL của Waveshare) | `esp32s3` | Wi-Fi AP+STA, ESP-NOW, esp-mqtt mTLS, HTTP server Local AP (nhận ảnh), HTTP client kéo MJPEG, `esp_new_jpeg`, HTTPS + WSS client, LVGL 8.4 + LCD RGB/GT911/RTC |
 | Camera | `firmware/esp32_cam` | `esp32` | `esp32-camera`, ESP-NOW, Wi-Fi STA (Local AP), HTTP client (gửi ảnh), HTTP server `/stream`, PIR, LED |
-| Node phòng khách | `firmware/esp32_s3_firmware_node` | `esp32s3` | ESP-NOW, SHT31, ILI9488 + XPT2046 + LVGL 8.4, IR (RMT), relay, động cơ bước (`esp_timer`), WS2812 (RMT), I2S (tắt) |
+| Node phòng khách | `firmware/esp32_s3_firmware_node` | `esp32s3` | ESP-NOW, SHT31, ILI9488 + XPT2046 + LVGL 8.4, IR (RMT), relay (qua module rời), WS2812 (RMT), I2S (tắt) |
 | Dùng chung | `firmware/common/{security_manager, espnow_proto}` | — | Chữ ký v2, `sm_counter`, khung ESP-NOW — kéo vào bằng `EXTRA_COMPONENT_DIRS` |
 
 - **Framework:** ESP-IDF 5.4 cho cả ba, build bằng `idf.py` ([ESP_IDF_BUILD](../guides/ESP_IDF_BUILD.md)); không còn PlatformIO.
@@ -490,12 +489,12 @@ server qua TLS (V-14).
 |---|---|---|
 | 1 | Gateway S3: Wi-Fi, MQTT TLS, giữ payload `gateway/+/data` | **Xong**, đã chạy trên board |
 | 2 | ESP-NOW + khung `espnow_proto`; bỏ Broker 1 | **Xong** (2026-11-13 gỡ Broker 1) |
-| 3 | Lệnh + ack trên Gateway và Node | **Xong**, đã chạy (IR điều hoà); relay/rèm build đạt |
+| 3 | Lệnh + ack trên Gateway và Node | **Xong**, đã chạy (IR điều hoà); relay build đạt |
 | 4 | Giao diện LVGL Gateway (3 trang) | **Xong** |
 | 5 | Camera: ESP-NOW + Local AP + ảnh tới Gateway; backend endpoint ảnh | **Xong**, đã chạy trên board (2026-11-08) |
 | 5b | Luồng MJPEG Camera → LCD Gateway | **Xong**, đã chạy; tối ưu 3 task + `esp_new_jpeg` (2026-11-13) |
 | 5c | Xem từ xa web + mobile | **Đã viết** (web 2026-11-13, mobile 2026-11-16), chưa thử đầu-cuối |
-| 6 | Node phòng khách trên PCB thật (tải thật) | **Xong phần code**; màn hình, SHT31, ESP-NOW, IR đã chạy; relay, rèm, WS2812 build đạt (2026-11-14) |
+| 6 | Node phòng khách trên PCB thật (tải thật) | **Xong phần code**; màn hình, SHT31, ESP-NOW, IR đã chạy; relay, WS2812 build đạt; PCB mới (2 header sang module relay rời) đã chạy (2026-12-03, theo xác nhận của nhóm), đóng/cắt tải qua module chưa có kết quả thử được ghi lại |
 | 6b | Bảo mật thiết bị: mTLS + ACL, chữ ký v2 + bộ đếm (2026-11-16) | **Build đạt**, chưa nạp lại board |
 | 7 | Ghép nối ECDH, provisioning BLE/SoftAP, OTA thật, đệm TF | **Chưa làm** — [WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md), [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) §12–14 |
 | 8 | Hardening production (Secure Boot, Flash Encryption, NVS Encryption) | **Chưa làm** — [Production Hardening](PRODUCTION_HARDENING.md) |

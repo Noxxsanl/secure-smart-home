@@ -363,9 +363,8 @@ class MockBackend {
   }
 
   /// Device command (FR-5.3) with the semantics of the real backend:
-  /// `turn_on`/`turn_off` any relay (a curtain goes to 100 % / 0 %), `set_pos`
-  /// curtains only, `set_temp` and `learn_code` air conditioners only. The real
-  /// server acks within 5 s or answers 504.
+  /// `turn_on`/`turn_off` any relay, `set_temp` and `learn_code` air
+  /// conditioners only. The real server acks within 5 s or answers 504.
   CommandResult sendCommand(int deviceId, DeviceCommand command) {
     final found = requireDevice(deviceId);
     final device = found.device;
@@ -373,12 +372,7 @@ class MockBackend {
     if (m.role == HomeRole.viewer) forbidden();
     if (!device.isRelay) throw _error(ApiErrorCode.notControllable, 400);
     if (!device.canControl) forbidden();
-    final kind = ApplianceKind.of(device);
     switch (command.action) {
-      case CommandAction.setPos:
-        if (device.appliance != ApplianceKind.curtain) {
-          throw _error(ApiErrorCode.notControllable, 400);
-        }
       case CommandAction.setTemp || CommandAction.learnCode:
         if (!device.isAirConditioner) {
           throw _error(ApiErrorCode.notControllable, 400);
@@ -399,14 +393,7 @@ class MockBackend {
     switch (command.action) {
       case CommandAction.turnOn || CommandAction.turnOff:
         final on = command.action == CommandAction.turnOn;
-        updated = updated.copyWith(
-          power: on,
-          curtainPos: kind == ApplianceKind.curtain ? (on ? 100 : 0) : null,
-        );
-      case CommandAction.setPos:
-        final position = command.position;
-        if (position == null || position < 0 || position > 100) invalidInput();
-        updated = updated.copyWith(power: position > 0, curtainPos: position);
+        updated = updated.copyWith(power: on);
       case CommandAction.setTemp:
         final temperature = command.temperature;
         if (temperature == null ||
@@ -590,7 +577,6 @@ class MockBackend {
           'status': d.status.name,
           'ac_setpoint': d.acSetpoint,
           'ac_codes': d.acCodes,
-          'curtain_pos': d.curtainPos,
         },
       }),
     ),
@@ -835,7 +821,7 @@ class MockBackend {
     // Homes 1–5 (contract §8).
     // User 01's only home has exactly the layout the web shows for
     // `npm run hw:register` (Gateway S3, living room with sensor / lamp / fan /
-    // curtain / air conditioner, and a camera room).
+    // air conditioner, and a camera room).
     final home1 = _addHome(
       'Nhà của Nguyễn Hoàng Đạt',
       'KIT_B',
@@ -875,8 +861,6 @@ class MockBackend {
       HomeStatus.unclaimed,
       gatewayOnline: false,
     );
-    // The curtain of the demo home starts open, so closing it can be tried.
-    _openCurtain(home1);
 
     codes.addAll([
       MockActivationCode(
@@ -1220,7 +1204,6 @@ class MockBackend {
           power: category == DeviceCategory.relay ? false : null,
           latest: latest,
           appliance: appliance,
-          curtainPos: appliance == ApplianceKind.curtain ? 0 : null,
           acSetpoint: appliance == ApplianceKind.airConditioner ? 26 : null,
           acCodes: appliance == ApplianceKind.airConditioner
               ? _demoAcCodes
@@ -1241,7 +1224,6 @@ class MockBackend {
       for (final name in const [
         'Đèn phòng khách',
         'Quạt phòng khách',
-        'Rèm cửa phòng khách',
         'Điều hòa phòng khách',
       ]) {
         addDevice(living, 'Phòng khách', name, DeviceCategory.relay);
@@ -1313,19 +1295,11 @@ class MockBackend {
     for (var t = 24; t <= 28; t++) AcSlot.temp(t),
   ]);
 
-  /// What the backend would store as `appliance`: lamp / fan / curtain / ac by
+  /// What the backend would store as `appliance`: lamp / fan / ac by
   /// the name the kit gives, `null` (not assigned) for anything else.
   ApplianceKind? _classify(String name) {
     final kind = ApplianceKind.guessFromName(name);
     return kind.isSchedulable ? kind : null;
-  }
-
-  void _openCurtain(int homeId) {
-    final index = devices.indexWhere(
-      (d) => d.homeId == homeId && d.appliance == ApplianceKind.curtain,
-    );
-    if (index < 0) return;
-    devices[index] = devices[index].copyWith(power: true, curtainPos: 100);
   }
 
   String _prefix(DeviceCategory category) => switch (category) {

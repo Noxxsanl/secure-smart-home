@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-ActionName = Literal["turn_on", "turn_off", "set_temp", "set_pos"]
+ActionName = Literal["turn_on", "turn_off", "set_temp"]
 WhenKind = Literal["now", "at", "after"]
 
 
@@ -27,7 +27,6 @@ class PlanStep(_Strict):
     device_ref: str = Field(pattern=r"^d\d+$")
     action: ActionName
     temperature: int | None = None
-    position: int | None = None
     when: PlanWhen
     reason: str = Field(max_length=255)
     # Trích nguyên văn từ câu người dùng; backend kiểm có thật trong câu (§2.4 bước 3).

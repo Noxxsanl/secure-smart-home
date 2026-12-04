@@ -45,7 +45,7 @@ export interface OtaTarget {
 
 /**
  * Gateway (type gateway) hoặc thiết bị không phải gateway (type node) đã gán nhà; homeId = giới hạn một nhà.
- * Type node bỏ các thiết bị con của Node (`appliance` = đèn/quạt/rèm/điều hoà): chúng không có firmware riêng — OTA nạp
+ * Type node bỏ các thiết bị con của Node (`appliance` = đèn/quạt/điều hoà): chúng không có firmware riêng — OTA nạp
  * cho chính Node — nên tính vào job thì job không bao giờ xong (đứng mãi ở downloading).
  */
 export async function listTargets(type: "gateway" | "node", homeId: number | null): Promise<OtaTarget[]> {

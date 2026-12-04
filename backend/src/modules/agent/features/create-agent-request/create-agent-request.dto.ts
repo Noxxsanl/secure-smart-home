@@ -1,5 +1,5 @@
 // Parse body POST /api/service/agent/homes/:homeId/requests (hợp đồng §2.3). Chỉ kiểm CÚ PHÁP: utterance 1..500,
-// summary 1..200, steps 1..10, reason ≤ 255, evidence_span ≤ 200, action/temperature/position như hẹn giờ giai đoạn 1,
+// summary 1..200, steps 1..10, reason ≤ 255, evidence_span ≤ 200, action/temperature như hẹn giờ giai đoạn 1,
 // `when` đúng MỘT dạng {at, day_offset?} | {after_minutes} | {now: true}. Sai cấu trúc → 400 INVALID_INPUT. Quyền, loại
 // thiết bị và khoảng thời gian kiểm ở step-rules.ts (từng bước bị từ chối, không làm hỏng cả request).
 import { HttpError } from "../../../../shared/errors/http-error";
@@ -13,9 +13,7 @@ export const MAX_SUMMARY_LENGTH = 200;
 const MAX_STEPS = MAX_AGENT_STEPS;
 const MAX_REASON_LENGTH = 255;
 const MAX_EVIDENCE_LENGTH = 200;
-/** set_pos của giao diện chỉ có 3 mức: đóng / mở nửa / mở hết (như create-schedule.dto). */
-const POSITIONS: readonly number[] = [0, 50, 100];
-const STEP_ACTIONS = ["turn_on", "turn_off", "set_temp", "set_pos"] as const;
+const STEP_ACTIONS = ["turn_on", "turn_off", "set_temp"] as const;
 
 function invalid(why: string): HttpError {
   return new HttpError(400, "INVALID_INPUT", why);
@@ -43,18 +41,13 @@ function parseStep(value: unknown): AgentStepInput {
   const step = asObject(value, "steps[]");
   const action = requireEnum(step.action, "steps[].action", STEP_ACTIONS);
   let temperature: number | null = null;
-  let position: number | null = null;
   if (action === "set_temp") {
     temperature = requireInt(step.temperature, "steps[].temperature", { min: AC_SETPOINT_MIN, max: AC_SETPOINT_MAX });
-  } else if (action === "set_pos") {
-    position = requireInt(step.position, "steps[].position");
-    if (!POSITIONS.includes(position)) throw invalid("steps[].position must be one of 0, 50, 100");
   }
   return {
     deviceId: requireId(step.device_id, "steps[].device_id"),
     action,
     temperature,
-    position,
     when: parseStepWhen(step.when),
     // reason/evidence_span có thể rỗng: bước không có evidence chỉ không "nói rõ" → luôn chờ xác nhận
     reason: optionalString(step.reason, "steps[].reason", { min: 0, max: MAX_REASON_LENGTH }) ?? "",

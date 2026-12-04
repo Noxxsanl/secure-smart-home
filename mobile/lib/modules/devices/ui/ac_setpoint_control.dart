@@ -116,7 +116,8 @@ class _StepButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(9),
         child: InkWell(
           borderRadius: BorderRadius.circular(9),
-          // A locked button still swallows the tap (see CurtainLevelButtons).
+          // A locked button still swallows the tap, so it does not open the
+          // device page that the tile around it opens.
           onTap: onTap ?? () {},
           splashFactory: enabled ? null : NoSplash.splashFactory,
           child: SizedBox(

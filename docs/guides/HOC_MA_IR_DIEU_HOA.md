@@ -101,7 +101,7 @@ Web user (thẻ Điều hòa: Bật/Tắt, − 26°C +)
   → Gateway: ack về topic .../device/<node_id>-ac/command/ack → Backend lưu power_state + ac_setpoint → web cập nhật
 ```
 
-- Chuẩn bị Backend: khởi động backend để tự áp migration (`devices.appliance`, `devices.ac_setpoint`), rồi chạy lại `npm run hw:register` ([LEN_SERVER](LEN_SERVER.md)). Lệnh này chuyển dòng `<node_id>-ac` từ **mô phỏng** sang **thiết bị thật**. Đèn, quạt, rèm cũng là thiết bị thật từ 2026-11-13 (relay + động cơ bước, [README của Node](../../firmware/esp32_s3_firmware_node/README.md)).
+- Chuẩn bị Backend: khởi động backend để tự áp migration (`devices.appliance`, `devices.ac_setpoint`), rồi chạy lại `npm run hw:register` ([LEN_SERVER](LEN_SERVER.md)). Lệnh này chuyển dòng `<node_id>-ac` từ **mô phỏng** sang **thiết bị thật**. Đèn, quạt cũng là thiết bị thật từ 2026-11-13 (relay, [README của Node](../../firmware/esp32_s3_firmware_node/README.md)).
 - Điều hòa được tính **online theo Node**: mỗi gói TELEMETRY của Node (10 giây/lần) cập nhật `last_seen` của dòng `-ac`. Node chưa gửi được gói nào (chưa ghép nối Gateway, hoặc SHT31 lỗi) thì web báo điều hòa offline.
 - Khi bấm trên màn Node, Node gửi telemetry ngay với `ac` (0/1) và `ac_temp`. Backend đồng bộ vào dòng `-ac`, nên web và trang Living Room của Gateway cùng cập nhật.
 - Lỗi "Điều hòa chưa nhận lệnh" trên web thường nghĩa là Node chưa học mã cho mức nhiệt đó.

@@ -122,7 +122,7 @@ File: `components/drivers/include/drv_display.h`, `components/drivers/src/lcd/dr
 
 ## 5. Giao diện và font tiếng Việt: `ui`
 
-- `components/ui/src/node_ui.c`: tiêu đề "Living Room" + ngày giờ + chấm kết nối Gateway; 2 ô nhiệt độ/độ ẩm; lưới 2×2 ô thiết bị (Đèn, Quạt, Rèm cửa, Điều hòa) với công tắc `lv_switch` (không chữ trạng thái — nền xanh = bật; Điều hòa hiện nhiệt độ đặt; rèm chưa lắp thì ẩn 2 nút mức, hiện "Chưa lắp"), ô Rèm có 2 nút mức 50 / 100 %; dòng dưới cùng = biểu tượng kết nối + thông báo (`node_ui_set_notice`); bảng Điều hòa (công tắc nguồn, − / +, thanh kéo, lưới học mã có đếm ngược) và bảng Rèm (thanh kéo 0–100 % gửi khi thả tay, DỪNG, màn Hiệu chuẩn 2 bước). Chấm theo ngón tay + toạ độ để kiểm hiệu chuẩn cảm ứng chỉ có khi bật `CONFIG_NODE_UI_TOUCH_TEST`. Cùng bảng màu với `gw_ui.c`. Dựng trong `drv_display_lock/unlock`; ngày giờ cập nhật bằng `lv_timer` 1 s.
+- `components/ui/src/node_ui.c`: tiêu đề "Living Room" + ngày giờ + chấm kết nối Gateway; 2 ô nhiệt độ/độ ẩm; 3 ô thiết bị với công tắc `lv_switch` (hàng 1: Đèn, Quạt; hàng 2: Điều hòa rộng hết hàng; không chữ trạng thái — nền xanh = bật; Điều hòa hiện nhiệt độ đặt; thiết bị chưa lắp thì hiện "Chưa lắp"); dòng dưới cùng = biểu tượng kết nối + thông báo (`node_ui_set_notice`); bảng Điều hòa (công tắc nguồn, − / +, thanh kéo, lưới học mã có đếm ngược). Chấm theo ngón tay + toạ độ để kiểm hiệu chuẩn cảm ứng chỉ có khi bật `CONFIG_NODE_UI_TOUCH_TEST`. Cùng bảng màu với `gw_ui.c`. Dựng trong `drv_display_lock/unlock`; ngày giờ cập nhật bằng `lv_timer` 1 s.
 - Font Montserrat có sẵn của LVGL **chỉ có ASCII**. UI tiếng Việt có dấu (bất biến 10) dùng `components/ui/fonts/node_font_vi_16.c` và `node_font_vi_24.c`, chép từ `gw_font_vi_16/24.c` của Gateway và chỉ đổi tên symbol.
 - Font gồm: ASCII, dấu độ, 134 chữ cái tiếng Việt, và 7 biểu tượng `LV_SYMBOL_` (HOME, OK, WIFI, WARNING, LIST, VIDEO, UPLOAD). Chữ hoặc biểu tượng ngoài bộ font hiện thành ô trống.
 - Thêm cỡ chữ, ký tự hoặc biểu tượng: sửa `components/ui/fonts/gen_fonts.sh` (danh sách `size`, `SYMBOLS`) rồi chạy bằng Git Bash. Script cần Node.js (`npx` tải `lv_font_conv@1.5.2` vào cache npm) và font nguồn trong `components/lvgl__lvgl/scripts/built_in_font/`. Cỡ mới phải thêm vào `ui/CMakeLists.txt` và `LV_FONT_DECLARE` trong code.
@@ -284,7 +284,7 @@ I app_main: display up (touch on); sensors/relay/ESP-NOW wait for the GPIO map
 | Hướng, kích thước | Tiêu đề "Living Room" ở góc trên trái, chữ có dấu đầy đủ ở các ô |
 | Màu | Nền xanh đen, nút xanh dương. Đỏ ↔ xanh dương đảo: đổi BGR; âm bản: đổi đảo màu |
 | Ảnh | Không sọc, không rách khi gạt công tắc / mở bảng. Có sọc: hạ xung nhịp |
-| Cảm ứng | Bật `CONFIG_NODE_UI_TOUCH_TEST`: chấm xanh nằm đúng dưới ngón tay ở cả 4 góc; gạt được công tắc ở cả 4 ô |
+| Cảm ứng | Bật `CONFIG_NODE_UI_TOUCH_TEST`: chấm xanh nằm đúng dưới ngón tay ở cả 4 góc; gạt được công tắc ở cả 3 ô |
 | Nhớ | Log không có `no mem` của `drv_display` / `drv_ili9488` |
 
 ---
@@ -302,7 +302,7 @@ I app_main: display up (touch on); sensors/relay/ESP-NOW wait for the GPIO map
 | `components/drivers/CMakeLists.txt` | Nguồn driver, `REQUIRES lvgl__lvgl`, `-Wno-format` cho LVGL |
 | `components/board/Kconfig.projbuild` | Menu chân, hướng, hiệu chuẩn |
 | `components/board/src/board_display.c`, `include/board_display.h` | Ghép bus → panel → LVGL → cảm ứng |
-| `components/ui/src/node_ui.c`, `include/node_ui.h` | Màn hình (nhiệt độ/độ ẩm, 4 thiết bị, kết nối Gateway, kiểm tra cảm ứng) |
+| `components/ui/src/node_ui.c`, `include/node_ui.h` | Màn hình (nhiệt độ/độ ẩm, 3 thiết bị, kết nối Gateway, kiểm tra cảm ứng) |
 | `components/ui/fonts/node_font_vi_16.c`, `node_font_vi_24.c`, `gen_fonts.sh` | Font tiếng Việt có dấu |
 | `main/app_main.c` | Thứ tự khởi động: màn hình → UI → đèn nền |
 | `.gitignore` (gốc repo) | Bỏ qua `components/*__*/` và `dependencies.lock` của node |

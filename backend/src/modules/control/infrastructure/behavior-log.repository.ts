@@ -22,13 +22,13 @@ export interface BehaviorLogInput {
   deviceId: number;
   /** devices.category, vd "relay". */
   deviceCategory: string;
-  /** devices.appliance: lamp | fan | curtain | ac (null = relay chưa gán loại). */
+  /** devices.appliance: lamp | fan | ac (null = relay chưa gán loại). */
   appliance: BehaviorAppliance;
   action: BehaviorAction;
   /** "ON" | "OFF" | null (chưa biết) — theo power, kể cả điều hoà (nhiệt độ nằm ở level_*). */
   previousState: string | null;
   newState: string | null;
-  /** % mở rèm / nhiệt độ đặt điều hoà trước và sau; null với đèn/quạt hoặc chưa biết. */
+  /** Nhiệt độ đặt điều hoà trước và sau; null với đèn/quạt hoặc chưa biết. */
   levelBefore: number | null;
   levelAfter: number | null;
   /** Nhiệt độ/độ ẩm phòng lúc đó (null = không có cảm biến cùng phòng hoặc số đo quá cũ). */

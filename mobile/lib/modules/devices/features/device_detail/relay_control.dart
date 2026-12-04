@@ -8,16 +8,13 @@ import '../../../homes/homes.dart';
 import '../../application/device_control_providers.dart';
 import '../../application/device_providers.dart';
 import '../../domain/appliance.dart';
-import '../../domain/curtain.dart';
 import '../../domain/device.dart';
-import '../../ui/curtain_level_buttons.dart';
 import '../../ui/device_presentation.dart';
 import 'ac_control_panel.dart';
 
 /// Control block of a relay on the detail page, by what it drives:
 /// - switch (lamp, fan, plain relay, or an air conditioner that only looks like
 ///   one by its name): "Bật / Tắt" with an optimistic switch;
-/// - curtain: state + "Đóng · 50% · 100%";
 /// - air conditioner the backend has classified: room temperature + the full
 ///   panel ([AcControlPanel]).
 class RelayControl extends ConsumerWidget {
@@ -43,13 +40,7 @@ class RelayControl extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (kind == ApplianceKind.curtain)
-          _CurtainCard(
-            device: device,
-            pending: pending,
-            homeSuspended: suspended,
-          )
-        else if (!device.isAirConditioner)
+        if (!device.isAirConditioner)
           _SwitchCard(
             device: device,
             kind: kind,
@@ -138,61 +129,6 @@ class _SwitchCard extends ConsumerWidget {
                   ? (value) => togglePower(context, ref, device, value)
                   : null,
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CurtainCard extends StatelessWidget {
-  const _CurtainCard({
-    required this.device,
-    required this.pending,
-    required this.homeSuspended,
-  });
-
-  final CustomerDevice device;
-  final bool pending;
-  final bool homeSuspended;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  curtainStatusText(device.curtainPos, device.power),
-                  key: const ValueKey<String>('curtain-status'),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              if (pending)
-                const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2.5),
-                ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            pending ? 'Đang chờ thiết bị xác nhận…' : curtainHint,
-            style: const TextStyle(color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 14),
-          CurtainLevelButtons(
-            device: device,
-            homeSuspended: homeSuspended,
-            large: true,
-          ),
         ],
       ),
     );

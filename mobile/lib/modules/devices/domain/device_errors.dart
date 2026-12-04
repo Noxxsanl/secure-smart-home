@@ -5,7 +5,7 @@ abstract final class DeviceErrorCode {
   static const commandFailed = 'COMMAND_FAILED';
 }
 
-/// Any relay command (on/off, curtain level).
+/// Any relay command (on/off).
 const deviceCommandMessages = <String, String>{
   DeviceErrorCode.commandFailed:
       'Thiết bị chưa thực hiện được lệnh nên trạng thái đã được hoàn tác. '

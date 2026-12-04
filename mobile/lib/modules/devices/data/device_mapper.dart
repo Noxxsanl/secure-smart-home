@@ -33,7 +33,6 @@ CustomerDevice deviceFromJson(Json json) => CustomerDevice(
   appliance: ApplianceKind.fromApi(json.readStringOrNull('appliance')),
   acSetpoint: json.readIntOrNull('ac_setpoint'),
   acCodes: json.readIntOrNull('ac_codes'),
-  curtainPos: json.readIntOrNull('curtain_pos'),
 );
 
 /// `POST /devices/:id/commands` response.

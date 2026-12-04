@@ -15,7 +15,6 @@ Map<String, dynamic> _json({Map<String, dynamic> extra = const {}}) => {
   'appliance': 'ac',
   'action': 'set_temp',
   'temperature': 26,
-  'position': null,
   'action_label': 'Đặt điều hoà 26°C',
   'run_at': '2026-11-15T13:00:00.000Z',
   'status': 'scheduled',
@@ -61,7 +60,6 @@ void main() {
       expect(s.appliance, ApplianceKind.airConditioner);
       expect(s.action, ScheduleAction.setTemp);
       expect(s.temperature, 26);
-      expect(s.position, isNull);
       expect(s.actionLabel, 'Đặt điều hoà 26°C');
       expect(s.runAt, DateTime.utc(2026, 11, 15, 13));
       expect(s.status, ScheduleStatus.scheduled);
@@ -141,13 +139,6 @@ void main() {
       }
     });
 
-    test('curtain: open / half / close with a position (0 included)', () {
-      final choices = scheduleChoicesFor(ApplianceKind.curtain);
-      expect(choices.map((c) => c.label), ['Mở hết', 'Mở 50%', 'Đóng']);
-      expect(choices.map((c) => c.position), [100, 50, 0]);
-      expect(choices.every((c) => c.action == ScheduleAction.setPos), isTrue);
-    });
-
     test('air conditioner: on / off / set a temperature', () {
       final choices = scheduleChoicesFor(ApplianceKind.airConditioner);
       expect(choices.map((c) => c.label), ['Bật', 'Tắt', 'Đặt nhiệt độ']);
@@ -165,7 +156,7 @@ void main() {
         _relay(ApplianceKind.lamp),
         _relay(null),
         _relay(ApplianceKind.fan, canControl: false),
-        _relay(ApplianceKind.curtain),
+        _relay(ApplianceKind.airConditioner),
       ];
       expect(schedulableDevices(devices).length, 2);
     });
@@ -205,16 +196,14 @@ void main() {
         'action': 'turn_off',
         'when': {'at': '20:00'},
       });
-      const curtain = ScheduleInput(
+      const fan = ScheduleInput(
         deviceId: 4,
-        action: ScheduleAction.setPos,
-        position: 0,
+        action: ScheduleAction.turnOn,
         when: ScheduleAfter(15),
       );
-      expect(curtain.toJson(), {
+      expect(fan.toJson(), {
         'device_id': 4,
-        'action': 'set_pos',
-        'position': 0,
+        'action': 'turn_on',
         'when': {'after_minutes': 15},
       });
       const ac = ScheduleInput(

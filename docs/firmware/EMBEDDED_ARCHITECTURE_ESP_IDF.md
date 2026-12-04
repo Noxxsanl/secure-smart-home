@@ -56,7 +56,7 @@
 | Project | Thư mục | Target | Phần cứng | Vai trò |
 |---|---|---|---|---|
 | **Gateway** | `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting/` (tên theo ví dụ Waveshare; `01_…07_` là ví dụ của hãng) | `esp32s3` | ESP32-S3 N16R8 (flash 16 MB, PSRAM 8 MB octal), LCD RGB 800×480 + cảm ứng GT911, RTC PCF85063 | Thiết bị **duy nhất ra Internet**: gom số đo, chuyển lệnh, nhận ảnh camera, hiển thị 3 trang |
-| **Node phòng khách** | `firmware/esp32_s3_firmware_node/` | `esp32s3` | ESP32-S3 (16 MB, PSRAM octal), SHT31, TFT 3.5" ILI9488 + XPT2046, relay HF46F (đèn/quạt), 28BYJ-48 + ULN2003 (rèm), IR TX 940 nm + VS1838B (điều hoà), WS2812, loa MAX98357A (bật), mic INMP441 (chưa gắn, tắt) | Đo, điều khiển tải, màn hình cảm ứng; chỉ nói ESP-NOW với Gateway |
+| **Node phòng khách** | `firmware/esp32_s3_firmware_node/` | `esp32s3` | ESP32-S3 (16 MB, PSRAM octal), SHT31, TFT 3.5" ILI9488 + XPT2046, 2 chân GPIO ra module relay rời 2 kênh 12 V (đèn/quạt), IR TX 940 nm + VS1838B (điều hoà), WS2812, loa MAX98357A (bật), mic INMP441 (chưa gắn, tắt) | Đo, điều khiển tải, màn hình cảm ứng; chỉ nói ESP-NOW với Gateway |
 | **Camera cửa** | `firmware/esp32_cam/` | `esp32` | ESP32-CAM AI-Thinker (OV2640, PSRAM 4 MB, flash 4 MB), PIR GPIO13, flash LED GPIO4 | Phát hiện chuyển động, chụp ảnh, phát MJPEG cho Gateway |
 | **Thư viện chung** | `firmware/common/{security_manager, espnow_proto}` | — | — | Chữ ký HMAC v2, bộ đếm chống phát lại, khung ESP-NOW; mỗi project kéo vào bằng `EXTRA_COMPONENT_DIRS` |
 
@@ -81,7 +81,7 @@ xử lý tuần tự (Gateway `gw_app`), việc chậm (HTTPS) sang task riêng 
 | Board | Driver (tầng `drivers/`) |
 |---|---|
 | Gateway | LCD RGB + LVGL port + GT911 (Waveshare), I2C (driver cũ `driver/i2c.h` theo code hãng), RTC PCF85063 (`gw_rtc`) |
-| Node | `drv_sht3x` (+ `drv_aht20`, `drv_bh1750` viết sẵn), `drv_ili9488` + `drv_display` (LVGL), `drv_xpt2046`, `drv_relay`, `drv_stepper` (nửa bước, `esp_timer`), `drv_ir_rx` (RMT + DMA), `drv_ir_tx` (sóng mang 38 kHz), `drv_ir_nec`, `drv_ws2812` (RMT), `drv_mic`, `drv_speaker` (I2S), `drv_bus` |
+| Node | `drv_sht3x` (+ `drv_aht20`, `drv_bh1750` viết sẵn), `drv_ili9488` + `drv_display` (LVGL), `drv_xpt2046`, `drv_relay`, `drv_ir_rx` (RMT + DMA), `drv_ir_tx` (sóng mang 38 kHz), `drv_ir_nec`, `drv_ws2812` (RMT), `drv_mic`, `drv_speaker` (I2S), `drv_bus` |
 | Camera | `cam_camera` (OV2640 SVGA, JPEG q=12, 3 frame buffer PSRAM, `GRAB_LATEST`), `cam_pir`, `cam_led` (LEDC PWM) |
 
 ### 1.5. Giao tiếp
@@ -138,7 +138,7 @@ heartbeat + cửa sổ 90 s).
 | 8 | Không TLS | **Đã xử lý** | MQTT mTLS, HTTPS/WSS kiểm CA + tên host; `mqtt://`/`http://` bị từ chối (trừ cờ DEV) |
 | 9 | Không NVS | **Đã xử lý** | §16 |
 | 10 | Không watchdog/chẩn đoán | **Một phần** | Task watchdog mặc định ESP-IDF, log có cấu trúc, màn hình trạng thái, heartbeat; chưa ghi nguyên nhân reset lên server |
-| 11 | Không relay/actuator/camera | **Đã xử lý** | Relay đèn/quạt, động cơ bước rèm, IR điều hoà, camera |
+| 11 | Không relay/actuator/camera | **Đã xử lý** | Relay đèn/quạt (module relay rời), IR điều hoà, camera |
 | 12 | Không test được | **Một phần** | Hàm ký/bộ đếm thuần, vector khớp backend; chưa có test runner trên host |
 
 ---
@@ -162,7 +162,7 @@ Build bằng `idf.py` (ESP-IDF 5.4 PowerShell trên Windows), không dùng Platf
 | Cấu hình runtime tách khỏi binary | NVS namespace | identity, Wi-Fi, cloud, ghép nối, mã IR, trạng thái tải, sàn bộ đếm (§16) |
 | Cập nhật an toàn | 2 slot `ota_0/ota_1` + `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE` + `esp_ota_mark_app_valid_cancel_rollback()` | Cả 3 board (tải ảnh chưa làm) |
 | Đa nhiệm | FreeRTOS task ghim nhân, queue, mutex | §8 |
-| Hẹn giờ chính xác | `esp_timer` | Động cơ bước rèm, chu kỳ gửi |
+| Hẹn giờ chính xác | `esp_timer` | Chu kỳ gửi |
 | Ngoại vi | RMT (IR, WS2812), LEDC (đèn flash, đèn nền), I2S (âm thanh), SPI/`esp_lcd` (TFT), RGB LCD | Node, Gateway, Camera |
 | Bảo mật kết nối | mbedTLS, esp-tls (mTLS, CA nhúng), ESP-NOW CCMP | §19 |
 | Bảo mật thiết bị (đích) | Secure Boot v2, Flash Encryption, NVS Encryption, DS peripheral | **Chưa bật** — [Production Hardening](PRODUCTION_HARDENING.md) |
@@ -226,13 +226,13 @@ esp32_s3_firmware_node/
 ├── sdkconfig.defaults, partitions_node.csv, nvs_dev.csv(.example)
 ├── main/app_main.c                → node_app_start()
 └── components/
-    ├── application/  node_app.c (khởi động, task climate/report, định tuyến lệnh), node_switches.c, node_curtain.c,
-    │                 node_ac.c, node_status_led.c, node_audio.c
+    ├── application/  node_app.c (khởi động, task climate/report, định tuyến lệnh), node_switches.c, node_ac.c,
+    │                 node_status_led.c, node_audio.c
     ├── services/     node_config (NVS identity/pairing), node_link (ESP-NOW), node_telemetry (dựng + ký số đo),
     │                 node_time, node_ir_store (mã IR), node_state_store (trạng thái tải)
-    ├── ui/           node_ui.c (LVGL: ô nhiệt/ẩm, ô tải, bảng điều hoà, bảng rèm + hiệu chuẩn, dòng "Lệnh từ xa")
+    ├── ui/           node_ui.c (LVGL: ô nhiệt/ẩm, ô Đèn | Quạt, ô Điều hoà, bảng điều hoà, dòng "Lệnh từ xa")
     ├── board/        board_*.c — chỗ DUY NHẤT có số chân GPIO (Kconfig "Node S3: …")
-    └── drivers/      sensors/, lcd/, touch/, relay/, stepper/, ir/, led/, audio/, bus/
+    └── drivers/      sensors/, lcd/, touch/, relay/, ir/, led/, audio/, bus/
 ```
 
 ### 5.3. Camera (`esp32_cam/`)
@@ -255,7 +255,7 @@ esp32_cam/
 | Gateway S3: ui | `GW_UI_JPEG_TJPGD` (n — dùng esp_new_jpeg) |
 | Node S3: ứng dụng | `NODE_APP_TELEMETRY_INTERVAL_S` (10), `NODE_APP_RESTORE_SWITCHES` (y), `NODE_AUDIO_BEEP_ON_ACTION` (y), `NODE_AUDIO_BOOT_CHIME` (y), `NODE_AUDIO_MIC_SELFTEST` (n) |
 | Node S3: services | `NODE_HEARTBEAT_INTERVAL_S` (30), `NODE_PING_INTERVAL_S` (5), `NODE_LINK_MAX_FAILS` (3), `NODE_CMD_REQUIRE_TS` (n), `NODE_CMD_TS_WINDOW_S` (30), **`NODE_ESPNOW_ALLOW_UNENCRYPTED` (n)** |
-| Node S3: phần cứng | Chân màn hình/cảm ứng, I2C, IR, relay (`NODE_RELAY_MIN_SWITCH_MS` 500), rèm (`NODE_CURTAIN_TRAVEL_STEPS` 20480, `NODE_CURTAIN_STEP_US` 1000), LED, âm thanh (`NODE_SPK_ENABLE` y, `NODE_MIC_ENABLE` n) |
+| Node S3: phần cứng | Chân màn hình/cảm ứng, I2C, IR, relay (`NODE_RELAY_MIN_SWITCH_MS` 500), LED, âm thanh (`NODE_SPK_ENABLE` y, `NODE_MIC_ENABLE` n) |
 | ESP32-CAM: services | `CAM_HEARTBEAT_INTERVAL_S` (30), `CAM_STREAM_MAX_FPS` (20), `CAM_GATEWAY_HTTP_PORT` (80), `CAM_UPLOAD_TIMEOUT_MS` (2500), **`CAM_ESPNOW_ALLOW_UNENCRYPTED` (n)**, `CAM_DEV_SNTP_SERVER` ("") |
 | ESP32-CAM: drivers | `CAM_SNAPSHOT_JPEG_QUALITY` (12), `CAM_PIR_GPIO` (13), `CAM_PIR_COOLDOWN_S` (10), `CAM_PIR_WARMUP_S` (30), `CAM_LED_*` |
 
@@ -328,8 +328,8 @@ main/ ──► application/ ──► services/ ──► common/security_manag
 | `application/` | Luồng nghiệp vụ: nhận sự kiện (callback → hàng đợi), quyết định, gọi driver/board, đẩy dữ liệu lên UI | — |
 | `services/` | Mạng, giao thức, NVS, đồng hồ, ký/kiểm, ghép nối | Biết `ui/` (và `drivers/` — trừ ESP32-CAM dùng `camera_fb_t`) |
 | `ui/` | Vẽ LVGL; dữ liệu do `application` đẩy vào qua `*_ui_set_*` (có mutex LVGL) | Biết `services/` |
-| `board/` (Node) | Gắn driver với PCB: số chân GPIO từ Kconfig, chiều relay, hướng stepper | — |
-| `drivers/` | Driver theo **thiết bị** (SHT31, ILI9488, relay, stepper, IR…), chân truyền qua `*_config_t` | Biết tầng trên |
+| `board/` (Node) | Gắn driver với PCB: số chân GPIO từ Kconfig, chiều relay | — |
+| `drivers/` | Driver theo **thiết bị** (SHT31, ILI9488, relay, IR…), chân truyền qua `*_config_t` | Biết tầng trên |
 
 Tầng dưới báo lên bằng **callback** (vd `cam_pir_start(on_motion)`, `gw_espnow` → `on_telemetry`), không gọi ngược. Phân
 tầng được trình biên dịch cưỡng chế: ESP-IDF chỉ thêm đường include của component đã khai trong `REQUIRES`/`PRIV_REQUIRES`.
@@ -359,7 +359,6 @@ tầng được trình biên dịch cưỡng chế: ESP-IDF chỉ thêm đườn
 | `climate` | Đọc SHT31 (I2C, tự dò 0x44/0x45, kiểm CRC), cập nhật ô nhiệt/ẩm |
 | `report` | Mỗi `NODE_APP_TELEMETRY_INTERVAL_S` (10 s) gửi `TELEMETRY_V2` (số đo + trạng thái tải), cập nhật LED |
 | `switches` | Relay đèn/quạt, chống đổi nhanh hơn 500 ms, lưu trạng thái |
-| `curtain` | Động cơ bước rèm (bước chạy bằng `esp_timer`), vị trí + hiệu chuẩn lưu NVS |
 | `ac_ir` | Phát/học mã IR điều hoà |
 | `status_led` | WS2812 theo trạng thái liên kết |
 | `audio` | Âm báo loa (bật/tắt/lỗi, âm khởi động); selftest mic khi bật mic |
@@ -410,7 +409,7 @@ nghiệp vụ (chỉ cho Wi-Fi/IP của ESP-IDF).
 | `EV_DEVICE_CMD` | `gw_mqtt` (đã kiểm HMAC + ts + `command_id`) | `find_cmd_target` → ESP-NOW `CMD` → chờ ack 3 s (học IR 14 s); `live_start/stop` → bật/tắt relay camera |
 | `EV_GATEWAY_CMD` | `gw_mqtt` | `restart` → `esp_restart()`; `factory_reset` → log "chưa hỗ trợ" |
 | `EV_PAGE` | `gw_ui` | Đổi trang (Camera / Phòng khách / Thiết bị); trang Camera bật luồng LCD |
-| `EV_LOCAL_CMD` | `gw_ui` (công tắc, nút mức rèm) | Lệnh tại chỗ `command_id` tiền tố `gw-` → ESP-NOW `CMD` |
+| `EV_LOCAL_CMD` | `gw_ui` (công tắc) | Lệnh tại chỗ `command_id` tiền tố `gw-` → ESP-NOW `CMD` |
 | `EV_LIVE_STATE` | `gw_camera_live` | Cập nhật trạng thái luồng trên LCD |
 | `EV_RELAY_ENDED` | `gw_camera_relay` | Phiên xem từ xa kết thúc (server đóng, từ chối, hết lần nối lại) |
 
@@ -460,7 +459,7 @@ flowchart TB
 | Trường | Nguồn | Dùng cho |
 |---|---|---|
 | `kind` | NVS `nodes/<i>_kind` (`node` / `camera`) | Kiểu khung được nhận (`TELEMETRY_V2` chỉ từ node) |
-| `id` | `nodes/<i>_id` | UID trên server; định tuyến lệnh (`<node_id>-lamp|fan|curtain|ac` → node cha) |
+| `id` | `nodes/<i>_id` | UID trên server; định tuyến lệnh (`<node_id>-lamp|fan|ac` → node cha) |
 | `mac` | `nodes/<i>_mac` | Lọc khung ESP-NOW, peer |
 | `lmk` | `nodes/<i>_lmk` (32 hex) | Khoá CCMP của peer |
 | `secret` | `nodes/<i>_secret` | **Chỉ camera** (kiểm ảnh, ký yêu cầu luồng). Secret Node **không** có ở Gateway |
@@ -469,8 +468,8 @@ flowchart TB
 
 ### 10.2. Màn hình Gateway (LVGL, 800×480)
 
-3 trang: **Camera** (khung trực tiếp 448×336, FPS, tự chuyển khi có chuyển động), **Phòng khách** (nhiệt/ẩm, công tắc đèn/quạt,
-nút mức rèm, điều hoà; điều khiển tại chỗ qua ESP-NOW), **Thiết bị** (bảng node/camera: trạng thái liên kết 3 mức, RSSI, lần
+3 trang: **Camera** (khung trực tiếp 448×336, FPS, tự chuyển khi có chuyển động), **Phòng khách** (nhiệt/ẩm, công tắc quạt,
+điều hoà, đèn; điều khiển tại chỗ qua ESP-NOW), **Thiết bị** (bảng node/camera: trạng thái liên kết 3 mức, RSSI, lần
 cuối thấy). Chi tiết: [MAN_HINH_GATEWAY](../guides/MAN_HINH_GATEWAY.md).
 
 ---
@@ -484,12 +483,11 @@ cuối thấy). Chi tiết: [MAN_HINH_GATEWAY](../guides/MAN_HINH_GATEWAY.md).
 | Khởi động | LED trạng thái → NVS (identity, ghép nối, mã IR, trạng thái tải) → màn hình + cảm ứng → ESP-NOW → tải → task `climate`, `report` |
 | Tìm Gateway | Thử kênh đã lưu (NVS `pairing/channel`), không thấy thì dò kênh 1–13 bằng PING; lưu kênh mới |
 | Giờ | `PING` mỗi 5 s tới khi có `TIME_SYNC`; chưa có giờ → không gửi số đo (không ký được `ts`) |
-| Số đo | Khoá: `temperature`, `humidity`, `lamp`, `fan`, `curtain`, `ac`, `ac_temp`, `ac_codes`; JSON không khoảng trắng, bỏ khoá lạ/NaN; ký `v2|sn` với `sm_counter` |
+| Số đo | Khoá: `temperature`, `humidity`, `lamp`, `fan`, `ac`, `ac_temp`, `ac_codes`; JSON không khoảng trắng, bỏ khoá lạ/NaN; ký `v2|sn` với `sm_counter` |
 | Lệnh | `CMD` có `ts` thì kiểm ±30 s (bắt buộc `ts`: cờ `NODE_CMD_REQUIRE_TS`, mặc định tắt); bỏ `command_id` trùng; **8 ack gần nhất được đệm** → Gateway gửi lại cùng `command_id` thì nhận lại đúng ack cũ (idempotent) |
-| Đèn, quạt | `node_switches.c`: relay GPIO41/42, chống đổi < 500 ms, khôi phục sau mất điện |
-| Rèm | `node_curtain.c`: `turn_on/off`, `set_pos_<0..100>`; nửa bước 4096 bước/vòng, hành trình 20480 bước (hiệu chuẩn 2 bước trên màn hình), 32 bước đầu chạy chậm, ngắt dòng cuộn dây khi dừng; vị trí lưu NVS |
+| Đèn, quạt | `node_switches.c`: GPIO41/42 ra header sang module relay rời ([đấu dây](../../firmware/esp32_s3_firmware_node/README.md)), chống đổi < 500 ms, khôi phục sau mất điện |
 | Điều hoà | `node_ac.c`: `turn_on/off`, `set_temp_16..30`, `learn_off`, `learn_t<NN>` (học từ remote 10 s, lưu NVS `ir_codes`); IR một chiều → trạng thái = "lệnh đã phát" |
-| Màn hình | Ô nhiệt/ẩm, ô tải, bảng điều hoà, bảng rèm (thanh 0–100 %, chạy khi thả tay), dòng "Lệnh từ xa: …" — [MAN_HINH_NODE](../guides/MAN_HINH_NODE.md) |
+| Màn hình | Ô nhiệt/ẩm, ô Đèn và ô Quạt (một hàng), ô Điều hoà (rộng hết hàng dưới), bảng điều hoà, dòng "Lệnh từ xa: …" — [MAN_HINH_NODE](../guides/MAN_HINH_NODE.md) |
 | Thao tác tại chỗ | Đổi tải → số đo kế tiếp mang trạng thái mới → backend ghi `user_behavior_logs` (`source = local`) |
 
 ### 11.2. Camera
@@ -590,7 +588,7 @@ Không có phân vùng `factory`; luôn **2 slot OTA** để rollback được; 
 
 | Tên | Kích thước | Dùng cho |
 |---|---|---|
-| `nvs` | 64K | identity, pairing (+ kênh), mã IR đã học (~1,2 KB/mã), trạng thái tải, vị trí rèm, `sec` |
+| `nvs` | 64K | identity, pairing (+ kênh), mã IR đã học (~1,2 KB/mã), trạng thái tải, `sec` |
 | `otadata`, `phy_init` | 8K, 4K | |
 | `ota_0`, `ota_1` | 3M × 2 | |
 | `log` | 64K (0x40) | Chưa dùng |
@@ -633,7 +631,7 @@ Bí mật và cấu hình từng thiết bị nằm ở NVS, nạp từ `nvs_dev
 | `identity` | `device_uuid`, `device_secret` |
 | `pairing` | `gateway_mac`, `session_key` (LMK 32 hex — giống `nodes/<i>_lmk` ở Gateway), `channel` (kênh ESP-NOW đã dò) |
 | `ir_codes` | Mã IR điều hoà đã học (TẮT + 16–30 °C) |
-| `loads` | Trạng thái đèn/quạt (khôi phục sau mất điện), vị trí rèm `cur_pos`, hành trình hiệu chuẩn `cur_travel` |
+| `loads` | Trạng thái đèn/quạt (khôi phục sau mất điện) |
 | `sec` | `ctr_floor` |
 
 ### 16.3. Camera
@@ -679,7 +677,7 @@ Firmware là **nơi phát sinh** dữ liệu hành vi; lưu trữ và học ở 
 
 | Tín hiệu | Firmware làm gì | Server dùng |
 |---|---|---|
-| Thao tác **tại chỗ** (chạm màn hình Node / Gateway) | Trạng thái tải mới nằm trong số đo kế tiếp (`lamp`, `fan`, `curtain`, `ac`, `ac_temp`) | `appliance_changed` → `user_behavior_logs` (`source = local`) — gợi ý thói quen tính cả thao tác không qua app |
+| Thao tác **tại chỗ** (chạm màn hình Node / Gateway) | Trạng thái tải mới nằm trong số đo kế tiếp (`lamp`, `fan`, `ac`, `ac_temp`) | `appliance_changed` → `user_behavior_logs` (`source = local`) — gợi ý thói quen tính cả thao tác không qua app |
 | Lệnh từ xa | Ack mang `power` | `user_behavior_logs` theo nguồn lệnh |
 | Khí hậu phòng | Nhiệt/ẩm mỗi 10 s | Ngữ cảnh mỗi dòng hành vi + `telemetry_history` |
 | Chuyển động ở cửa | `EVENT motion` + ảnh | Thông báo; chưa dùng cho hiện diện |
@@ -745,7 +743,7 @@ riêng trên LCD; core dump vào flash.
 | **Phase 1** — NVS & identity | Wi-Fi, identity, cloud, ghép nối ở NVS; bỏ hard-code | **Xong** (nạp tay) |
 | **Phase 2** — ESP-NOW + bảo mật chặng | Node/Camera qua ESP-NOW mã hoá LMK; Local AP cho camera | **Xong** |
 | **Phase 3** — Kết nối server an toàn | MQTT mTLS, HTTPS/WSS, CA nhúng, chữ ký v2 + bộ đếm (2026-11-16) | **Xong** (bản v2 build đạt, chưa nạp lại board) |
-| **Phase 4** — Tải thật + camera | Relay, rèm, IR điều hoà, camera ảnh + luồng LCD + xem từ xa | **Xong** |
+| **Phase 4** — Tải thật + camera | Relay (module rời), IR điều hoà, camera ảnh + luồng LCD + xem từ xa | **Xong** |
 | **Phase 5** — Provisioning + ghép nối | BLE/SoftAP, `PAIR_*` ECDH, `factory_reset` | Chưa làm |
 | **Phase 6** — Hardening + OTA | Secure Boot v2, Flash Encryption, NVS Encryption, DS peripheral; OTA HTTPS có ký mã + anti-rollback | Chưa làm (kế hoạch: [Production Hardening](PRODUCTION_HARDENING.md), §14) |
 | **Phase 7** — Vận hành | CI `idf.py build` 3 project, log vòng + báo lỗi lên server, đệm số đo khi mất mạng (hiện bỏ gói, có log) | Chưa làm |

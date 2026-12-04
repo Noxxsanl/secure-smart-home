@@ -189,7 +189,7 @@ sequenceDiagram
 | Chữ ký lệnh + ±300 s + nhớ `command_id` | Lệnh giả, lệnh bị sửa (đổi `turn_on` → `turn_off`), phát lại lệnh cũ |
 | Chữ ký ack + `command_id` dùng 1 lần | Ack giả ("đã bật" trong khi chưa bật), ack của Node khác |
 
-Tham số nằm trong `action` (`set_temp_24`, `set_pos_50`) nên cũng được ký. Không ack trong 5 s (lệnh học mã IR: 15 s) → 504, ghi `DEVICE_COMMAND_FAILED`.
+Tham số nằm trong `action` (`set_temp_24`, `learn_t26`) nên cũng được ký. Không ack trong 5 s (lệnh học mã IR: 15 s) → 504, ghi `DEVICE_COMMAND_FAILED`.
 
 **Code:** `modules/control/features/send-device-command/`, `modules/control/features/command-ack/`, `modules/devices/domain/device-access.ts`, `modules/devices/domain/gateway-signer.ts`; Gateway `gw_mqtt.c` (`parse_signed_cmd`, `ts_fresh`, `seen_before`), `gw_app.c`
 

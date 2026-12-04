@@ -76,7 +76,6 @@ class CustomerDevice {
     this.appliance,
     this.acSetpoint,
     this.acCodes,
-    this.curtainPos,
   });
 
   final int id;
@@ -111,9 +110,6 @@ class CustomerDevice {
   /// (`domain/ac_codes.dart`); `null` = the Node has not reported it.
   final int? acCodes;
 
-  /// Curtain position 0..100 (0 = closed); `null` = unknown.
-  final int? curtainPos;
-
   bool get isRelay => category == DeviceCategory.relay;
   bool get isSensor => category == DeviceCategory.sensor;
   bool get isDoorContact => category == DeviceCategory.doorContact;
@@ -126,7 +122,7 @@ class CustomerDevice {
   bool get isAirConditioner => appliance == ApplianceKind.airConditioner;
 
   /// A one-off schedule (FR-5.10) is accepted for a controllable relay the
-  /// backend has classified as lamp, fan, curtain or air conditioner.
+  /// backend has classified as lamp, fan or air conditioner.
   bool get isSchedulable =>
       isRelay && canControl && (appliance?.isSchedulable ?? false);
 
@@ -147,7 +143,6 @@ class CustomerDevice {
     ApplianceKind? appliance,
     int? acSetpoint,
     int? acCodes,
-    int? curtainPos,
   }) => CustomerDevice(
     id: id,
     deviceUid: deviceUid,
@@ -165,17 +160,15 @@ class CustomerDevice {
     appliance: appliance ?? this.appliance,
     acSetpoint: acSetpoint ?? this.acSetpoint,
     acCodes: acCodes ?? this.acCodes,
-    curtainPos: curtainPos ?? this.curtainPos,
   );
 
-  /// Sets the three live relay values exactly as given — `null` included
+  /// Sets the two live relay values exactly as given — `null` included
   /// ("unknown now"). [copyWith] cannot do that: `null` there means "keep".
   /// Used for the realtime `device_state` frame and for undoing an optimistic
   /// change.
   CustomerDevice withLiveValues({
     required int? acSetpoint,
     required int? acCodes,
-    required int? curtainPos,
   }) => CustomerDevice(
     id: id,
     deviceUid: deviceUid,
@@ -193,7 +186,6 @@ class CustomerDevice {
     appliance: appliance,
     acSetpoint: acSetpoint,
     acCodes: acCodes,
-    curtainPos: curtainPos,
   );
 }
 

@@ -28,12 +28,10 @@ static const rgb_t COLOR_BLUE = {0, 0, 255};
 static const rgb_t COLOR_RED = {255, 0, 0};
 static const rgb_t COLOR_YELLOW = {255, 150, 0};
 static const rgb_t COLOR_GREEN = {0, 255, 0};
-static const rgb_t COLOR_PURPLE = {170, 0, 255};
 static const rgb_t COLOR_WHITE = {255, 255, 255};
 
 static atomic_bool s_started;
 static atomic_int s_link = NODE_LED_BOOT;
-static atomic_bool s_busy;
 static atomic_bool s_error;
 static atomic_uint s_flash_until_ms;   /* so sánh kiểu tràn vòng (uint32 ms) */
 
@@ -54,9 +52,6 @@ static rgb_t pick_color(uint32_t now)
     }
     if (atomic_load(&s_error)) {
         return blink(now, BLINK_FAST_MS) ? COLOR_RED : COLOR_OFF;
-    }
-    if (atomic_load(&s_busy)) {
-        return COLOR_PURPLE;
     }
     switch ((node_led_link_t)atomic_load(&s_link)) {
     case NODE_LED_UNPAIRED:
@@ -111,11 +106,6 @@ esp_err_t node_status_led_start(void)
 void node_status_led_set_link(node_led_link_t link)
 {
     atomic_store(&s_link, (int)link);
-}
-
-void node_status_led_set_busy(bool busy)
-{
-    atomic_store(&s_busy, busy);
 }
 
 void node_status_led_set_error(bool error)

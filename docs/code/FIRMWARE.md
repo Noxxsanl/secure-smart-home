@@ -32,7 +32,7 @@ Mục lục:
 | Board | Thư mục | Phần cứng | Vai trò |
 |---|---|---|---|
 | **Gateway** | `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting/` (tên giữ theo ví dụ Waveshare; `01_…07_` cạnh đó là ví dụ của hãng) | Waveshare ESP32-S3-Touch-LCD-4.3B-BOX: ESP32-S3 N16R8 (flash 16 MB, PSRAM 8 MB), LCD 800×480 RGB + cảm ứng GT911, RTC PCF85063 | Thiết bị **duy nhất ra Internet**: gom số đo, chuyển lệnh, nhận ảnh camera, hiển thị |
-| **Node phòng khách** | `firmware/esp32_s3_firmware_node/` | ESP32-S3 + SHT31 (nhiệt/ẩm), TFT 3.5" ILI9488 + cảm ứng XPT2046, relay HF46F đèn/quạt, động cơ bước 28BYJ-48 + ULN2003 (rèm), LED IR 940 nm + mắt thu VS1838B (điều hoà), WS2812 (LED trạng thái), loa MAX98357A (âm báo, bật) + mic INMP441 (chưa gắn, tắt) | Đo, điều khiển tải; chỉ nói ESP-NOW với Gateway |
+| **Node phòng khách** | `firmware/esp32_s3_firmware_node/` | ESP32-S3 + SHT31 (nhiệt/ẩm), TFT 3.5" ILI9488 + cảm ứng XPT2046, 2 chân GPIO ra module relay rời 2 kênh 12 V (đèn/quạt), LED IR 940 nm + mắt thu VS1838B (điều hoà), WS2812 (LED trạng thái), loa MAX98357A (âm báo, bật) + mic INMP441 (chưa gắn, tắt) | Đo, điều khiển tải; chỉ nói ESP-NOW với Gateway |
 | **Camera cửa** | `firmware/esp32_cam/` | ESP32-CAM AI-Thinker (OV2640, PSRAM 4 MB) + cảm biến chuyển động PIR (GPIO13) + đèn flash GPIO4 | Phát hiện chuyển động, chụp ảnh, phát luồng MJPEG cho Gateway |
 
 ```
@@ -63,7 +63,7 @@ main/ ──► application/ ──► services/ ──► common/security_manag
 | `services/` | Mạng, giao thức, NVS, đồng hồ, ký/kiểm | biết `drivers/` |
 | `ui/` | Vẽ LVGL; dữ liệu do `application` đẩy vào qua `*_ui_set_*` (có mutex) | biết `services/` |
 | `board/` (Node) | Chỗ **duy nhất** có số chân GPIO; gắn driver với PCB | — |
-| `drivers/` | Driver theo **thiết bị** (SHT31, ILI9488, relay, stepper…), chân truyền qua `*_config_t` | biết tầng trên |
+| `drivers/` | Driver theo **thiết bị** (SHT31, ILI9488, relay, IR…), chân truyền qua `*_config_t` | biết tầng trên |
 
 Ép bằng `REQUIRES`/`PRIV_REQUIRES` trong `CMakeLists.txt` của từng component: ESP-IDF chỉ thêm đường include của component
 đã khai, include sai tầng là **lỗi biên dịch** `No such file` — luật kiến trúc được trình biên dịch cưỡng chế. Tầng dưới
@@ -119,7 +119,7 @@ Không có `sensor_id` trong khung: Gateway biết node qua MAC đã ghép.
 
 ### 4.1 Khởi động (`application/src/node_app.c`)
 
-Thứ tự: LED trạng thái → NVS (identity, ghép nối, mã IR, trạng thái tải) → màn hình + cảm ứng → ESP-NOW → tải (relay, rèm,
+Thứ tự: LED trạng thái → NVS (identity, ghép nối, mã IR, trạng thái tải) → màn hình + cảm ứng → ESP-NOW → tải (relay,
 IR) → hai task:
 
 - `climate` — đọc SHT31 (I2C, tự tìm địa chỉ 0x44/0x45, kiểm CRC), cập nhật ô nhiệt độ/độ ẩm trên màn hình;
@@ -158,7 +158,6 @@ mbedtls_platform_zeroize(sig, sizeof(sig));
 | Thiết bị con (UID trên server) | Module | Lệnh |
 |---|---|---|
 | `<node_id>-lamp`, `<node_id>-fan` | `node_switches.c` | `turn_on`, `turn_off` (relay, chặn đổi nhanh hơn 500 ms) |
-| `<node_id>-curtain` | `node_curtain.c` | `turn_on/off`, `set_pos_<0..100>` (động cơ bước, vị trí + hiệu chuẩn lưu NVS) |
 | `<node_id>-ac` | `node_ac.c` | `turn_on/off`, `set_temp_<16..30>`, `learn_off`, `learn_t<NN>` (học mã từ remote trong 10 s rồi lưu NVS) |
 
 Mỗi lệnh từ xa hiện dòng "Lệnh từ xa: …" trên màn hình Node. Bấm **tại chỗ** trên màn hình Node cũng đổi trạng thái tải → số
@@ -168,9 +167,6 @@ tại chỗ).
 **Điều hoà qua IR**: điều khiển một chiều — Node phát lại mã đã học, không đọc được trạng thái máy lạnh, nên "trạng thái"
 là "lệnh Node đã phát". Học mã: `drv_ir_rx` (RMT + DMA) ghi chuỗi mark/space µs từ remote, `drv_ir_tx` phát lại với sóng
 mang 38 kHz.
-
-**Rèm**: `drv_stepper` nửa bước (4096 bước/vòng), chạy bằng `esp_timer` không chặn task gọi, 32 bước đầu chạy chậm để
-không trượt, đổi đích khi đang chạy được, dừng thì **ngắt dòng cuộn dây** (không nóng motor).
 
 ## 5. Gateway
 
@@ -243,7 +239,7 @@ Mỗi lệnh `{command_id, action, ts, hmac}`:
 3. `HMAC(secret gw, "<command_id>:<device_id>:<action>:<ts>")` khớp (thời gian hằng).
 4. `command_id` chưa có trong **16 lệnh gần nhất** (chống phát lại trong cửa sổ).
 
-Qua đủ → `gw_app` tìm đích (`find_cmd_target`: UID node/camera đã ghép, hoặc thiết bị con `<node_id>-lamp|fan|curtain|ac`) →
+Qua đủ → `gw_app` tìm đích (`find_cmd_target`: UID node/camera đã ghép, hoặc thiết bị con `<node_id>-lamp|fan|ac`) →
 gửi ESP-NOW `CMD` → chờ `CMD_ACK` (3 s; lệnh học IR 14 s) → publish ack đã ký. Lệnh gateway: `restart` (làm),
 `factory_reset` (chưa). `live_start`/`live_stop` (camera) không ack.
 
