@@ -16,25 +16,24 @@ import type { ActivationRecord, Warranty } from "../../homes";
 import type { Customer } from "../domain/console-identity.types";
 import { toActivation, toCustomer, type ActivationRow, type CustomerRow } from "../domain/customer.mapper";
 
-// homes_count = số nhà mà khách là thành viên hiệu lực (kể cả chủ nhà)
+// homes_count = số nhà mà khách là thành viên (kể cả chủ nhà)
 const CUSTOMER_SELECT_SQL = `
   SELECT c.id, c.user_id, c.full_name, c.user_tag, u.email, c.phone, c.address, c.created_at,
          u.status AS user_status, u.last_login,
          (SELECT COUNT(*) FROM smart_home_members m
-           WHERE m.user_id = c.user_id AND (m.expires_at IS NULL OR m.expires_at > NOW())) AS homes_count
+           WHERE m.user_id = c.user_id) AS homes_count
     FROM customers c
     JOIN users u ON u.id = c.user_id`;
 
 /**
- * Tập user_id (trong `userIds`) là thành viên hiệu lực của ít nhất một nhà trong `homeIds` — dùng để biết
+ * Tập user_id (trong `userIds`) là thành viên của ít nhất một nhà trong `homeIds` — dùng để biết
  * Operator có grant cho "ít nhất một nhà của khách" (mở che email/phone/address).
  */
 export async function listUserIdsInHomes(homeIds: readonly number[], userIds: readonly number[]): Promise<Set<number>> {
   if (homeIds.length === 0 || userIds.length === 0) return new Set();
   const rows = await queryRows<{ user_id: number }>(
     `SELECT DISTINCT m.user_id FROM smart_home_members m
-      WHERE m.home_id IN (${placeholders(homeIds.length)}) AND m.user_id IN (${placeholders(userIds.length)})
-        AND (m.expires_at IS NULL OR m.expires_at > NOW())`,
+      WHERE m.home_id IN (${placeholders(homeIds.length)}) AND m.user_id IN (${placeholders(userIds.length)})`,
     [...homeIds, ...userIds]
   );
   return new Set(rows.map((row) => row.user_id));

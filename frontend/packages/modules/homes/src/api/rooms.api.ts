@@ -9,7 +9,7 @@ export function useRoom(roomId: number | null) {
   return useApi<RoomDetail>(roomId === null ? null : roomKey(roomId), { refreshInterval: POLL_DETAIL_MS });
 }
 
-/** PATCH /rooms/:id — OWNER/CONTROLLER đổi tên phòng (FR-5.7). */
+/** PATCH /rooms/:id — OWNER/MEMBER đổi tên phòng (FR-5.7). */
 export function renameRoom(roomId: number, name: string) {
   return api<RoomSummary>(roomKey(roomId), { method: "PATCH", body: { name } });
 }

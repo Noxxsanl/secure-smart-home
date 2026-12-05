@@ -12,7 +12,7 @@ export { EMAIL_PATTERN } from "./model/errors";
 // Nhà đang chọn (cổng khách) + quyền theo role trong nhà
 export { CurrentHomeProvider, useCurrentHome } from "./api/CurrentHomeProvider";
 export { useCurrentOverview } from "./api/useCurrentOverview";
-export { ASSIGNABLE_ROLES, MEMBER_ROLE_LABELS, ROLE_HINTS, permissionsFor, type HomePermissions } from "./model/homeRoles";
+export { MEMBER_ROLE_LABELS, ROLE_HINTS, permissionsFor, type HomePermissions } from "./model/homeRoles";
 
 // Feature
 export { LoginPage } from "./features/login";

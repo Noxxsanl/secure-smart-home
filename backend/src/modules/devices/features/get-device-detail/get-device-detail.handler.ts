@@ -1,5 +1,5 @@
 // Chi tiết thiết bị phía khách (CONTRACT §4.2).
-// Quyền: requireDeviceAccess (404 nếu không thấy/GUEST không được cấp, 403 nếu thiếu vai trò).
+// Quyền: requireDeviceAccess (404 nếu không thấy / nhà không thuộc quyền, 403 nếu thiếu vai trò).
 import type { AuthContext } from "../../../../core/auth/auth-context";
 import type { MemberRole } from "../../../../shared/types/domain";
 import { listRoomSummaries, toHome } from "../../../homes";
@@ -18,7 +18,6 @@ export async function getDeviceDetail(
     const [summary] = await listRoomSummaries(access.home.id, {
       withClimate: true,
       roomId: device.room_id,
-      deviceIds: access.guestDeviceIds,
     });
     room = summary ?? null;
   }

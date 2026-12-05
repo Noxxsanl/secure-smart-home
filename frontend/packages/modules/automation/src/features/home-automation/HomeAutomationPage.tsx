@@ -12,7 +12,7 @@ import {
 } from "../../api/portalAutomation.api";
 import type { AutomationRule, MyHome } from "@shh/api-client/portal";
 import { formatDateTime } from "@shh/utils";
-import { permissionsFor, HomeGate } from "@shh/auth";
+import { HomeGate } from "@shh/auth";
 import CreateRuleDialog from "./CreateRuleDialog";
 import RuleHistory from "./RuleHistory";
 import { describeRule, describeSuggestion } from "../../model/describe";
@@ -20,7 +20,7 @@ import { describeRule, describeSuggestion } from "../../model/describe";
 // Thông điệp riêng cho các lỗi của luồng tự động hoá (CONTRACT §4.2).
 const AUTOMATION_ERRORS: Record<string, string> = {
   FORBIDDEN:
-    "Bạn không có quyền thực hiện thao tác này. Chủ nhà làm được mọi thao tác; người điều khiển chỉ sửa, xoá được quy tắc do chính mình tạo.",
+    "Bạn không có quyền thực hiện thao tác này. Chủ nhà làm được mọi thao tác; thành viên chỉ sửa, xoá được quy tắc do chính mình tạo.",
   NOT_FOUND: "Quy tắc hoặc gợi ý này không còn tồn tại. Danh sách sẽ được làm mới.",
   INVALID_INPUT: "Quy tắc chưa hợp lệ. Vui lòng kiểm tra lại các trường đã nhập.",
 };
@@ -29,9 +29,9 @@ function ForbiddenNotice() {
   return (
     <div className="mx-auto mt-10 flex max-w-md flex-col items-center rounded-md border border-[#E5EAF0] bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-800">
       <Lock className="h-8 w-8 text-gray-300 dark:text-slate-600" />
-      <h1 className="mt-3 text-base font-semibold text-gray-900 dark:text-slate-100">Vai trò của bạn không xem được tự động hoá</h1>
+      <h1 className="mt-3 text-base font-semibold text-gray-900 dark:text-slate-100">Bạn không xem được tự động hoá của nhà này</h1>
       <p className="mt-1.5 text-sm text-gray-500 dark:text-slate-400">
-        Tự động hoá chỉ dành cho Chủ nhà, Điều khiển và Chỉ xem. Hãy nhờ chủ nhà nâng quyền nếu bạn cần xem hoặc tạo quy tắc.
+        Có thể bạn vừa bị xoá khỏi nhà. Hãy chọn nhà khác ở góc trên hoặc nhờ chủ nhà mời lại.
       </p>
     </div>
   );
@@ -39,13 +39,12 @@ function ForbiddenNotice() {
 
 function Automation({ myHome }: { myHome: MyHome }) {
   const homeId = myHome.home.id;
-  const perms = permissionsFor(myHome.role);
   const { showToast } = useToast();
   const revalidate = useRevalidate();
 
-  // GUEST không có quyền xem (403) nên không gọi API; vai trò khác vẫn có thể gặp 403 nếu vừa bị đổi quyền.
-  const rulesQuery = useAutomations(perms.canViewAutomation ? homeId : null);
-  const suggestionsQuery = useSuggestions(perms.canViewAutomation ? homeId : null);
+  // Mọi thành viên đều xem được; 403 chỉ xảy ra khi vừa bị xoá khỏi nhà.
+  const rulesQuery = useAutomations(homeId);
+  const suggestionsQuery = useSuggestions(homeId);
   // Danh sách phòng / thiết bị cho hộp thoại tạo quy tắc — dùng chung cache với Tổng quan, không polling riêng.
   const { data: overview } = useHomeOverview(homeId, 0);
   const [creating, setCreating] = useState(false);
@@ -53,7 +52,7 @@ function Automation({ myHome }: { myHome: MyHome }) {
   const [historyRuleId, setHistoryRuleId] = useState<number | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
-  if (!perms.canViewAutomation || isForbidden(rulesQuery.error)) return <ForbiddenNotice />;
+  if (isForbidden(rulesQuery.error)) return <ForbiddenNotice />;
 
   const rules = rulesQuery.data;
   const suggestions = suggestionsQuery.data ?? [];
@@ -62,7 +61,7 @@ function Automation({ myHome }: { myHome: MyHome }) {
 
   // Nhà tạm ngưng: backend từ chối mọi thao tác ghi (409 HOME_SUSPENDED) nên khoá nút ngay từ đầu.
   const suspended = (overview?.home.status ?? myHome.home.status) === "suspended";
-  const canManage = perms.canManageAutomation && !suspended;
+  const canManage = !suspended;
 
   async function refreshAll() {
     await revalidate(automationsKey(homeId), suggestionsKey(homeId), overviewKey(homeId), notificationsPrefix);
@@ -91,19 +90,15 @@ function Automation({ myHome }: { myHome: MyHome }) {
         <div>
           <h1 className="text-lg font-semibold text-gray-900 dark:text-slate-100">Tự động hoá</h1>
           <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
-            {perms.canManageAutomation
-              ? "Tạo quy tắc NẾU … THÌ … hoặc theo lịch, và duyệt gợi ý từ thói quen sử dụng."
-              : "Vai trò của bạn chỉ được xem các quy tắc tự động hoá."}
+            Tạo quy tắc NẾU … THÌ … hoặc theo lịch, và duyệt gợi ý từ thói quen sử dụng.
           </p>
         </div>
-        {perms.canManageAutomation && (
-          <button
-            type="button" onClick={() => setCreating(true)} disabled={suspended || !overview}
-            className="inline-flex items-center gap-1.5 rounded bg-brand px-3.5 py-1.5 text-sm font-semibold text-white transition hover:brightness-90 disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" /> Tạo quy tắc
-          </button>
-        )}
+        <button
+          type="button" onClick={() => setCreating(true)} disabled={suspended || !overview}
+          className="inline-flex items-center gap-1.5 rounded bg-brand px-3.5 py-1.5 text-sm font-semibold text-white transition hover:brightness-90 disabled:opacity-50"
+        >
+          <Plus className="h-4 w-4" /> Tạo quy tắc
+        </button>
       </div>
 
       {suspended && (
@@ -133,32 +128,25 @@ function Automation({ myHome }: { myHome: MyHome }) {
             {pending.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <p className="min-w-60 flex-1 text-sm text-gray-700 dark:text-slate-300">{describeSuggestion(s)}</p>
-                {perms.canManageAutomation && (
-                  <div className="flex gap-2">
-                    <button
-                      type="button" disabled={!canManage || busyKey !== null}
-                      onClick={() => run(`accept-${s.id}`, () => acceptSuggestion(s.id), "Đã tạo lịch tự động từ gợi ý.")}
-                      className="inline-flex items-center gap-1 rounded bg-brand px-3 py-1.5 text-xs font-semibold text-white transition hover:brightness-90 disabled:opacity-50"
-                    >
-                      <Check className="h-3.5 w-3.5" /> Chấp nhận
-                    </button>
-                    <button
-                      type="button" disabled={!canManage || busyKey !== null}
-                      onClick={() => run(`dismiss-${s.id}`, () => dismissSuggestion(s.id), "Đã bỏ qua. Gợi ý này sẽ không lặp lại trong 30 ngày.")}
-                      className="inline-flex items-center gap-1 rounded border border-gray-200 dark:border-slate-600 px-3 py-1.5 text-xs font-semibold text-gray-600 dark:text-slate-300 transition hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-50"
-                    >
-                      <X className="h-3.5 w-3.5" /> Bỏ qua
-                    </button>
-                  </div>
-                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button" disabled={!canManage || busyKey !== null}
+                    onClick={() => run(`accept-${s.id}`, () => acceptSuggestion(s.id), "Đã tạo lịch tự động từ gợi ý.")}
+                    className="inline-flex items-center gap-1 rounded bg-brand px-3 py-1.5 text-xs font-semibold text-white transition hover:brightness-90 disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" /> Chấp nhận
+                  </button>
+                  <button
+                    type="button" disabled={!canManage || busyKey !== null}
+                    onClick={() => run(`dismiss-${s.id}`, () => dismissSuggestion(s.id), "Đã bỏ qua. Gợi ý này sẽ không lặp lại trong 30 ngày.")}
+                    className="inline-flex items-center gap-1 rounded border border-gray-200 dark:border-slate-600 px-3 py-1.5 text-xs font-semibold text-gray-600 dark:text-slate-300 transition hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-50"
+                  >
+                    <X className="h-3.5 w-3.5" /> Bỏ qua
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
-        )}
-        {!perms.canManageAutomation && pending.length > 0 && (
-          <p className="border-t border-gray-100 px-4 py-2 text-xs text-gray-400 dark:border-slate-700 dark:text-slate-500">
-            Chỉ chủ nhà hoặc người điều khiển mới chấp nhận / bỏ qua được gợi ý.
-          </p>
         )}
         {accepted.length > 0 && (
           <div className="border-t border-gray-100 dark:border-slate-700 px-4 py-3">
@@ -184,7 +172,7 @@ function Automation({ myHome }: { myHome: MyHome }) {
             <div className="space-y-2 p-4"><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
           )
         ) : rules.length === 0 ? (
-          <EmptyState icon={Zap} title="Chưa có quy tắc nào" description={perms.canManageAutomation ? "Bấm “Tạo quy tắc” để bắt đầu." : undefined} />
+          <EmptyState icon={Zap} title="Chưa có quy tắc nào" description="Bấm “Tạo quy tắc” để bắt đầu." />
         ) : (
           <ul className="divide-y divide-gray-100 dark:divide-slate-700">
             {rules.map((rule) => {

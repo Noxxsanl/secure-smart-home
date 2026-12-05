@@ -1,17 +1,11 @@
-// Tập nhà + phạm vi thiết bị của một connection (lọc sự kiện THEO TỪNG CONNECTION: chỉ nhà mà user là thành viên
-// hiệu lực; GUEST chỉ thấy thiết bị được phép).
-import { getEffectiveMemberAccess, listEffectiveHomeIds } from "../../homes";
-import type { Connection, HomeScope } from "./ws-connection";
+// Tập nhà của một connection (lọc sự kiện THEO TỪNG CONNECTION: chỉ nhà mà user là thành viên; mọi thành viên
+// thấy mọi thiết bị của nhà nên không còn phạm vi theo thiết bị).
+import { listEffectiveHomeIds } from "../../homes";
+import type { Connection } from "./ws-connection";
 
-/** Nạp lại tập nhà + phạm vi thiết bị của user (sau khi đổi thành viên, GUEST hết hạn…). */
-export async function loadHomes(userId: number): Promise<Map<number, HomeScope>> {
-  const homes = new Map<number, HomeScope>();
-  for (const homeId of await listEffectiveHomeIds(userId)) {
-    const access = await getEffectiveMemberAccess(userId, homeId);
-    if (!access) continue; // vừa hết hạn/bị xoá giữa 2 truy vấn
-    homes.set(homeId, { guestDeviceIds: access.guestDeviceIds === null ? null : new Set(access.guestDeviceIds) });
-  }
-  return homes;
+/** Nạp lại tập nhà của user (sau khi thêm/xoá thành viên…). */
+export async function loadHomes(userId: number): Promise<Set<number>> {
+  return new Set(await listEffectiveHomeIds(userId));
 }
 
 export function refreshHomes(conn: Connection): Promise<void> {

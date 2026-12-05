@@ -71,8 +71,8 @@ export async function createAgentRequest(
   const timezone = access.home.timezone;
   const now = new Date();
 
-  // Thiết bị hẹn giờ được mà người dùng XEM được (giống `devices` của GET /context), nạp 1 lần cho mọi bước — luật "đúng một
-  // thiết bị" cần biết nhà có mấy thiết bị cùng loại và ở phòng nào. toCustomerDevices tự lọc theo quyền xem (GUEST).
+  // Thiết bị hẹn giờ được của nhà (giống `devices` của GET /context), nạp 1 lần cho mọi bước — luật "đúng một
+  // thiết bị" cần biết nhà có mấy thiết bị cùng loại và ở phòng nào. toCustomerDevices tính can_control theo vai trò.
   const deviceRows = await listHomeDeviceRows(homeId, { includeGateway: false });
   const homeDevices: ExplicitStepDevice[] = [];
   for (const device of await toCustomerDevices(deviceRows.filter(isSchedulableDevice), access)) {

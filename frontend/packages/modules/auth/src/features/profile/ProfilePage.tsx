@@ -5,7 +5,6 @@ import { Skeleton, StatusBadge, ErrorPanel } from "@shh/ui";
 import { useAuth, useCurrentUser } from "../../api/useAuth";
 import type { HomeStatus } from "@shh/api-client/portal";
 import { useProfile } from "../../api/profile.api";
-import { formatDate } from "@shh/utils";
 import { MEMBER_ROLE_LABELS } from "../../model/homeRoles";
 import { useCurrentHome } from "../../api/CurrentHomeProvider";
 import ChangePasswordCard from "./ChangePasswordCard";
@@ -78,7 +77,6 @@ export default function ProfilePage() {
                   <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">{h.home.name}</p>
                   <p className="text-xs text-gray-400 dark:text-slate-500">
                     {MEMBER_ROLE_LABELS[h.role]} · {h.online_count}/{h.device_count} thiết bị online
-                    {h.role === "GUEST" && h.expires_at ? ` · quyền khách đến ${formatDate(h.expires_at)}` : ""}
                   </p>
                 </div>
                 <StatusBadge status={h.home.status} label={HOME_STATUS_LABELS[h.home.status]} />

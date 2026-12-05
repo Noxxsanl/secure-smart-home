@@ -229,7 +229,7 @@ Khách có thể là thành viên nhiều nhà. `CurrentHomeProvider` (`@shh/aut
 - tải `GET /api/portal/homes` (danh sách nhà + vai trò của tôi);
 - nhớ nhà đang chọn trong `localStorage` theo **từng user** (`portal:selected_home:<userId>`), bọc `try/catch` (chế độ
   riêng tư chặn storage thì chỉ nhớ trong phiên);
-- nhà đã chọn không còn (bị gỡ, rời nhà, GUEST hết hạn) → tự về nhà đầu tiên;
+- nhà đã chọn không còn (bị gỡ, rời nhà) → tự về nhà đầu tiên;
 - tính `permissions = permissionsFor(role)` — bản sao ma trận quyền của backend, **chỉ để ẩn/khoá nút**;
 - chưa có nhà nào → `HomeGate` hiện hướng dẫn kích hoạt nhà + `noHomeSlot` (lời mời đang chờ).
 
@@ -379,7 +379,7 @@ Mobile) — làm theo yêu cầu trực tiếp.
 | Câu hỏi | Trả lời |
 |---|---|
 | Sao không lưu token trong localStorage? | localStorage đọc được bằng JS → XSS lấy được phiên; cookie HttpOnly thì không |
-| Sửa code web để hiện nút "Xoá nhà" cho VIEWER thì sao? | Nút hiện nhưng backend trả 403 — quyền thật ở backend |
+| Sửa code web để hiện nút "Mời thành viên" cho MEMBER thì sao? | Nút hiện nhưng backend trả 403 — quyền thật ở backend |
 | `proxy.ts` có phải lớp bảo mật? | Không, chỉ chuyển hướng cho tiện; backend kiểm token ở mọi `/api/**` |
 | Vì sao 3 app mà không chép code? | Logic ở module `@shh/*`, app chỉ ghép trang qua slot |
 | Web có realtime không? | Polling SWR 2–30 s; WebSocket chỉ dùng cho camera trực tiếp |

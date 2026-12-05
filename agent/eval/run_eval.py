@@ -108,8 +108,10 @@ def fixture(name: str) -> dict[str, Any]:
             _device(1, "Đèn", 1, "lamp", _ON_OFF),
             _device(2, "Đèn", 2, "lamp", _ON_OFF),
         ]
-    elif name == "viewer":
-        ctx["actor"]["home_role"] = "VIEWER"
+    elif name == "no_control":
+        # Phòng thủ: backend báo không thiết bị nào điều khiển được. Role trong nhà chỉ còn
+        # OWNER/MEMBER (đều điều khiển được relay) nên chỉ xảy ra khi backend đặt can_control=false.
+        ctx["actor"]["home_role"] = "MEMBER"
         for device in ctx["devices"]:
             device["can_control"] = False
             device["actions"] = []

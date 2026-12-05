@@ -61,7 +61,7 @@ Ba nguyên tắc định hình toàn bộ code:
 | **`ctr`** | Bộ đếm tăng ngặt trong mỗi gói (≈ unix ms) để chống gửi lại gói cũ |
 | **Envelope** | Gói JSON Gateway gửi lên: phần của gateway + `sensor_payload` của Node |
 | **Kênh (channel)** | Nhóm API theo cách xác thực: `device`, `dashboard`, `portal`, `mobile`, `service` |
-| **RBAC 2 tầng** | Role hệ thống (admin/operator/user) chọn kênh; role trong nhà (OWNER/CONTROLLER/VIEWER/GUEST) chọn hành động |
+| **RBAC 2 tầng** | Role hệ thống (admin/operator/user) chọn kênh; role trong nhà (OWNER/MEMBER) chọn hành động |
 | **Claim** | Khách nhập mã kích hoạt để trở thành chủ một nhà |
 | **Module / feature** | Module = một miền nghiệp vụ (devices, homes…); feature = một ca sử dụng trong module |
 | **Facade / barrel / `index.ts`** | Cửa ra công khai duy nhất của một module |

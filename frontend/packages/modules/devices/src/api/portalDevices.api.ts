@@ -16,7 +16,7 @@ export function useDevice(deviceId: number | null) {
   return useApi<DeviceDetail>(deviceId === null ? null : deviceKey(deviceId), { refreshInterval: POLL_DETAIL_MS });
 }
 
-/** PATCH /devices/:id — OWNER/CONTROLLER đổi tên thiết bị (FR-5.7). */
+/** PATCH /devices/:id — OWNER/MEMBER đổi tên thiết bị (FR-5.7). */
 export function renameDevice(deviceId: number, deviceName: string) {
   return api<CustomerDevice>(deviceKey(deviceId), { method: "PATCH", body: { device_name: deviceName } });
 }

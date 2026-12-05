@@ -2,7 +2,7 @@
 // Trước upgrade (lỗi → HTTP thô): 60 upgrade/phút/IP (429) → Origin hợp lệ (403, chống CSWSH vì xác thực bằng cookie) → cookie `sh_user` (401).
 // Sau upgrade, kiểm quyền rồi đóng bằng mã ứng dụng (trình duyệt không đọc được HTTP status khi upgrade lỗi):
 //   4429 quá 10 lần mở/phút · 4404 không tồn tại / không thuộc nhà / không phải camera (không lộ — invariant 6) ·
-//   4403 GUEST · 4501 camera mô phỏng · 4408 camera chưa gán gateway · 4409 đủ 4 viewer · 4429 đủ 2 luồng/user.
+//   4403 thiếu quyền · 4501 camera mô phỏng · 4408 camera chưa gán gateway · 4409 đủ 4 viewer · 4429 đủ 2 luồng/user.
 // Phần kiểm quyền sau upgrade dùng chung với viewer Mobile (live-viewer.run.ts).
 // Admin/Operator không có endpoint này (quyền riêng tư): cookie nhân viên không phải `sh_user`. Không log cookie/token.
 import type { Application } from "express";

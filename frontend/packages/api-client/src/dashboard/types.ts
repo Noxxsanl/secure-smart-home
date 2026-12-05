@@ -11,7 +11,7 @@
 
 export type HomeStatus = "unclaimed" | "active" | "suspended";
 export type PackageCode = "KIT_A" | "KIT_B";
-export type MemberRole = "OWNER" | "CONTROLLER" | "VIEWER" | "GUEST";
+export type MemberRole = "OWNER" | "MEMBER";
 export type DeviceCategory = "gateway" | "sensor" | "relay" | "camera" | "door_contact";
 export type DeviceStatus = "active" | "inactive" | "blocked";
 export type Severity = "critical" | "warning" | "info" | "success";
@@ -96,7 +96,6 @@ export type ConsoleMember = {
   role: MemberRole;
   pending?: boolean;
   invite_expires_at?: string | null;
-  expires_at?: string | null;
   joined_at?: string | null;
 };
 

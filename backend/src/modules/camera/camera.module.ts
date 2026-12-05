@@ -7,7 +7,7 @@
 //   GET  /api/portal|mobile/snapshots/:snapshotId/image          get-snapshot-image (stream JPEG)
 // WebSocket (KHÔNG qua router Express; đăng ký vào core/ws/upgrade-router.ts bởi attachCameraLive ở main.ts):
 //   GET /api/device/camera/live             live-relay: uplink gateway (HMAC gateway + session_id) đẩy khung JPEG lên
-//   GET /api/portal/cameras/:deviceId/live  live-relay: viewer web (cookie sh_user + kiểm Origin), chỉ OWNER/CONTROLLER/VIEWER
+//   GET /api/portal/cameras/:deviceId/live  live-relay: viewer web (cookie sh_user + kiểm Origin), mọi thành viên của nhà (OWNER/MEMBER)
 // Phiên xem nằm trong RAM (domain/live-session.ts); live_start/live_stop gửi gateway bằng MQTT (control.publishSessionCommand).
 // MQTT: home/+/gateway/+/device/+/camera/event (camera-event → thông báo CAMERA_MOTION). Job: purge-old-snapshots.
 // Thứ tự middleware của route ingest: precheckSnapshotRequest (các kiểm rẻ, chưa cần body) → express.raw →

@@ -52,7 +52,6 @@ export interface ConsoleMember {
   role: MemberRole;
   pending: boolean;
   invite_expires_at: string | null;
-  expires_at: string | null;
   joined_at: string | null;
 }
 

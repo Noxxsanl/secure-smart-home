@@ -165,13 +165,13 @@ Kiểm tra bảng đã tạo:
 psql -U secure_smart_home_app -d secure_smart_home_iot -c "\dt"
 ```
 
-Kết quả mong đợi: **31 bảng** (`users`, `customers`, `smart_homes`, `rooms`, `smart_home_members`, `devices`, `sensor_data`,
+Kết quả mong đợi: **30 bảng** (`users`, `customers`, `smart_homes`, `rooms`, `smart_home_members`, `devices`, `sensor_data`,
 `telemetry_history`, `device_commands`, `user_behavior_logs`, `automation_rules`, `scheduled_actions`, `agent_requests`,
 `camera_snapshots`, `audit_log`, `notifications`, `firmware`, `ota_jobs`, `ai_usage_logs`, …) và view `v_behavior_training`.
 Danh sách đầy đủ theo module: [Database](../architecture/DATABASE_REFACTOR_SMARTHOME.md) §1.2.
 
 > `001_schema.sql` là baseline PostgreSQL đầy đủ (đã gộp toàn bộ migration MySQL cũ). Mảng `migrations` trong
-> `backend/src/infrastructure/database/migrate.ts` (append-only, 1 câu SQL/entry) hiện có **51 entry**; backend chạy nó mỗi
+> `backend/src/infrastructure/database/migrate.ts` (append-only, 1 câu SQL/entry) hiện có **55 entry**; backend chạy nó mỗi
 > lần khởi động (bảng `_migrations` ghi entry đã chạy). DB tạo từ baseline mới thì các entry gặp đối tượng đã tồn tại được ghi
 > nhận là đã áp dụng. Seed demo chỉ tạo **tài khoản** khi `SEED_DEMO_DATA` bật — xem "Dữ liệu demo" bên dưới.
 

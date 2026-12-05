@@ -183,7 +183,7 @@ sequenceDiagram
 
 | Lớp chặn | Chặn được gì |
 |---|---|
-| Phiên + RBAC (mục 8) | Người ngoài nhà (404), VIEWER bấm điều khiển (403), GUEST bấm thiết bị không được giao (404) |
+| Phiên + RBAC (mục 8) | Người ngoài nhà (404), MEMBER mời/xoá thành viên (403) |
 | Giới hạn 60 lệnh/phút/IP | Spam lệnh |
 | ACL Broker | Gateway nhà khác hay client lạ không đọc/ghi được topic lệnh của nhà này |
 | Chữ ký lệnh + ±300 s + nhớ `command_id` | Lệnh giả, lệnh bị sửa (đổi `turn_on` → `turn_off`), phát lại lệnh cũ |
@@ -302,7 +302,7 @@ sequenceDiagram
 | Tầng | Câu hỏi | Giá trị |
 |---|---|---|
 | 1. Vai trò hệ thống | Được vào **kênh** nào? | ADMIN, OPERATOR → Dashboard · USER → Portal/Mobile |
-| 2. Vai trò trong nhà | Được làm **gì** trong nhà này? | OWNER · CONTROLLER · VIEWER · GUEST |
+| 2. Vai trò trong nhà | Được làm **gì** trong nhà này? | OWNER (Chủ nhà) · MEMBER (Thành viên) |
 
 ### 8.2 Một request đi qua những cửa nào
 
@@ -321,12 +321,12 @@ flowchart TD
 
 Với tài nguyên theo id (`/devices/42`, `/snapshots/9`, `/automations/3`, `/schedules/5`), backend tra **nhà chứa tài nguyên** trước rồi mới kiểm thành viên — đổi id sang thiết bị nhà khác chỉ nhận 404 (chống IDOR).
 
-| Quyền | OWNER | CONTROLLER | VIEWER | GUEST |
-|---|:---:|:---:|:---:|:---:|
-| Xem | ✓ | ✓ | ✓ | chỉ thiết bị được giao |
-| Điều khiển | ✓ | ✓ | — | chỉ thiết bị được giao |
-| Tạo tự động hoá | ✓ | ✓ (sửa rule của mình) | — | — |
-| Quản lý thành viên | ✓ | — | — | — |
+| Quyền | OWNER | MEMBER |
+|---|:---:|:---:|
+| Xem | ✓ | ✓ |
+| Điều khiển | ✓ | ✓ |
+| Tạo tự động hoá | ✓ | ✓ (sửa rule của mình) |
+| Quản lý thành viên | ✓ | — |
 
 ### 8.3 Nhân viên xem dữ liệu khách
 

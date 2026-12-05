@@ -4,8 +4,8 @@
 // ---------------------------------------------------------------------------
 
 export type HomeStatus = "unclaimed" | "active" | "suspended";
-export type MemberRole = "OWNER" | "CONTROLLER" | "VIEWER" | "GUEST";
-export type AssignableRole = Exclude<MemberRole, "OWNER">;
+// Role trong nhà: OWNER (Chủ nhà, có khi claim / admin gán) và MEMBER (Thành viên được mời).
+export type MemberRole = "OWNER" | "MEMBER";
 export type DeviceCategory = "gateway" | "sensor" | "relay" | "camera" | "door_contact";
 export type DeviceStatus = "active" | "inactive" | "blocked";
 export type Severity = "critical" | "warning" | "info" | "success";
@@ -65,7 +65,7 @@ export type CustomerDevice = {
   // Chỉ relay có giá trị; thiết bị khác là null.
   power: boolean | null;
   latest: Reading | null;
-  // relay && role cho phép (GUEST: thiết bị được chỉ định, chưa hết hạn). Không phụ thuộc online.
+  // relay && người gọi có quyền điều khiển (OWNER/MEMBER đều có). Không phụ thuộc online.
   can_control: boolean;
   // Loại đồ vật do backend gán cho relay; null / thiếu (dữ liệu cũ) = chưa biết.
   appliance?: DeviceAppliance | null;
@@ -82,8 +82,6 @@ export type MyHome = {
   role: MemberRole;
   device_count: number;
   online_count: number;
-  // Hạn truy cập của GUEST; null với role khác.
-  expires_at: string | null;
 };
 
 export type GatewaySummary = {
@@ -202,26 +200,13 @@ export type PortalMember = {
   // Lời mời chưa được chấp nhận (chỉ OWNER thấy).
   pending: boolean;
   invite_expires_at: string | null;
-  // Hạn truy cập của GUEST.
-  expires_at: string | null;
-  guest_device_ids: number[];
   joined_at: string | null;
 };
 
+// Người được mời luôn là MEMBER; backend không nhận role khác.
 export type InviteMemberInput = {
   email: string;
   name: string;
-  role: AssignableRole;
-  // Bắt buộc với GUEST: trong tương lai, tối đa 30 ngày.
-  expires_at?: string;
-  // Bắt buộc với GUEST: thiết bị của nhà này.
-  device_ids?: number[];
-};
-
-export type UpdateMemberInput = {
-  role?: AssignableRole;
-  expires_at?: string;
-  device_ids?: number[];
 };
 
 export type Invitation = {
@@ -230,7 +215,6 @@ export type Invitation = {
   role: MemberRole;
   invited_by_name: string | null;
   invite_expires_at: string;
-  expires_at: string | null;
 };
 
 export type TriggerType = "sensor_threshold" | "schedule";

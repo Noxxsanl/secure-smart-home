@@ -5,7 +5,7 @@ import { AlarmClock, PauseCircle, Plus } from "lucide-react";
 import { ConfirmDialog, EmptyState, ErrorPanel, Skeleton, useToast } from "@shh/ui";
 import { errorStatus, portalErrorMessage, useHomeOverview } from "@shh/api-client/portal";
 import type { MyHome, Schedule, ScheduleInput, ScheduleScope } from "@shh/api-client/portal";
-import { HomeGate, permissionsFor } from "@shh/auth";
+import { HomeGate } from "@shh/auth";
 import { useNow } from "@shh/utils";
 import { useSchedules } from "../../api/portalSchedules.api";
 import { useScheduleActions } from "../../api/useScheduleActions";
@@ -20,7 +20,6 @@ const TABS: { value: ScheduleScope; label: string }[] = [
 
 function Schedules({ myHome }: { myHome: MyHome }) {
   const homeId = myHome.home.id;
-  const perms = permissionsFor(myHome.role);
   const { showToast } = useToast();
   const actions = useScheduleActions(homeId);
   const nowMs = useNow(15_000);
@@ -69,19 +68,15 @@ function Schedules({ myHome }: { myHome: MyHome }) {
         <div>
           <h1 className="text-lg font-semibold text-gray-900 dark:text-slate-100">Hẹn giờ</h1>
           <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
-            {perms.mayControl
-              ? "Hẹn bật/tắt đèn, quạt, điều hoà một lần vào giờ đã chọn (tối đa 7 ngày tới). Khác với tự động hoá lặp lại hằng tuần."
-              : "Vai trò của bạn chỉ được xem các hẹn giờ của nhà."}
+            Hẹn bật/tắt đèn, quạt, điều hoà một lần vào giờ đã chọn (tối đa 7 ngày tới). Khác với tự động hoá lặp lại hằng tuần.
           </p>
         </div>
-        {perms.mayControl && (
-          <button
-            type="button" onClick={() => setCreating(true)} disabled={suspended || !overview}
-            className="inline-flex items-center gap-1.5 rounded bg-brand px-3.5 py-1.5 text-sm font-semibold text-white transition hover:brightness-90 disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" /> Thêm hẹn giờ
-          </button>
-        )}
+        <button
+          type="button" onClick={() => setCreating(true)} disabled={suspended || !overview}
+          className="inline-flex items-center gap-1.5 rounded bg-brand px-3.5 py-1.5 text-sm font-semibold text-white transition hover:brightness-90 disabled:opacity-50"
+        >
+          <Plus className="h-4 w-4" /> Thêm hẹn giờ
+        </button>
       </div>
 
       {suspended && (
@@ -115,7 +110,7 @@ function Schedules({ myHome }: { myHome: MyHome }) {
           <EmptyState
             icon={AlarmClock}
             title={tab === "upcoming" ? "Chưa có hẹn giờ nào đang chờ" : "Chưa có hẹn giờ nào đã chạy"}
-            description={tab === "upcoming" && perms.mayControl ? "Bấm “Thêm hẹn giờ” để đặt giờ bật/tắt thiết bị." : undefined}
+            description={tab === "upcoming" ? "Bấm “Thêm hẹn giờ” để đặt giờ bật/tắt thiết bị." : undefined}
           />
         ) : (
           <ul className="divide-y divide-gray-100 dark:divide-slate-700">

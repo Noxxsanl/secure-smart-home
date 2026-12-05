@@ -1,6 +1,6 @@
 // GET /api/service/agent/homes/:homeId/context — ngữ cảnh nhà cho agent soạn kế hoạch (hợp đồng §2.2).
-// Quyền: thành viên hiệu lực của nhà (không phải → 404). KHÔNG trả tên nhà, tên/email thành viên (agent chuyển cho LLM).
-// `devices` chỉ gồm relay đèn/quạt/điều hoà mà người dùng XEM được (GUEST: thiết bị được cấp, còn hạn).
+// Quyền: thành viên của nhà (không phải → 404). KHÔNG trả tên nhà, tên/email thành viên (agent chuyển cho LLM).
+// `devices` chỉ gồm relay đèn/quạt/điều hoà của nhà (mọi thành viên thấy mọi thiết bị).
 import type { AuthContext } from "../../../../core/auth/auth-context";
 import { homeLocalParts } from "../../../../shared/time";
 import { toCustomerDevices, listHomeDeviceRows } from "../../../devices";
@@ -34,14 +34,12 @@ export async function getAgentContext(auth: AuthContext, homeId: number): Promis
   const now = new Date();
   const timezone = access.home.timezone;
 
-  const [deviceRows, roomSummaries] = await Promise.all([
+  const [deviceRows, rooms] = await Promise.all([
     listHomeDeviceRows(homeId, { includeGateway: false }),
-    listRoomSummaries(homeId, { withClimate: false, deviceIds: access.guestDeviceIds }),
+    listRoomSummaries(homeId, { withClimate: false }),
   ]);
-  // Chỉ relay hẹn giờ được; toCustomerDevices tự lọc theo quyền xem (GUEST) và tính can_control theo vai trò
+  // Chỉ relay hẹn giờ được; toCustomerDevices tính can_control theo vai trò
   const devices = (await toCustomerDevices(deviceRows.filter(isSchedulableDevice), access)).filter((device) => device.appliance !== null);
-  // GUEST không thấy phòng chưa được cấp thiết bị nào (như get-home-overview)
-  const rooms = access.guestDeviceIds === null ? roomSummaries : roomSummaries.filter((room) => room.device_count > 0);
   const climates = await Promise.all(rooms.map((room) => getRoomClimate(room.id, now)));
 
   return {

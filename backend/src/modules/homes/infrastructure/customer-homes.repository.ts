@@ -7,10 +7,9 @@ export interface MembershipRow {
   member_id: number;
   home_id: number;
   member_role: MemberRole;
-  expires_at: Date | null;
 }
 
-/** Các nhà mà user là thành viên hiệu lực (GUEST hết hạn không tính). */
+/** Các nhà mà user là thành viên (dòng có user_id đã gán). */
 export async function listMemberships(userId: number, homeId?: number): Promise<MembershipRow[]> {
   const params: SqlParam[] = [userId];
   let filter = "";
@@ -19,9 +18,9 @@ export async function listMemberships(userId: number, homeId?: number): Promise<
     params.push(homeId);
   }
   return queryRows<MembershipRow>(
-    `SELECT m.id AS member_id, m.home_id, m.member_role, m.expires_at
+    `SELECT m.id AS member_id, m.home_id, m.member_role
        FROM smart_home_members m
-      WHERE m.user_id = ? AND (m.expires_at IS NULL OR m.expires_at > NOW()) ${filter}
+      WHERE m.user_id = ? ${filter}
       ORDER BY m.home_id`,
     params
   );

@@ -248,7 +248,7 @@ Hiện trạng (2026-11-13): backend + web user + firmware đã viết, **chưa 
 
 **Điều kiện:**
 - Gateway nối Server qua **HTTPS cổng 443** (nginx, cùng cert với ảnh camera — mục 3, 5): Gateway mở WebSocket `wss://<IP>/api/device/camera/live` qua đó. Chỉ có đường `http://…:5000` thì Gateway dùng `ws://` (chỉ để dev).
-- Camera đã **gán vào nhà** (`hw:register`, mục 4) và không phải camera mô phỏng; tài khoản là OWNER/CONTROLLER/VIEWER của nhà (GUEST và Admin/Operator không xem được).
+- Camera đã **gán vào nhà** (`hw:register`, mục 4) và không phải camera mô phỏng; tài khoản là OWNER/MEMBER của nhà (Admin/Operator không xem được).
 - Mở web khách → nhà → phòng **Camera** → **Camera** → khối xem trực tiếp (bấm nút bắt đầu xem). Backend gửi lệnh MQTT `live_start`, Gateway kéo luồng từ camera rồi đẩy khung lên; trên LCD Gateway hiện nhãn **"Đang được xem từ xa"**.
 
 **Dev (web chạy `npm run dev` ở :3003):** Next rewrites có thể không chuyển tiếp WebSocket, nên cho web nối thẳng backend:
@@ -260,7 +260,7 @@ Hiện trạng (2026-11-13): backend + web user + firmware đã viết, **chưa 
 | Mã đóng | Thông báo trên web | Nguyên nhân + cách xử lý |
 |---|---|---|
 | `4401` | Phiên đăng nhập đã hết hạn | Đăng nhập lại |
-| `4403` | Không có quyền xem trực tiếp | Role trong nhà là GUEST — đổi role hoặc dùng tài khoản OWNER/CONTROLLER/VIEWER |
+| `4403` | Không có quyền xem trực tiếp | Mất quyền giữa chừng (bị xoá khỏi nhà, camera chuyển nhà) — dùng tài khoản OWNER/MEMBER của nhà chứa camera |
 | `4404` | Không tìm thấy camera | Camera không thuộc nhà của tài khoản, hoặc không phải camera |
 | `4408` | Camera không phản hồi | Sau 20 s không có luồng từ Gateway: kiểm Gateway online (heartbeat), Gateway nối được HTTPS 443, camera còn nguồn và trong Local AP; xem log Gateway (`gw_camera_relay`, `gw_camera_live`) |
 | `4409` | Quá nhiều người xem | Camera đã đủ 4 người xem — đóng bớt |

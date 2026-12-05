@@ -711,7 +711,9 @@ Cần: bảng token thiết bị đẩy theo user, đăng ký token khi đăng n
 | **V5 — AI** | Thẻ gợi ý, Trợ lý giữ-để-nói | **Xong** (chưa chạy với OpenAI thật từ app) |
 | **V6 — Hoàn thiện** | Dark mode, tablet, HTTPS bắt buộc ở release, pinning, đa ngôn ngữ | Chưa |
 
-**Việc kế tiếp theo thứ tự** (từ `mobile/TIEP_TUC.md`): (1) chạy trên máy ảo Android với Docker qua nginx HTTPS + phần cứng
+**Việc kế tiếp theo thứ tự** (từ `mobile/TIEP_TUC.md`; **trước hết** xem "Lệch với backend/web (2026-12-04)" bên dưới): (1) chạy trên máy ảo Android với Docker qua nginx HTTPS + phần cứng
 thật; (2) kiểm camera trực tiếp, điều hoà/học mã IR, hẹn giờ "Sau 1 phút", Trợ lý với OpenAI thật; (3) build release ép
 HTTPS; (4) FCM + deep link; (5) dark mode, thống nhất màu thương hiệu với web.
+
+**Lệch với backend/web (2026-12-04).** Backend/web đổi sang 2 role trong nhà (OWNER/MEMBER) ngày 2026-12-04; mobile chưa theo (chưa sửa code `mobile/`; mô tả hiện trạng ở các mục trên vẫn là mô hình 4 role cũ OWNER/CONTROLLER/VIEWER/GUEST): `HomeRole.fromApi("MEMBER")` rơi về guest nên ẩn điều khiển, màn mời còn gửi role CONTROLLER/VIEWER/GUEST → 400, sửa thành viên gọi `PATCH /members/:id` đã bỏ → 404. Chế độ mock không ảnh hưởng. Cần làm trước khi chạy app với backend thật.
 

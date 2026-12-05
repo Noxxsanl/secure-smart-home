@@ -16,7 +16,7 @@ export async function getOverview(auth: AuthContext, homeId: number): Promise<Ho
   const canSeeAutomation = hasPermission(access, "view_automation");
   const [rows, rooms, unread, pending] = await Promise.all([
     listHomeDeviceRows(homeId, { includeGateway: true }),
-    listRoomSummaries(homeId, { withClimate: true, deviceIds: access.guestDeviceIds }),
+    listRoomSummaries(homeId, { withClimate: true }),
     countUnreadNotifications(auth.userId, homeId),
     canSeeAutomation ? countPendingSuggestions(homeId) : Promise.resolve(0),
   ]);
@@ -34,8 +34,7 @@ export async function getOverview(auth: AuthContext, homeId: number): Promise<Ho
           last_seen: toIso(gatewayRow.last_seen),
         }
       : null,
-    // GUEST không thấy phòng chưa được cấp thiết bị nào
-    rooms: access.guestDeviceIds === null ? rooms : rooms.filter((room) => room.device_count > 0),
+    rooms,
     devices,
     open_alerts: unread.alerts,
     pending_suggestions: pending,

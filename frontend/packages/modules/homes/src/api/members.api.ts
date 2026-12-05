@@ -2,7 +2,7 @@
 
 import { api } from "@shh/api-client";
 import { PORTAL_API, useApi } from "@shh/api-client/portal";
-import type { Invitation, InviteMemberInput, MyHome, PortalMember, UpdateMemberInput } from "@shh/api-client/portal";
+import type { Invitation, InviteMemberInput, MyHome, PortalMember } from "@shh/api-client/portal";
 
 export const membersKey = (homeId: number) => `${PORTAL_API}/homes/${homeId}/members`;
 export const invitationsKey = `${PORTAL_API}/invitations`;
@@ -17,14 +17,9 @@ export function useMyInvitations() {
   return useApi<Invitation[]>(invitationsKey, { revalidateOnFocus: true, refreshInterval: 60_000 });
 }
 
-/** POST /homes/:id/members/invite (OWNER). GUEST cần expires_at ≤ 30 ngày + device_ids. */
+/** POST /homes/:id/members/invite (OWNER). Người được mời luôn là MEMBER. */
 export function inviteMember(homeId: number, input: InviteMemberInput) {
   return api<PortalMember>(`${membersKey(homeId)}/invite`, { method: "POST", body: input });
-}
-
-/** PATCH /members/:id (OWNER, đối tượng không phải OWNER). */
-export function updateMember(memberId: number, input: UpdateMemberInput) {
-  return api<PortalMember>(`${PORTAL_API}/members/${memberId}`, { method: "PATCH", body: input });
 }
 
 /** DELETE /members/:id — xoá thành viên hoặc huỷ lời mời đang chờ. */

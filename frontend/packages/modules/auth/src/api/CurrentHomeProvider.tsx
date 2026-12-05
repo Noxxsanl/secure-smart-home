@@ -46,7 +46,7 @@ export function CurrentHomeProvider({ children, noHomeSlot = null }: { children:
   const [selectedId, setSelectedId] = useState<number | null>(() => readStoredHome(user.id));
 
   const homes = data ?? [];
-  // Nhà đã chọn không còn (bị xoá khỏi nhà, rời nhà, GUEST hết hạn) → về nhà đầu tiên.
+  // Nhà đã chọn không còn (bị xoá khỏi nhà, rời nhà) → về nhà đầu tiên.
   const current = homes.find((h) => h.home.id === selectedId) ?? homes[0] ?? null;
 
   const selectHome = useCallback(

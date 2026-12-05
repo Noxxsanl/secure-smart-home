@@ -81,7 +81,7 @@ async function executeRule(rule: EngineRuleRow, trigger: Record<string, unknown>
     });
     await notifyHomeMembers({
       homeId: rule.home_id,
-      roles: ["OWNER", "CONTROLLER"],
+      roles: ["OWNER", "MEMBER"],
       type: "AUTOMATION_TRIGGERED",
       title: "Tự động hoá đã chạy",
       message: `Quy tắc “${rule.name}” đã chạy: ${verb} ${deviceName}.`,
@@ -100,7 +100,7 @@ async function executeRule(rule: EngineRuleRow, trigger: Record<string, unknown>
     });
     await notifyHomeMembers({
       homeId: rule.home_id,
-      roles: ["OWNER", "CONTROLLER"],
+      roles: ["OWNER", "MEMBER"],
       type: "AUTOMATION_FAILED",
       title: "Tự động hoá không chạy được",
       message: `Quy tắc “${rule.name}” không chạy được: ${FAILURE_TEXT[code] ?? "lỗi không xác định"}.`,

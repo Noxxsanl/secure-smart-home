@@ -8,7 +8,6 @@ import { FetchError } from "@shh/api-client";
 import { relativeTime, formatHumidity, formatTemperature, parseRouteId } from "@shh/utils";
 import { useRevalidate, overviewKey, roomKey, portalErrorMessage } from "@shh/api-client/portal";
 import { renameRoom, useRoom } from "../../api/rooms.api";
-import { permissionsFor } from "@shh/auth";
 import type { RenderDevices } from "../../model/slots";
 
 // Đường dẫn /rooms/abc không phải số → coi như không tìm thấy, không gọi API.
@@ -60,8 +59,7 @@ export default function RoomDetailPage({ renderDevices }: RoomDetailPageProps) {
     );
   }
 
-  const { room, home, role } = data;
-  const perms = permissionsFor(role);
+  const { room, home } = data;
   const devices = data.devices.filter((d) => d.category !== "gateway");
 
   async function rename(name: string): Promise<string | null> {
@@ -84,7 +82,7 @@ export default function RoomDetailPage({ renderDevices }: RoomDetailPageProps) {
           <InlineEdit
             value={room.name}
             label="Đổi tên phòng"
-            canEdit={perms.canRename}
+            canEdit
             maxLength={64}
             onSave={rename}
             textClassName="text-lg font-semibold text-gray-900 dark:text-slate-100"

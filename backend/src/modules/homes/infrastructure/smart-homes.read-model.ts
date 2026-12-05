@@ -88,7 +88,7 @@ export async function listHomeRows(filter: HomeListFilter, db: Queryable = pool)
   if (filter.memberUserId !== undefined) {
     clauses.push(
       `EXISTS (SELECT 1 FROM smart_home_members m
-                WHERE m.home_id = h.id AND m.user_id = ? AND (m.expires_at IS NULL OR m.expires_at > NOW()))`
+                WHERE m.home_id = h.id AND m.user_id = ?)`
     );
     params.push(filter.memberUserId);
   }
@@ -133,7 +133,6 @@ interface MemberDbRow {
   display_name: string | null;
   invite_email: string | null;
   invite_expires_at: Date | null;
-  expires_at: Date | null;
   accepted_at: Date | null;
   created_at: Date;
   full_name: string | null;
@@ -143,12 +142,12 @@ interface MemberDbRow {
 export async function listMembers(homeId: number): Promise<ConsoleMember[]> {
   const rows = await queryRows<MemberDbRow>(
     `SELECT m.id, m.home_id, m.user_id, m.member_role, m.display_name, m.invite_email, m.invite_expires_at,
-            m.expires_at, m.accepted_at, m.created_at, c.full_name, u.email
+            m.accepted_at, m.created_at, c.full_name, u.email
        FROM smart_home_members m
        LEFT JOIN users u ON u.id = m.user_id
        LEFT JOIN customers c ON c.user_id = m.user_id
       WHERE m.home_id = ?
-      ORDER BY CASE m.member_role WHEN 'OWNER' THEN 1 WHEN 'CONTROLLER' THEN 2 WHEN 'VIEWER' THEN 3 ELSE 4 END, m.id`,
+      ORDER BY (m.member_role = 'OWNER') DESC, m.id`,
     [homeId]
   );
   return rows.map((row): ConsoleMember => {
@@ -163,7 +162,6 @@ export async function listMembers(homeId: number): Promise<ConsoleMember[]> {
       role: row.member_role,
       pending: row.user_id === null,
       invite_expires_at: toIso(row.invite_expires_at),
-      expires_at: toIso(row.expires_at),
       joined_at: toIso(row.accepted_at ?? (row.user_id === null ? null : row.created_at)),
     };
   });

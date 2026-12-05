@@ -1,5 +1,5 @@
 // Module homes: nhà, phòng, thành viên/lời mời, quyền theo nhà (RBAC tầng 2), grant của Operator,
-// KIT + mã kích hoạt + claim (provisioning). Sở hữu smart_homes, rooms, smart_home_members, member_device_access,
+// KIT + mã kích hoạt + claim (provisioning). Sở hữu smart_homes, rooms, smart_home_members,
 // operator_home_access, activation_tokens, activation_logs.
 //
 // Bảng route (đường dẫn đầy đủ = tiền tố kênh + path):
@@ -32,7 +32,6 @@ import { requestHomeAccessController } from "./features/request-home-access/requ
 import { revokeActivationCodesController } from "./features/revoke-activation-codes/revoke-activation-codes.controller";
 import { revokeOperatorGrantController } from "./features/revoke-operator-grant/revoke-operator-grant.controller";
 import { updateHomeController } from "./features/update-home/update-home.controller";
-import { updateMemberController } from "./features/update-member/update-member.controller";
 import { updateSmartHomeController } from "./features/update-smart-home/update-smart-home.controller";
 
 export const homesModule: AppModule = {
@@ -69,7 +68,6 @@ export const homesModule: AppModule = {
     // Thành viên & lời mời
     router.get("/homes/:homeId/members", listMembersController);
     router.post("/homes/:homeId/members/invite", inviteMemberController);
-    router.patch("/members/:memberId", updateMemberController);
     router.delete("/members/:memberId", removeMemberController);
     router.post("/homes/:homeId/leave", leaveHomeController);
     router.get("/invitations", listInvitationsController);

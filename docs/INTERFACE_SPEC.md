@@ -129,16 +129,18 @@ Tầng 1 — **vai trò hệ thống** quyết định kênh: `admin`, `operator
 
 Tầng 2 — **vai trò trong nhà** quyết định hành động:
 
-| Quyền | OWNER | CONTROLLER | VIEWER | GUEST |
-|---|---|---|---|---|
-| `view` (xem nhà, phòng, thiết bị, lịch) | ✓ | ✓ | ✓ | ✓ chỉ thiết bị được cấp |
-| `control_device` (lệnh, hẹn giờ) | ✓ | ✓ | — | ✓ chỉ thiết bị được cấp, tới hạn |
-| `rename` (đổi tên nhà/phòng/thiết bị) | ✓ | ✓ | — | — |
-| `view_automation` | ✓ | ✓ | ✓ | — |
-| `create_automation` (tạo luật, nhận/bỏ gợi ý) | ✓ | ✓ | — | — |
-| `manage_any_rule` (sửa/xoá luật của người khác) | ✓ | — | — | — |
-| `manage_members` (mời, đổi vai trò, xoá) | ✓ | — | — | — |
-| `leave` (rời nhà) | — | ✓ | ✓ | ✓ |
+| Quyền | OWNER (Chủ nhà) | MEMBER (Thành viên) |
+|---|---|---|
+| `view` (xem nhà, phòng, thiết bị, lịch) | ✓ | ✓ |
+| `control_device` (lệnh, hẹn giờ) | ✓ | ✓ |
+| `rename` (đổi tên nhà/phòng/thiết bị) | ✓ | ✓ |
+| `view_automation` | ✓ | ✓ |
+| `create_automation` (tạo luật, nhận/bỏ gợi ý) | ✓ | ✓ |
+| `manage_any_rule` (sửa/xoá luật của người khác) | ✓ | — |
+| `manage_members` (mời, xoá) | ✓ | — |
+| `leave` (rời nhà) | — | ✓ |
+
+Thành viên thấy mọi thiết bị/phòng của nhà, không có hạn truy cập (đổi 2026-12-04: trước có 4 role, GUEST có hạn + thiết bị chỉ định).
 
 - Nhà tạm ngưng (`suspended`): vẫn đọc được, mọi thao tác ghi/điều khiển → 409 `HOME_SUSPENDED`.
 - Operator xem dữ liệu nhà đã có chủ phải có grant còn hạn trong `operator_home_access`, thiếu → 403 `ACCESS_GRANT_REQUIRED`.
@@ -219,7 +221,7 @@ Thanh điều hướng dưới: **Trang chủ · Tự động · (nút micro Tr�
 | Tự động | Tab | Hai tab con **Hẹn giờ \| Tự động hoá**; form tạo lịch; soạn luật; lịch sử luật | `/homes/:id/schedules`, `/schedules/:id/cancel`, `/homes/:id/automations`, `/automations/:id[/history]`, `/homes/:id/suggestions` |
 | Thông báo | Tab | Nhà hiện tại hoặc mọi nhà; đánh dấu đã đọc | `GET /notifications`, `PATCH /notifications/{:id/read, read-all}` |
 | Hồ sơ | Tab | Tài khoản, nhà của tôi, thành viên, lời mời, giới thiệu, đăng xuất; sửa hồ sơ; đổi mật khẩu (xong thì đăng xuất) | `GET\|PATCH /me/profile`, `POST /me/password`, `POST /auth/logout` |
-| Thành viên / Mời / Lời mời của tôi | Hồ sơ | OWNER mời, đổi vai trò, xoá; GUEST cần hạn ≤ 30 ngày + ít nhất 1 thiết bị | `/homes/:id/members[/invite]`, `/members/:id`, `/homes/:id/leave`, `/invitations/:id/{accept, decline}` |
+| Thành viên / Mời / Lời mời của tôi | Hồ sơ | OWNER mời (chỉ role `MEMBER`) và xoá thành viên | `/homes/:id/members[/invite]`, `/members/:id`, `/homes/:id/leave`, `/invitations/:id/{accept, decline}` |
 | Thêm nhà (Claim) | Hồ sơ, bộ chọn nhà, Onboarding | Quét QR (`mobile_scanner`), nhập mã khi không có camera | `POST /claim` |
 | Trợ lý | Nút micro giữa thanh dưới | Chạm để mở, **giữ để nói** (`record`), hoặc gõ chữ; xác nhận/từ chối đề xuất | `POST <AGENT_BASE_URL>/homes/:id/{voice, messages}` (Bearer), `POST /agent/requests/:id/{confirm, reject}` |
 
@@ -313,15 +315,14 @@ Hai kênh dùng **chung handler** (mỗi module gắn route qua móc `customer`)
 | | `POST /agent/requests/:requestId/reject` | người tạo | — | 200 `{request_id, status: "rejected"}` |
 | Tự động hoá | `GET /homes/:homeId/automations` | `view_automation` | — | 200 `AutomationRule[]` |
 | | `POST /homes/:homeId/automations` | `create_automation` | `CreateAutomationInput` | 201 `AutomationRule` |
-| | `PATCH /automations/:ruleId` | OWNER mọi luật; CONTROLLER luật của mình | `UpdateAutomationInput` (có `enabled`) | 200 `AutomationRule` |
+| | `PATCH /automations/:ruleId` | OWNER mọi luật; MEMBER luật của mình | `UpdateAutomationInput` (có `enabled`) | 200 `AutomationRule` |
 | | `DELETE /automations/:ruleId` | như trên | — | 204 |
 | | `GET /automations/:ruleId/history` | `view_automation` | `?limit=` (mặc định 20, tối đa 100) | 200 `AutomationHistoryEntry[]` |
 | Gợi ý thói quen | `GET /homes/:homeId/suggestions` | `view_automation` | — | 200 `HabitSuggestion[]` |
 | | `POST /suggestions/:id/accept` | `create_automation` | — | 200 `{suggestion, rule}` (tạo luật — bất biến 8) |
 | | `POST /suggestions/:id/dismiss` | `create_automation` | `{reason?}` | 200 `{suggestion}` |
 | Thành viên | `GET /homes/:homeId/members` | `view` | — | 200 `PortalMember[]` |
-| | `POST /homes/:homeId/members/invite` | `manage_members` | `InviteMemberInput` | 201 `PortalMember` |
-| | `PATCH /members/:memberId` | `manage_members` | `{role?, expires_at?, device_ids?}` | 200 `PortalMember` |
+| | `POST /homes/:homeId/members/invite` | `manage_members` | `InviteMemberInput` = `{email, name, role?: "MEMBER"}` (role khác → 400 `INVALID_INPUT`) | 201 `PortalMember` |
 | | `DELETE /members/:memberId` | `manage_members` | — | 204 |
 | | `POST /homes/:homeId/leave` | `leave` (OWNER → 403 `OWNER_CANNOT_LEAVE`) | — | 204 |
 | Lời mời | `GET /invitations` | — | — | 200 `Invitation[]` |
@@ -479,7 +480,7 @@ sequenceDiagram
 | `home_changed` | `home_id` | Thành viên/vai trò/tên/phòng/claim đổi → tải lại dữ liệu nhà |
 
 - Client chỉ gửi **một** khung (`auth`, token ≤ 2048 ký tự); khung sau bị bỏ qua. Khung tối đa 4 KB.
-- Lọc theo từng kết nối: chỉ nhà mà người dùng là thành viên hiệu lực; GUEST chỉ thấy thiết bị được cấp.
+- Lọc theo từng kết nối: chỉ nhà mà người dùng là thành viên hiệu lực (dòng `smart_home_members` có `user_id`).
 - Đóng **4401**: thiếu/sai token, quá 10 s chưa xác thực, access token hết hạn, đổi mật khẩu/khoá tài khoản (kiểm mỗi 60 s). Đóng **1008**: quá 20 kết nối chưa xác thực / IP hoặc quá 5 kết nối / người dùng.
 - Server ping mỗi 30 s; không pong → ngắt. Client chậm (bộ đệm > 1 MB) bị bỏ sự kiện thay vì dồn RAM.
 
@@ -491,7 +492,7 @@ Code: `backend/src/modules/realtime/features/mobile-ws/mobile-ws.gateway.ts`, `b
 |---|---|---|
 | Trước nâng cấp | ≤ 60 upgrade / phút / IP; `Origin` bắt buộc khớp `Host` hoặc `FRONTEND_URL` (403 `ORIGIN_NOT_ALLOWED`); cookie `sh_user` hợp lệ (401) | ≤ 60 upgrade / phút / IP; không kiểm `Origin`, không đọc cookie |
 | Xác thực | Cookie | Khung đầu tiên `{"type":"auth","token":"<access>"}` trong 10 s |
-| Quyền | OWNER, CONTROLLER, VIEWER của nhà chứa camera (GUEST → 4403) | như Web |
+| Quyền | OWNER, MEMBER của nhà chứa camera (mất quyền giữa chừng → 4403) | như Web |
 
 - **Server → client:** tin **nhị phân** = đúng một khung JPEG; tin văn bản `{"type":"state","state":"connecting"|"live"|"reconnecting"|"camera_unavailable"}`. Người xem chậm (`bufferedAmount` > 256 KB) bị bỏ khung, luôn giữ khung mới nhất.
 - **Mã close:** `4401` phiên hết hạn/bị thu hồi · `4403` không đủ vai trò · `4404` camera không tồn tại/không thuộc nhà · `4408` camera không phản hồi (20 s chưa có luồng, hoặc mất luồng > 15 s) · `4409` đã đủ 4 người xem · `4429` quá 2 luồng hoặc quá 10 lần mở / phút / người · `4501` camera mô phỏng · `1000` kết thúc bình thường.
@@ -806,12 +807,12 @@ Code: `firmware/esp32_cam/components/drivers/src/cam_camera.c`, `components/driv
 
 ### 11.1. Cơ sở dữ liệu (PostgreSQL 16, UTC)
 
-31 bảng + view `v_behavior_training`; baseline `infra/postgres/migrations/001_schema.sql`, migration runtime append-only ở `backend/src/infrastructure/database/migrate.ts` (bảng `_migrations`). Mỗi bảng có **một** module chủ — module khác không ghi vào (ngoại lệ có chủ đích: `simulator` ghi trạng thái thiết bị ảo `is_simulated`).
+30 bảng + view `v_behavior_training`; baseline `infra/postgres/migrations/001_schema.sql`, migration runtime append-only ở `backend/src/infrastructure/database/migrate.ts` (bảng `_migrations`). Mỗi bảng có **một** module chủ — module khác không ghi vào (ngoại lệ có chủ đích: `simulator` ghi trạng thái thiết bị ảo `is_simulated`).
 
 | Module | Bảng |
 |---|---|
 | identity | `users`, `customers`, `refresh_tokens` |
-| homes | `smart_homes`, `rooms`, `smart_home_members`, `member_device_access`, `operator_home_access`, `activation_tokens`, `activation_logs` |
+| homes | `smart_homes`, `rooms`, `smart_home_members`, `operator_home_access`, `activation_tokens`, `activation_logs` |
 | devices | `devices`, `device_tokens` |
 | telemetry | `sensor_data`, `telemetry_history` (tổng hợp khí hậu theo giờ) |
 | camera | `camera_snapshots` (file JPEG ở `backend/storage/snapshots`) |
@@ -934,7 +935,7 @@ Những điểm nối có khung trong code nhưng **chưa hoạt động đầu-
 | Kiểu | Trường chính |
 |---|---|
 | `Home` | `id, name, address, package (KIT_A\|KIT_B), status (unclaimed\|active\|suspended), timezone, owner_customer_id, gateway_id, activated_at, created_at` |
-| `MyHome` | `home: Home, role, device_count, online_count, expires_at` (hạn của GUEST) |
+| `MyHome` | `home: Home, role, device_count, online_count` |
 | `HomeOverview` | `home, role, gateway{id, uid, status, last_seen}, rooms: RoomSummary[], devices: CustomerDevice[], open_alerts, pending_suggestions, unread_notifications` |
 | `RoomSummary` | `id, home_id, name, room_type, sort_order, temperature, humidity, has_climate_data, climate_updated_at, device_count, online_count, on_count` |
 | `CustomerDevice` | `id, device_uid, device_name, category (gateway\|sensor\|relay\|camera\|door_contact), home_id, room_id, room_name, status (active\|inactive\|blocked), online, last_seen, power, latest: Reading, can_control, appliance (lamp\|fan\|ac), ac_setpoint, ac_codes` |
@@ -944,7 +945,7 @@ Những điểm nối có khung trong code nhưng **chưa hoạt động đầu-
 | `Schedule` | `id, home_id, timezone, device_id, device_name, room_name, appliance, action, temperature, action_label, run_at, status (scheduled\|running\|done\|skipped\|failed\|cancelled\|missed), origin (user\|ai_agent), channel (web\|mobile), created_by_*, error_code, executed_at, cancelled_at, created_at, can_cancel` |
 | `AutomationRule` | `id, home_id, name, enabled, trigger_type (sensor_threshold\|schedule), trigger_room_id, trigger_metric, trigger_operator, trigger_threshold, schedule_time, schedule_days, action_device_id, action_command, origin (user\|ai_suggested), last_triggered_at, can_edit, can_delete` |
 | `HabitSuggestion` | `id, home_id, device_id, device_name, room_name, action, time_of_day, days_matched, window_days, status (pending\|accepted\|dismissed), rule_id` |
-| `PortalMember` | `id, home_id, user_id, name, initials, email (chỉ OWNER thấy), role, is_me, pending, invite_expires_at, expires_at, guest_device_ids, joined_at` |
+| `PortalMember` | `id, home_id, user_id, name, initials, email (chỉ OWNER thấy), role, is_me, pending, invite_expires_at, joined_at` |
 | `CustomerNotification` | `id, home_id, home_name, type, title, message, severity (critical\|warning\|info\|success), is_read, created_at` |
 | `AgentPending` | `request_id, request_hash (sha256 hex của các bước — gửi lại nguyên văn khi xác nhận), expires_at, steps[{index, device_id, device_name, room_name, action_label, run_at, reason}]` |
 | `ConsoleDevice` | `CustomerDevice` phía console + `device_type, last_ip, fail_count, gateway_id, gateway_uid, node_uid, firmware_version, is_simulated, sim_online, location` |

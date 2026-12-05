@@ -9,5 +9,4 @@ export interface MyHome {
   role: MemberRole;
   device_count: number;
   online_count: number;
-  expires_at: string | null;
 }

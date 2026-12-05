@@ -1,7 +1,7 @@
 // Phân quyền theo nhà (RBAC tầng 2, invariant 6) và quyền truy cập của Operator (FR-9.6).
 //
 // Quy tắc 404/403 (CONTRACT §0, §4.1):
-//   - nhà không tồn tại / không phải thành viên / GUEST hết hạn → 404 NOT_FOUND (không lộ sự tồn tại)
+//   - nhà không tồn tại / không phải thành viên                   → 404 NOT_FOUND (không lộ sự tồn tại)
 //   - là thành viên nhưng vai trò thiếu quyền                    → 403 FORBIDDEN
 //   - nhà suspended: đọc được, ghi/điều khiển → assertHomeWritable() (409 HOME_SUSPENDED)
 import { HttpError, forbidden, notFound } from "../../../shared/errors/http-error";
@@ -13,12 +13,11 @@ import type { HomeRow } from "./home.types";
 import { logEvent } from "../../audit";
 import type { HomeAccess, OperatorAccess, OperatorGrantRow, Permission } from "./access.types";
 import { findActiveGrant, findEffectiveMember } from "../infrastructure/access.repository";
-import { listGuestDeviceIds } from "../infrastructure/access.read-model";
 import { ROLE_PERMISSIONS, hasPermission } from "./permissions";
 
 /**
  * Bắt buộc `auth` là thành viên hiệu lực của nhà `homeId` và (nếu truyền) có quyền `permission`.
- * Trả { home, member, role, permissions, guestDeviceIds }. Dùng ở mọi endpoint /homes/:homeId/**.
+ * Trả { home, member, role, permissions }. Dùng ở mọi endpoint /homes/:homeId/**.
  */
 export async function requireHomeMember(auth: AuthContext, homeId: number, permission?: Permission): Promise<HomeAccess> {
   const member = await findEffectiveMember(homeId, auth.userId);
@@ -32,28 +31,11 @@ export async function requireHomeMember(auth: AuthContext, homeId: number, permi
     member,
     role,
     permissions: ROLE_PERMISSIONS[role],
-    guestDeviceIds: role === "GUEST" ? await listGuestDeviceIds(member.id, homeId) : null,
   };
   if (permission !== undefined && !hasPermission(access, permission)) {
     throw forbidden(`Missing permission: ${permission}`);
   }
   return access;
-}
-
-/**
- * Như requireHomeMember nhưng KHÔNG ném lỗi: trả null nếu không phải thành viên hiệu lực. Dùng ở nơi
- * không có request (WebSocket hub lọc sự kiện theo từng user, job nền).
- */
-export async function getEffectiveMemberAccess(
-  userId: number,
-  homeId: number
-): Promise<{ role: MemberRole; guestDeviceIds: number[] | null } | null> {
-  const member = await findEffectiveMember(homeId, userId);
-  if (!member) return null;
-  return {
-    role: member.member_role,
-    guestDeviceIds: member.member_role === "GUEST" ? await listGuestDeviceIds(member.id, homeId) : null,
-  };
 }
 
 // ── Operator (FR-9.6) ──────────────────────────────────────────────────────

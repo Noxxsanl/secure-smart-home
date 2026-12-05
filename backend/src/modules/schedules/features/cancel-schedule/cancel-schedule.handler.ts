@@ -1,5 +1,5 @@
 // Huỷ hẹn giờ trước giờ chạy (hợp đồng §2.3). Cho huỷ cả khi nhà đang suspended (huỷ chỉ giảm việc, không điều khiển).
-//   lịch không tồn tại / nhà không thuộc quyền / GUEST không phải người tạo → 404
+//   lịch không tồn tại / nhà không thuộc quyền → 404
 //   không phải người tạo và không phải OWNER → 403 · status ≠ scheduled → 409 SCHEDULE_NOT_CANCELLABLE
 // UPDATE có điều kiện `status = 'scheduled'` chống race với runner: runner đã giành quyền thì 0 dòng → 409.
 import type { AuthContext } from "../../../../core/auth/auth-context";
@@ -30,7 +30,6 @@ export async function cancelSchedule(auth: AuthContext, scheduleId: number, meta
     throw err instanceof HttpError && err.status === 404 ? scheduleNotFound() : err;
   });
   const isCreator = row.created_by_user_id === auth.userId;
-  if (access.role === "GUEST" && !isCreator) throw scheduleNotFound();
   const isOwner = access.role === "OWNER";
   if (!isCreator && !isOwner) throw forbidden("Only the schedule creator or the owner can cancel it");
   if (row.status !== "scheduled") throw notCancellable();

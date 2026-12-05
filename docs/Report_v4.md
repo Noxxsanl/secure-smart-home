@@ -697,7 +697,7 @@ Hình 2.1. Sơ đồ ca sử dụng của hệ thống
 | Camera | Xem hình trực tiếp trên màn hình gateway, web và ứng dụng di động; chỉ người có quyền mới xem được |
 | Hẹn giờ | Hẹn giờ một lần cho đèn, quạt, điều hoà: lúc HH:MM hoặc sau N phút, tối đa 7 ngày, huỷ được trước giờ chạy |
 | Cảnh báo | Thông báo khi gateway hoặc thiết bị mất kết nối, khi cảm biến vượt ngưỡng theo luật tự động hoá, khi lịch hẹn hoặc Trợ lý thực hiện xong |
-| Thành viên | Chủ nhà mời thành viên với vai trò Người điều khiển, Người xem hoặc Khách; Khách bị giới hạn thiết bị và thời hạn |
+| Thành viên | Chủ nhà mời thành viên (vai trò Thành viên: điều khiển, xem và tạo luật của mình, thấy mọi thiết bị của nhà, không giới hạn thời hạn); chỉ chủ nhà mời và xoá được thành viên |
 | Trợ lý AI | Nhận câu lệnh tiếng Việt bằng giọng nói hoặc văn bản; thực hiện ngay lệnh rõ ràng, hỏi lại hoặc xin xác nhận với lệnh chưa rõ |
 | Vận hành | Admin/Operator theo dõi gateway (trực tuyến, RSSI, phiên bản firmware), đăng ký gateway cho khách hàng, xem nhật ký kiểm toán |
 
@@ -729,7 +729,7 @@ Mô hình STRIDE \[15\] được áp dụng cho từng thành phần của hệ 
 | Repudiation (chối bỏ) | Không chứng minh được ai đã ra lệnh, lúc nào | Nhật ký kiểm toán chỉ ghi thêm; mọi lệnh ghi nguồn (thủ công, tại chỗ, hẹn giờ, tự động hoá, Trợ lý AI) |
 | Information disclosure (lộ thông tin) | Nghe lén MQTT; khoá bí mật hoặc ảnh lộ qua API | MQTT chỉ mở cổng TLS; khoá bí mật chỉ trả một lần khi tạo; ảnh chỉ trả qua API có kiểm quyền |
 | Denial of service (từ chối dịch vụ) | Gửi dồn dập dữ liệu giả, dò mật khẩu, dò mã kích hoạt | Giới hạn tần suất theo IP và theo mã; chỉ khoá thiết bị khi lỗi chữ ký đến qua kênh đã xác thực |
-| Elevation of privilege (leo quyền) | Người xem điều khiển thiết bị; truy cập nhà người khác; gateway ghi vào chủ đề không thuộc mình; Trợ lý AI bị chèn lệnh để làm việc vượt quyền | RBAC hai tầng; ACL broker theo tên chứng chỉ; AI chỉ đề xuất, backend kiểm quyền và kiểm "lệnh rõ" trên câu gốc |
+| Elevation of privilege (leo quyền) | Thành viên mời hoặc xoá thành viên, sửa luật của người khác; truy cập nhà người khác; gateway ghi vào chủ đề không thuộc mình; Trợ lý AI bị chèn lệnh để làm việc vượt quyền | RBAC hai tầng; ACL broker theo tên chứng chỉ; AI chỉ đề xuất, backend kiểm quyền và kiểm "lệnh rõ" trên câu gốc |
 
 Bảng 2.3. Mô hình mối đe doạ STRIDE và biện pháp trong thiết kế
 
@@ -743,15 +743,70 @@ Hệ thống gồm bốn tầng: nút thiết bị, gateway, máy chủ và ứn
 - Gateway là thiết bị duy nhất mở kết nối TLS ra Internet: dữ liệu lên máy chủ đi qua MQTT trên TLS (cổng 8883) hoặc HTTPS (cổng 443).
 - Camera chỉ nối vào điểm truy cập cục bộ của gateway và không được ánh xạ địa chỉ (Network Address Translation -- NAT) ra Internet; ảnh đi theo đường camera → gateway → máy chủ.
 
-<!-- giữ ảnh cũ Hình 2.1 (bỏ Hình 2.2 bốn tầng vì trùng ý) -->
-![](media/image23.png){width="6.759628171478565in" height="2.124139326334208in"}
+<!-- HÌNH MỚI -->
+<div style="background:#ffffff">
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"darkMode": false, "background": "#ffffff", "mainBkg": "#ffffff", "primaryColor": "#ffffff", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff", "clusterBkg": "#ffffff", "edgeLabelBackground": "#ffffff", "noteBkgColor": "#ffffff", "rowOdd": "#ffffff", "rowEven": "#ffffff", "sequenceNumberColor": "#ffffff", "textColor": "#000000", "lineColor": "#000000", "titleColor": "#000000", "nodeBorder": "#000000", "clusterBorder": "#000000", "primaryTextColor": "#000000", "secondaryTextColor": "#000000", "tertiaryTextColor": "#000000", "noteTextColor": "#000000", "primaryBorderColor": "#000000", "secondaryBorderColor": "#000000", "tertiaryBorderColor": "#000000", "noteBorderColor": "#000000"}}}%%
+flowchart TB
+  subgraph APP["Tầng ứng dụng"]
+    WEB["Web (Next.js)<br/>Admin, Operator,<br/>khách hàng"]
+    MOB["Ứng dụng di động<br/>(Flutter)<br/>khách hàng"]
+  end
+  subgraph SRV["Tầng máy chủ (Docker Compose)"]
+    NG["nginx<br/>cổng HTTPS"]
+    AG["AI Agent<br/>Python FastAPI"]
+    BE["Backend<br/>Node.js + Express"]
+    BR["MQTT Broker<br/>Mosquitto"]
+    DB[("PostgreSQL")]
+  end
+  OAI["OpenAI<br/>dịch vụ ngoài"]
+  subgraph GWT["Tầng gateway"]
+    GW["Gateway ESP32-S3<br/>màn hình 4,3 inch"]
+  end
+  subgraph DEV["Tầng thiết bị"]
+    ND["Nút phòng khách<br/>ESP32-S3"]
+    CAM["Nút camera<br/>ESP32-CAM"]
+  end
+  WEB & MOB -->|"HTTPS 443, WebSocket"| NG
+  NG -->|"API, WebSocket"| BE
+  NG --> AG
+  AG -->|"gọi API thay người dùng"| BE
+  AG -->|"STT, LLM"| OAI
+  BE <-->|MQTT/TLS| BR
+  BE <-->|SQL| DB
+  BR <-->|"MQTT/TLS 8883<br/>số đo, lệnh, báo nhận"| GW
+  NG <-->|"HTTPS, WebSocket 443<br/>ảnh, video, dự phòng"| GW
+  GW <-->|"ESP-NOW<br/>số đo, lệnh, báo nhận"| ND
+  GW <-->|"ESP-NOW: lệnh, báo nhận<br/>Wi-Fi cục bộ: ảnh, video"| CAM
+```
+
+</div>
 
 Hình 2.2. Sơ đồ khối tổng thể của hệ thống
 
 Mỗi chặng truyền có cơ chế mã hoá, xác thực bên gửi và chống phát lại riêng (Hình 2.3, Bảng 2.4); chi tiết từng cơ chế được trình bày ở mục 2.7.
 
-<!-- giữ ảnh cũ Hình 2.14 -->
-![](media/image38.png){width="5.2in" height="2.27in"}
+<!-- HÌNH MỚI -->
+<div style="background:#ffffff">
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"darkMode": false, "background": "#ffffff", "mainBkg": "#ffffff", "primaryColor": "#ffffff", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff", "clusterBkg": "#ffffff", "edgeLabelBackground": "#ffffff", "noteBkgColor": "#ffffff", "rowOdd": "#ffffff", "rowEven": "#ffffff", "sequenceNumberColor": "#ffffff", "textColor": "#000000", "lineColor": "#000000", "titleColor": "#000000", "nodeBorder": "#000000", "clusterBorder": "#000000", "primaryTextColor": "#000000", "secondaryTextColor": "#000000", "tertiaryTextColor": "#000000", "noteTextColor": "#000000", "primaryBorderColor": "#000000", "secondaryBorderColor": "#000000", "tertiaryBorderColor": "#000000", "noteBorderColor": "#000000"}}}%%
+flowchart LR
+  N["Nút phòng khách"]
+  C["Nút camera"]
+  G["Gateway<br/>không giữ khoá<br/>của nút"]
+  S["Máy chủ<br/>kiểm cả hai<br/>lớp chữ ký"]
+  A["Web / Ứng dụng"]
+  N -->|"① ESP-NOW, mã hoá CCMP<br/>nút ký HMAC<br/>seq, ctr tăng<br/>lệch giờ ≤ 300 s"| G
+  C <-->|"② ESP-NOW CCMP: lệnh<br/>HTTP trên Wi-Fi WPA2: ảnh, video<br/>camera và gateway ký HMAC<br/>ctr tăng, lệch giờ ≤ 300 s"| G
+  G -->|"③ MQTT/TLS 8883: mTLS, ACL<br/>HTTPS, WebSocket TLS 443<br/>gateway ký HMAC lớp hai<br/>ctr lớn hơn last_ctr<br/>lệch giờ ≤ 300 s"| S
+  S -.->|"④ MQTT/TLS 8883<br/>máy chủ ký HMAC lệnh<br/>command_id dùng một lần<br/>lệch giờ ≤ 300 s"| G
+  G -.->|"④ ESP-NOW, mã hoá CCMP<br/>command_id dùng một lần<br/>lệch giờ ≤ 30 s"| N
+  S <-->|"⑤ HTTPS, WebSocket<br/>TLS 1.2/1.3<br/>cookie phiên (web)<br/>JWT + refresh token (di động)<br/>phân quyền RBAC"| A
+```
+
+</div>
 
 Hình 2.3. Các chặng truyền và cơ chế bảo vệ
 
@@ -958,8 +1013,44 @@ Hình 2.8. Mạch in nút phòng khách (từ trái sang phải): mặt trên, m
 
 Firmware của cả ba thiết bị được viết trên ESP-IDF 5.4 và dùng chung thư viện firmware/common: security_manager (ký, kiểm HMAC và bộ đếm chống phát lại) và espnow_proto (định dạng khung ESP-NOW) (Hình 2.9).
 
-<!-- giữ ảnh cũ Hình 2.9 -->
-![](media/image33.png){width="6.278127734033246in" height="1.534730971128609in"}
+<!-- HÌNH MỚI -->
+<div style="background:#ffffff">
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"darkMode": false, "background": "#ffffff", "mainBkg": "#ffffff", "primaryColor": "#ffffff", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff", "clusterBkg": "#ffffff", "edgeLabelBackground": "#ffffff", "noteBkgColor": "#ffffff", "rowOdd": "#ffffff", "rowEven": "#ffffff", "sequenceNumberColor": "#ffffff", "textColor": "#000000", "lineColor": "#000000", "titleColor": "#000000", "nodeBorder": "#000000", "clusterBorder": "#000000", "primaryTextColor": "#000000", "secondaryTextColor": "#000000", "tertiaryTextColor": "#000000", "noteTextColor": "#000000", "primaryBorderColor": "#000000", "secondaryBorderColor": "#000000", "tertiaryBorderColor": "#000000", "noteBorderColor": "#000000"}}}%%
+flowchart LR
+  subgraph GWF["Gateway"]
+    GAPP["gw_app + LVGL<br/>điều phối, màn hình"]
+    GAPI["gw_api,<br/>gw_camera_relay<br/>HTTPS, WebSocket"]
+    GESP["gw_espnow,<br/>gw_registry<br/>nhận từ nút, camera"]
+    GMQ["gw_mqtt,<br/>gw_envelope<br/>ký, gửi lên máy chủ"]
+  end
+  subgraph NDF["Nút phòng khách"]
+    NAPP["node_app + LVGL<br/>điều phối, màn hình"]
+    NL["node_link,<br/>node_telemetry<br/>ESP-NOW, ký số đo"]
+    NDRV["driver cảm biến,<br/>relay, IR,<br/>LCD, loa"]
+  end
+  subgraph CMF["Camera"]
+    CAPP["cam_app<br/>điều phối"]
+    CS["cam_espnow,<br/>cam_snapshot,<br/>cam_stream"]
+    CDRV["driver OV2640,<br/>đèn flash"]
+  end
+  subgraph COM["firmware/common: dùng chung ba thiết bị"]
+    direction TB
+    EP["espnow_proto<br/>khung ESP-NOW"]
+    SM["security_manager<br/>ký và kiểm<br/>HMAC-SHA256"]
+    CT["sm_counter<br/>bộ đếm ctr<br/>tăng ngặt"]
+    SM --> CT
+  end
+  GAPP --> GAPI & GESP & GMQ
+  NAPP --> NL & NDRV
+  CAPP --> CS & CDRV
+  GESP & GMQ --> COM
+  NL --> COM
+  CS --> COM
+```
+
+</div>
 
 Hình 2.9. Tổ chức firmware ba thiết bị và thư viện dùng chung
 
@@ -1149,8 +1240,44 @@ Hình 2.13. Lưu đồ xử lý của firmware nút camera
 
 Máy chủ không kết nối ngược được vào mạng nội bộ của ngôi nhà, còn ESP32 không đủ tài nguyên mã hoá H.264, nên WebRTC hay RTSP không phù hợp; gateway chuyển tiếp nguyên khung JPEG (không giải nén, không nén lại) theo trình tự ở Hình 2.14. Ứng dụng mở WebSocket (web: cookie; di động: khung đầu tiên mang access token), máy chủ kiểm vai trò trong nhà (đóng với mã 4404 hoặc 4403), tạo phiên xem và gửi lệnh live_start; gateway kéo luồng từ camera và đẩy từng khung JPEG (tối đa 200 KB, 25 khung/s) lên máy chủ qua WebSocket TLS; máy chủ phát cho mọi người xem, dữ liệu chỉ nằm trong RAM. Người xem cuối rời đi 10 s thì máy chủ gửi live_stop; mất kết nối giữa phiên thì gateway nối lại sau 1, 2, 4 s và máy chủ giữ phiên trong 15 s.
 
-<!-- giữ ảnh cũ Hình 2.8 -->
-![](media/image32.png){width="5.837530621172354in" height="4.953055555555555in"}
+<!-- HÌNH MỚI -->
+<div style="background:#ffffff">
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"darkMode": false, "background": "#ffffff", "mainBkg": "#ffffff", "primaryColor": "#ffffff", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff", "clusterBkg": "#ffffff", "edgeLabelBackground": "#ffffff", "noteBkgColor": "#ffffff", "rowOdd": "#ffffff", "rowEven": "#ffffff", "sequenceNumberColor": "#ffffff", "textColor": "#000000", "lineColor": "#000000", "titleColor": "#000000", "nodeBorder": "#000000", "clusterBorder": "#000000", "primaryTextColor": "#000000", "secondaryTextColor": "#000000", "tertiaryTextColor": "#000000", "noteTextColor": "#000000", "primaryBorderColor": "#000000", "secondaryBorderColor": "#000000", "tertiaryBorderColor": "#000000", "noteBorderColor": "#000000"}}}%%
+sequenceDiagram
+  autonumber
+  participant U as Web / Ứng dụng
+  participant S as Backend
+  participant B as Broker
+  participant G as Gateway
+  participant C as Camera
+  Note over U,S: GĐ1 · Mở phiên xem
+  U->>S: WSS /api/portal/cameras/id/live (cookie)<br/>di động: /api/mobile/cameras/id/live, khung đầu mang token
+  Note right of S: Giới hạn tần suất, kiểm Origin, phiên đăng nhập<br/>Thành viên nhà? Được xem camera?<br/>Sai thì đóng kết nối với mã 4404 / 4403
+  Note over S,G: GĐ2 · Lệnh mở luồng
+  S->>B: live_start, command_id = session_id<br/>ký HMAC bằng khoá gateway
+  B->>G: Chuyển lệnh
+  Note right of G: Kiểm như lệnh thường:<br/>topic, ts, HMAC, command_id
+  Note over G,C: GĐ3 · Gateway kéo luồng từ camera
+  G->>C: HTTP GET /stream (Wi-Fi cục bộ)<br/>X-Signature = HMAC(khoá camera, v2 cam-stream, ts, ctr, fs, q)
+  Note left of C: HMAC đúng? ts lệch ≤ 300 s?<br/>ctr tăng? Đã có luồng khác?
+  C-->>G: MJPEG, từng khung JPEG
+  Note over S,G: GĐ4 · Gateway đẩy khung lên máy chủ
+  G->>S: WSS /api/device/camera/live (kiểm web.crt bằng CA nhúng)<br/>X-Signature = HMAC(khoá gateway, gw:ts:cam:session_id)
+  Note right of S: ts, HMAC, phiên khớp<br/>camera và gateway?
+  G->>S: Khung JPEG nhị phân
+  Note over U,S: GĐ5 · Phát cho người xem
+  S-->>U: Khung JPEG, không lưu lại
+  Note right of S: Cứ 30 s kiểm lại phiên và quyền
+  Note over U,C: GĐ6 · Kết thúc
+  U->>S: Đóng kết nối
+  S->>B: Sau 10 s không còn ai xem: live_stop
+  B->>G: live_stop
+  G->>C: Đóng luồng
+```
+
+</div>
 
 Hình 2.14. Sơ đồ tuần tự xem camera trực tiếp từ xa
 
@@ -1249,15 +1376,76 @@ Khi người dùng gạt công tắc, gw_app tạo command_id dạng gw-\<8 hex\
 
 Máy chủ được triển khai bằng Docker Compose với năm dịch vụ: nginx (cổng vào duy nhất, chỉ phục vụ HTTPS; cổng 80 chuyển hướng 301), backend Express 5 + TypeScript, broker Mosquitto (chỉ mở cổng TLS 8883), PostgreSQL 16 và AI Agent viết bằng Python (Hình 2.17). Bên ngoài chỉ thấy ba cổng 80, 443 và 8883; backend, AI Agent và PostgreSQL nằm trong mạng nội bộ của Docker, và nginx trả 404 cho mọi đường dẫn /api/service/\*.
 
-<!-- giữ ảnh cũ Hình 2.11 -->
-![](media/image35.png){width="5.489176509186351in" height="2.5582819335083116in"}
+<!-- HÌNH MỚI -->
+<div style="background:#ffffff">
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"darkMode": false, "background": "#ffffff", "mainBkg": "#ffffff", "primaryColor": "#ffffff", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff", "clusterBkg": "#ffffff", "edgeLabelBackground": "#ffffff", "noteBkgColor": "#ffffff", "rowOdd": "#ffffff", "rowEven": "#ffffff", "sequenceNumberColor": "#ffffff", "textColor": "#000000", "lineColor": "#000000", "titleColor": "#000000", "nodeBorder": "#000000", "clusterBorder": "#000000", "primaryTextColor": "#000000", "secondaryTextColor": "#000000", "tertiaryTextColor": "#000000", "noteTextColor": "#000000", "primaryBorderColor": "#000000", "secondaryBorderColor": "#000000", "tertiaryBorderColor": "#000000", "noteBorderColor": "#000000"}}}%%
+flowchart LR
+  NET["Internet / LAN"]
+  subgraph DC["Docker Compose, mạng nội bộ iot-network"]
+    NG["nginx<br/>:80 → 301<br/>:443 HTTPS"]
+    FA["frontend-admin"]
+    FO["frontend-operator"]
+    FU["frontend-user"]
+    AG["agent :8000<br/>Python FastAPI"]
+    BE["backend :5000"]
+    MQ["Mosquitto<br/>:8883 MQTT/TLS"]
+    DB[("postgres :5432")]
+  end
+  NET -->|"80, 443"| NG
+  NET -->|8883| MQ
+  NG -->|admin.localhost| FA
+  NG -->|operator.localhost| FO
+  NG -->|user.localhost| FU
+  NG -->|"/api/agent/*"| AG
+  NG -->|"/api/*"| BE
+  AG -->|"/api/service/agent/*"| BE
+  MQ <-->|MQTT/TLS| BE
+  BE --> DB
+```
+
+</div>
 
 Hình 2.17. Triển khai máy chủ bằng Docker Compose
 
 Mã nguồn backend tổ chức theo lát cắt dọc (vertical slice): mỗi miền nghiệp vụ là một mô-đun gồm domain, infrastructure và features, mỗi tính năng là chuỗi controller → handler → repository; mô-đun khác chỉ dùng mô-đun này qua tệp index.ts, quy tắc phụ thuộc được kiểm tự động bằng npm run check:arch (Hình 2.18). Các mô-đun chính gồm identity (đăng nhập, phiên), homes (nhà, thành viên, mã kích hoạt, quyền Operator), devices (thiết bị, heartbeat, chữ ký v2, mã hoá khoá), telemetry (nhận số đo qua MQTT và HTTP), control (gửi lệnh, chờ báo nhận), camera, schedules, automation, agent, ai-usage, notifications, realtime và audit.
 
-<!-- giữ ảnh cũ Hình 2.12 -->
-![](media/image36.png){width="6.1940791776027995in" height="2.906227034120735in"}
+<!-- HÌNH MỚI -->
+<div style="background:#ffffff">
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"darkMode": false, "background": "#ffffff", "mainBkg": "#ffffff", "primaryColor": "#ffffff", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff", "clusterBkg": "#ffffff", "edgeLabelBackground": "#ffffff", "noteBkgColor": "#ffffff", "rowOdd": "#ffffff", "rowEven": "#ffffff", "sequenceNumberColor": "#ffffff", "textColor": "#000000", "lineColor": "#000000", "titleColor": "#000000", "nodeBorder": "#000000", "clusterBorder": "#000000", "primaryTextColor": "#000000", "secondaryTextColor": "#000000", "tertiaryTextColor": "#000000", "noteTextColor": "#000000", "primaryBorderColor": "#000000", "secondaryBorderColor": "#000000", "tertiaryBorderColor": "#000000", "noteBorderColor": "#000000"}}}%%
+flowchart LR
+  subgraph IN["5 cửa vào API (app.module.ts)"]
+    D1["/api/device<br/>gateway<br/>xác thực HMAC"]
+    D2["/api/dashboard<br/>Admin, Operator<br/>cookie"]
+    D3["/api/portal<br/>web khách hàng<br/>cookie"]
+    D4["/api/mobile<br/>di động<br/>Bearer token"]
+    D5["/api/service<br/>AI Agent<br/>service token"]
+  end
+  subgraph MOD["Mô-đun nghiệp vụ"]
+    IH["identity, homes<br/>đăng nhập, nhà,<br/>phân quyền"]
+    AU["automation,<br/>schedules,<br/>recommendations"]
+    AGM["agent, ai-usage"]
+    DT["devices, telemetry<br/>thiết bị, số đo"]
+    CA["camera<br/>ảnh, xem trực tiếp"]
+    CT["control<br/>gửi lệnh,<br/>nhận báo nhận"]
+    NO["notifications,<br/>audit, realtime<br/>WebSocket"]
+  end
+  MQ["MQTT client<br/>4 chứng chỉ riêng"]
+  DB[("PostgreSQL")]
+  D1 --> DT & CA
+  D2 & D3 & D4 --> IH
+  D5 --> AGM
+  IH --> DT & CA & CT & AU
+  AU --> CT
+  AGM --> CT
+  DT & CA & CT <--> MQ
+  MOD --> DB
+```
+
+</div>
 
 Hình 2.18. Cấu trúc bên trong backend: cửa vào API và mô-đun nghiệp vụ
 
@@ -1265,7 +1453,7 @@ Mọi lệnh điều khiển, dù đến từ người dùng, tự động hoá,
 
 ### 2.6.2. Thiết kế cơ sở dữ liệu PostgreSQL
 
-Cơ sở dữ liệu gồm 31 bảng và một view theo mô hình miền Customer → SmartHome → Room → Device → Telemetry; mọi mốc thời gian lưu kiểu TIMESTAMPTZ theo UTC, vai trò cơ sở dữ liệu của ứng dụng không có quyền superuser. Quan hệ giữa các bảng cốt lõi được thể hiện ở Hình 2.19.
+Cơ sở dữ liệu gồm 30 bảng và một view theo mô hình miền Customer → SmartHome → Room → Device → Telemetry; mọi mốc thời gian lưu kiểu TIMESTAMPTZ theo UTC, vai trò cơ sở dữ liệu của ứng dụng không có quyền superuser. Quan hệ giữa các bảng cốt lõi được thể hiện ở Hình 2.19.
 
 <!-- HÌNH MỚI -->
 <div style="background:#ffffff">
@@ -1278,8 +1466,6 @@ erDiagram
   SMART_HOMES ||--o{ ROOMS : "gồm"
   SMART_HOMES ||--o{ SMART_HOME_MEMBERS : "có thành viên"
   USERS |o--o{ SMART_HOME_MEMBERS : "tham gia"
-  SMART_HOME_MEMBERS ||--o{ MEMBER_DEVICE_ACCESS : "Khách được cấp"
-  DEVICES ||--o{ MEMBER_DEVICE_ACCESS : "cấp cho Khách"
   SMART_HOMES |o--o{ DEVICES : "chứa"
   ROOMS |o--o{ DEVICES : "đặt trong"
   DEVICES |o--o{ DEVICES : "gateway cha"
@@ -1308,11 +1494,7 @@ erDiagram
   SMART_HOME_MEMBERS {
     int home_id FK
     int user_id FK
-    varchar member_role "OWNER, CONTROLLER, VIEWER, GUEST"
-  }
-  MEMBER_DEVICE_ACCESS {
-    int member_id FK
-    int device_id FK
+    varchar member_role "OWNER, MEMBER"
   }
   DEVICES {
     int id PK
@@ -1440,22 +1622,82 @@ Nguyên tắc chung là phòng thủ nhiều lớp: muốn giả mạo một gat
 
 Hệ thống dùng một CA nội bộ quản lý bằng hai script OpenSSL (Hình 2.22). Khoá CA là RSA 2048, hạn 10 năm, chỉ được ký chứng chỉ (pathlen 0), nằm trên máy quản trị và không vào container nào; server.crt (broker, cổng 8883) và web.crt (nginx, cổng 443) là RSA 2048, hạn 825 ngày; bốn chứng chỉ client của backend và chứng chỉ của từng gateway là ECDSA P-256, hạn 825 ngày, CN là tên kết nối hoặc gateway_id; chứng chỉ gateway lưu trong NVS (cloud/mqtt_cert, cloud/mqtt_key); danh sách thu hồi ca.crl nằm ở broker.
 
-<!-- giữ ảnh cũ Hình 2.15 (bỏ Hình 2.16 "ai kiểm ai" vì trùng phần mô tả chứng chỉ và Hình 2.23) -->
-![](media/image39.png){width="6.278127734033246in" height="1.8823862642169729in"}
+<!-- HÌNH MỚI -->
+<div style="background:#ffffff">
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"darkMode": false, "background": "#ffffff", "mainBkg": "#ffffff", "primaryColor": "#ffffff", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff", "clusterBkg": "#ffffff", "edgeLabelBackground": "#ffffff", "noteBkgColor": "#ffffff", "rowOdd": "#ffffff", "rowEven": "#ffffff", "sequenceNumberColor": "#ffffff", "textColor": "#000000", "lineColor": "#000000", "titleColor": "#000000", "nodeBorder": "#000000", "clusterBorder": "#000000", "primaryTextColor": "#000000", "secondaryTextColor": "#000000", "tertiaryTextColor": "#000000", "noteTextColor": "#000000", "primaryBorderColor": "#000000", "secondaryBorderColor": "#000000", "tertiaryBorderColor": "#000000", "noteBorderColor": "#000000"}}}%%
+flowchart TB
+  CA["CA nội bộ<br/>ca.crt (công khai)<br/>ca.key (bí mật)<br/>RSA 2048, 10 năm"]
+  CRL["ca.crl<br/>danh sách chứng chỉ<br/>bị thu hồi"]
+  subgraph SV["Chứng chỉ máy chủ: RSA 2048"]
+    S1["server.crt<br/>Mosquitto :8883"]
+    S2["web.crt<br/>nginx :443"]
+  end
+  subgraph CL["Chứng chỉ client: ECDSA P-256"]
+    C1["4 chứng chỉ<br/>iot-backend-*<br/>data, heartbeat,<br/>camera, commands"]
+    C2["1 chứng chỉ<br/>cho mỗi gateway<br/>CN = gateway_id"]
+  end
+  CA -->|ký| S1 & S2
+  CA -->|ký| CRL
+  CA -->|ký| C1 & C2
+```
+
+</div>
 
 Hình 2.22. CA nội bộ và các chứng chỉ do CA ký
 
 Broker bắt buộc client trình chứng chỉ và ép username = client id = CN, nên không thể giả mạo client id của gateway khác (Hình 2.23). Tệp ca.crt được nhúng vào firmware để kiểm chứng broker và máy chủ HTTPS (cả tên máy và thời hạn); firmware không có tuỳ chọn bỏ qua kiểm chứng, địa chỉ mqtt:// và http:// bị từ chối trừ khi bật cờ phát triển. Mbed TLS trên ESP32 so khớp tên máy theo SAN kiểu DNS nên IP LAN được ghi vào chứng chỉ ở cả dạng IP và DNS. Tách server.crt và web.crt bảo đảm lộ khoá nginx không giả mạo được broker và ngược lại.
 
-<!-- giữ ảnh cũ Hình 2.17 -->
-![](media/image41.png){width="5.4in" height="3.29in"}
+<!-- HÌNH MỚI -->
+<div style="background:#ffffff">
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"darkMode": false, "background": "#ffffff", "mainBkg": "#ffffff", "primaryColor": "#ffffff", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff", "clusterBkg": "#ffffff", "edgeLabelBackground": "#ffffff", "noteBkgColor": "#ffffff", "rowOdd": "#ffffff", "rowEven": "#ffffff", "sequenceNumberColor": "#ffffff", "textColor": "#000000", "lineColor": "#000000", "titleColor": "#000000", "nodeBorder": "#000000", "clusterBorder": "#000000", "primaryTextColor": "#000000", "secondaryTextColor": "#000000", "tertiaryTextColor": "#000000", "noteTextColor": "#000000", "primaryBorderColor": "#000000", "secondaryBorderColor": "#000000", "tertiaryBorderColor": "#000000", "noteBorderColor": "#000000"}}}%%
+sequenceDiagram
+  autonumber
+  participant G as Gateway
+  participant M as Mosquitto
+  G->>M: ClientHello (TLS 1.2)
+  M-->>G: server.crt + yêu cầu gateway gửi chứng chỉ
+  Note left of G: server.crt do CA nhúng ký?<br/>Tên trong chứng chỉ khớp địa chỉ đang gọi?<br/>Còn hạn?
+  G->>M: Chứng chỉ gateway<br/>+ chữ ký chứng minh đang giữ khoá riêng
+  Note right of M: Chứng chỉ do ca.crt ký?<br/>Có trong ca.crl không?<br/>Lấy CN làm username và client id
+  M-->>G: Kết nối thành công, ACL áp theo CN
+```
+
+</div>
 
 Hình 2.23. Bắt tay mTLS giữa gateway và broker
 
 Vòng đời chứng chỉ gateway gồm cấp phát (gen_mqtt_client.sh \<gateway_id\>), nạp vào NVS, kết nối mTLS và thu hồi (gen_mqtt_client.sh \--revoke, cập nhật ca.crl, khởi động lại broker) (Hình 2.24). Giới hạn hiện tại: khoá riêng gateway lưu dạng rõ trong NVS; chứng chỉ cấp bằng script trên máy quản trị, chưa có yêu cầu ký chứng thư (Certificate Signing Request -- CSR) sinh trên thiết bị; thu hồi cần khởi động lại broker; trình duyệt phải cài ca.crt thủ công.
 
-<!-- giữ ảnh cũ Hình 2.18 -->
-![](media/image42.png){width="6.278127734033246in" height="1.089555993000875in"}
+<!-- HÌNH MỚI -->
+<div style="background:#ffffff">
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"darkMode": false, "background": "#ffffff", "mainBkg": "#ffffff", "primaryColor": "#ffffff", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff", "clusterBkg": "#ffffff", "edgeLabelBackground": "#ffffff", "noteBkgColor": "#ffffff", "rowOdd": "#ffffff", "rowEven": "#ffffff", "sequenceNumberColor": "#ffffff", "textColor": "#000000", "lineColor": "#000000", "titleColor": "#000000", "nodeBorder": "#000000", "clusterBorder": "#000000", "primaryTextColor": "#000000", "secondaryTextColor": "#000000", "tertiaryTextColor": "#000000", "noteTextColor": "#000000", "primaryBorderColor": "#000000", "secondaryBorderColor": "#000000", "tertiaryBorderColor": "#000000", "noteBorderColor": "#000000"}}}%%
+flowchart LR
+  subgraph CP["Cấp phát và sử dụng"]
+    direction TB
+    P1["1. Tạo CA và<br/>chứng chỉ máy chủ<br/>gen_mqtt_certs.sh<br/>IP_LAN"]
+    P2["2. Chép ca.crt<br/>vào firmware,<br/>build gateway"]
+    P3["3. Cấp chứng chỉ<br/>gateway:<br/>gen_mqtt_client.sh<br/>gateway_id"]
+    P4["4. Nạp vào NVS:<br/>cloud/mqtt_cert<br/>cloud/mqtt_key"]
+    P5["5. Gateway kết nối<br/>broker bằng mTLS"]
+    P1 --> P2 --> P3 --> P4 --> P5
+  end
+  subgraph TH["Thu hồi"]
+    direction TB
+    R6["6. Thu hồi:<br/>gen_mqtt_client.sh<br/>--revoke"]
+    R7["7. Cập nhật ca.crl,<br/>khởi động lại<br/>broker"]
+    R8["Gateway không<br/>bắt tay được nữa;<br/>khoá thêm<br/>trên Dashboard"]
+    R6 --> R7 --> R8
+  end
+  CP -->|"gateway mất<br/>hoặc bị chiếm"| TH
+```
+
+</div>
 
 Hình 2.24. Vòng đời chứng chỉ của gateway
 
@@ -1484,8 +1726,28 @@ Bảng 2.13. Chuỗi ký HMAC của từng loại bản tin
 
 Nguyên lý chữ ký hai lớp được minh hoạ ở Hình 2.25. Lớp thứ nhất do nút ký và phủ SHA-256 của chính nội dung số đo; lớp thứ hai do gateway ký và phủ cả chữ ký lớp thứ nhất. Hệ quả: sửa một ký tự của số đo thì SHA-256 thay đổi và chữ ký của nút không còn hợp lệ; gateway bị chiếm quyền ký được lớp ngoài nhưng không ký được lớp trong nên không giả mạo được số đo của nút; gửi lại gói cũ thì ctr không lớn hơn last_ctr và bị từ chối.
 
-<!-- giữ ảnh cũ Hình 2.19 -->
-![](media/image43.png){width="6.15287510936133in" height="2.465345581802275in"}
+<!-- HÌNH MỚI -->
+<div style="background:#ffffff">
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"darkMode": false, "background": "#ffffff", "mainBkg": "#ffffff", "primaryColor": "#ffffff", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff", "clusterBkg": "#ffffff", "edgeLabelBackground": "#ffffff", "noteBkgColor": "#ffffff", "rowOdd": "#ffffff", "rowEven": "#ffffff", "sequenceNumberColor": "#ffffff", "textColor": "#000000", "lineColor": "#000000", "titleColor": "#000000", "nodeBorder": "#000000", "clusterBorder": "#000000", "primaryTextColor": "#000000", "secondaryTextColor": "#000000", "tertiaryTextColor": "#000000", "noteTextColor": "#000000", "primaryBorderColor": "#000000", "secondaryBorderColor": "#000000", "tertiaryBorderColor": "#000000", "noteBorderColor": "#000000"}}}%%
+flowchart TB
+  subgraph LN["Nút: giữ khoá nút"]
+    direction LR
+    J["số đo JSON"] --> SN["chữ ký nút =<br/>HMAC(khoá nút,<br/>v2, sn, sensor_id,<br/>ts, ctr,<br/>SHA-256 số đo)"]
+  end
+  subgraph LG["Gateway: giữ khoá gateway, KHÔNG có khoá nút"]
+    SG["chữ ký gateway =<br/>HMAC(khoá<br/>gateway, v2, gw,<br/>gateway_id, ts, IP,<br/>sensor_id, ctr,<br/>chữ ký nút)"]
+  end
+  subgraph LB["Backend: có cả hai khoá, lưu dạng mã hoá"]
+    direction LR
+    K1["Kiểm chữ ký<br/>gateway"] --> K2["Kiểm chữ ký<br/>nút"] --> K3["Kiểm ctr lớn hơn<br/>lần trước"]
+  end
+  LN -->|"số đo + chữ ký nút, qua ESP-NOW"| LG
+  LG -->|"bản tin hai chữ ký, qua MQTT/TLS"| LB
+```
+
+</div>
 
 Hình 2.25. Nguyên lý chữ ký HMAC hai lớp
 
@@ -1532,14 +1794,12 @@ Báo nhận lệnh và sự kiện camera chưa có bộ đếm; rủi ro đư�
 
 ### 2.7.4. Phân quyền RBAC hai tầng và ACL ở broker
 
-Ở tầng thứ nhất, vai trò hệ thống quyết định kênh truy cập: tài khoản khách hàng đăng nhập Dashboard bị từ chối và ngược lại. Ở tầng thứ hai, mọi yêu cầu liên quan tới một ngôi nhà đi qua một hàm kiểm quyền chung theo vai trò trong nhà (Bảng 2.14, Hình 2.27): người không phải thành viên nhận 404 để không lộ sự tồn tại của nhà, sai vai trò nhận 403, Khách chỉ điều khiển được thiết bị được cấp và còn hạn, nhà đang tạm khoá chỉ cho phép đọc. Operator chỉ truy cập được dữ liệu một nhà khi có quyền có thời hạn trong bảng operator_home_access, mọi lượt truy cập đều được ghi nhật ký. Hẹn giờ và Trợ lý AI dùng lại đúng hàm này nên không có đường vòng qua cơ chế phân quyền.
+Ở tầng thứ nhất, vai trò hệ thống quyết định kênh truy cập: tài khoản khách hàng đăng nhập Dashboard bị từ chối và ngược lại. Ở tầng thứ hai, mọi yêu cầu liên quan tới một ngôi nhà đi qua một hàm kiểm quyền chung theo vai trò trong nhà (Bảng 2.14, Hình 2.27): người không phải thành viên nhận 404 để không lộ sự tồn tại của nhà, sai vai trò nhận 403 (ví dụ Thành viên mời hoặc xoá thành viên), nhà đang tạm khoá chỉ cho phép đọc. Operator chỉ truy cập được dữ liệu một nhà khi có quyền có thời hạn trong bảng operator_home_access, mọi lượt truy cập đều được ghi nhật ký. Hẹn giờ và Trợ lý AI dùng lại đúng hàm này nên không có đường vòng qua cơ chế phân quyền.
 
 | **Vai trò trong nhà** | **Điều khiển** | **Xem cảm biến, camera** | **Tự động hoá, hẹn giờ** | **Quản lý thành viên** |
 |----|----|----|----|----|
 | Chủ nhà (OWNER) | Có | Có | Tạo, sửa, xoá | Có |
-| Người điều khiển (CONTROLLER) | Có | Có | Của mình | Không |
-| Người xem (VIEWER) | Không | Có | Chỉ xem | Không |
-| Khách (GUEST) | Thiết bị được cấp, còn hạn (tối đa 30 ngày) | Thiết bị được cấp | Không | Không |
+| Thành viên (MEMBER) | Có | Có | Của mình | Không |
 
 Bảng 2.14. Quyền theo vai trò trong nhà
 
@@ -1557,9 +1817,7 @@ flowchart TD
   D -->|Không| E3["404, không lộ nhà tồn tại"]
   D -->|Có| F{"Vai trò trong nhà<br/>có quyền hành động?"}
   F -->|Không| E4["403"]
-  F -->|Có| G{"Thiết bị trong phạm vi được phép?<br/>Khách: danh sách được cấp"}
-  G -->|Không| E4
-  G -->|Có| H{"Nhà tạm khoá và<br/>hành động là ghi?"}
+  F -->|Có| H{"Nhà tạm khoá và<br/>hành động là ghi?"}
   H -->|Có| E5["409 HOME_SUSPENDED"]
   H -->|Không| I["Thực hiện, ghi nhật ký"]
 ```
@@ -1595,8 +1853,26 @@ Trợ lý AI cho phép khách hàng nói hoặc gõ câu lệnh tiếng Việt t
 
 AI Agent là dịch vụ Python 3.12 (FastAPI) chạy trong container riêng, tách biệt với backend Node.js. Cấu hình mặc định dùng mô hình gpt-4o-mini-transcribe để nhận dạng giọng nói (Speech-to-Text -- STT) và gpt-5-mini qua OpenAI Responses API để lập kế hoạch, mức suy luận thấp để giảm độ trễ và chi phí (Hình 2.28).
 
-<!-- giữ ảnh cũ Hình 2.20 -->
-![](media/image44.png){width="6.278127734033246in" height="1.9008770778652668in"}
+<!-- HÌNH MỚI -->
+<div style="background:#ffffff">
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"darkMode": false, "background": "#ffffff", "mainBkg": "#ffffff", "primaryColor": "#ffffff", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff", "clusterBkg": "#ffffff", "edgeLabelBackground": "#ffffff", "noteBkgColor": "#ffffff", "rowOdd": "#ffffff", "rowEven": "#ffffff", "sequenceNumberColor": "#ffffff", "textColor": "#000000", "lineColor": "#000000", "titleColor": "#000000", "nodeBorder": "#000000", "clusterBorder": "#000000", "primaryTextColor": "#000000", "secondaryTextColor": "#000000", "tertiaryTextColor": "#000000", "noteTextColor": "#000000", "primaryBorderColor": "#000000", "secondaryBorderColor": "#000000", "tertiaryBorderColor": "#000000", "noteBorderColor": "#000000"}}}%%
+flowchart LR
+  U["Web / Ứng dụng<br/>giọng nói hoặc chữ"]
+  NG["nginx"]
+  AG["AI Agent<br/>Python FastAPI"]
+  OAI["OpenAI"]
+  BE["Backend<br/>modules/agent"]
+  EX["sendDeviceCommand<br/>scheduled_actions"]
+  U -->|"HTTPS /api/agent/*"| NG
+  NG --> AG
+  AG -->|"(2) chuyển giọng nói thành chữ<br/>(3) hiểu ý, đề xuất kế hoạch"| OAI
+  AG -->|"(1) lấy ngữ cảnh nhà<br/>(4) gửi kế hoạch + câu gốc"| BE
+  BE -->|"(5) lệnh rõ: làm ngay, hẹn giờ<br/>chưa rõ: chờ xác nhận"| EX
+```
+
+</div>
 
 Hình 2.28. Kiến trúc và luồng một lượt của Trợ lý AI
 
@@ -1628,8 +1904,27 @@ Ngữ cảnh do backend trả về gồm múi giờ và thời gian hiện tại
 
 Backend phân loại từng bước của kế hoạch một cách độc lập, không mặc nhiên tin vào kết quả của agent (Hình 2.29). Một bước chỉ được coi là "lệnh rõ" khi thoả mãn đồng thời mọi điều kiện ở Bảng 2.17, kiểm trên câu gốc đã chuẩn hoá (bỏ dấu, chữ thường); bộ luật được thiết kế có chủ đích thiên về hỏi xác nhận: khi không chắc chắn, hệ thống chờ người dùng xác nhận thay vì làm sai.
 
-<!-- giữ ảnh cũ Hình 2.21 -->
-![](media/image45.png){width="5.6in" height="4.19in"}
+<!-- HÌNH MỚI -->
+<div style="background:#ffffff">
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"darkMode": false, "background": "#ffffff", "mainBkg": "#ffffff", "primaryColor": "#ffffff", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff", "clusterBkg": "#ffffff", "edgeLabelBackground": "#ffffff", "noteBkgColor": "#ffffff", "rowOdd": "#ffffff", "rowEven": "#ffffff", "sequenceNumberColor": "#ffffff", "textColor": "#000000", "lineColor": "#000000", "titleColor": "#000000", "nodeBorder": "#000000", "clusterBorder": "#000000", "primaryTextColor": "#000000", "secondaryTextColor": "#000000", "tertiaryTextColor": "#000000", "noteTextColor": "#000000", "primaryBorderColor": "#000000", "secondaryBorderColor": "#000000", "tertiaryBorderColor": "#000000", "noteBorderColor": "#000000"}}}%%
+flowchart TD
+  A(["Bước trong kế hoạch"]) --> Q1{"Người nói có quyền<br/>điều khiển thiết bị<br/>thuộc đúng nhà?"}
+  Q1 -->|Không| R1["Từ chối bước:<br/>NOT_FOUND<br/>FORBIDDEN"]
+  Q1 -->|Có| Q2{"Thao tác hợp<br/>loại tải? Thời điểm<br/>trong 30 s – 7 ngày?"}
+  Q2 -->|Không| R2["Từ chối bước:<br/>NOT_CONTROLLABLE<br/>INVALID_WHEN"]
+  Q2 -->|Có| Q3{"Lệnh rõ? Đủ<br/>điều kiện Bảng 2.17,<br/>kiểm trên câu gốc"}
+  Q3 -->|Có| Q4{"Có giờ hẹn?"}
+  Q4 -->|Không| X1["Chạy ngay qua<br/>sendDeviceCommand"]
+  Q4 -->|Có| X2["Tự hẹn giờ:<br/>scheduled_actions<br/>origin = ai_agent<br/>huỷ được<br/>đến lúc chạy"]
+  Q3 -->|Không| W["Chờ xác nhận,<br/>thẻ hết hạn<br/>sau 5 phút"]
+  W --> Q5{"Người tạo xác nhận,<br/>đúng request_hash,<br/>còn hạn?"}
+  Q5 -->|Có| X3["Kiểm lại quyền,<br/>rồi chạy<br/>hoặc hẹn giờ"]
+  Q5 -->|Không| X4["Hết hạn hoặc<br/>bị từ chối,<br/>không chạy"]
+```
+
+</div>
 
 Hình 2.29. Lưu đồ phân loại một bước của Trợ lý tại backend
 
@@ -1724,7 +2019,7 @@ Hình 3.4. Hình ảnh camera hiển thị trên gateway
 
 ### 3.2.2. Máy chủ, ứng dụng và AI Agent
 
-Backend gồm 18 mô-đun phục vụ năm kênh API và hai loại WebSocket; cơ sở dữ liệu gồm 31 bảng. Phần web gồm ba ứng dụng: Admin (18 trang), Operator (16 trang) và khách hàng (14 trang), tính cả trang đăng nhập và quên mật khẩu; tất cả chạy trên dữ liệu thật từ backend, không còn trang dùng dữ liệu giả. Một số màn hình tiêu biểu được thể hiện từ Hình 3.5 đến Hình 3.8.
+Backend gồm 18 mô-đun phục vụ năm kênh API và hai loại WebSocket; cơ sở dữ liệu gồm 30 bảng. Phần web gồm ba ứng dụng: Admin (18 trang), Operator (16 trang) và khách hàng (14 trang), tính cả trang đăng nhập và quên mật khẩu; tất cả chạy trên dữ liệu thật từ backend, không còn trang dùng dữ liệu giả. Một số màn hình tiêu biểu được thể hiện từ Hình 3.5 đến Hình 3.8.
 
 <!-- giữ ảnh cũ Hình 3.5 -->
 ![](media/image51.png){width="5.2in" height="2.57in"}
@@ -1759,7 +2054,7 @@ Kết quả kiểm thử tự động theo từng tầng được trình bày �
 
 | **Tầng** | **Lệnh** | **Kết quả** |
 |----|----|----|
-| Backend | npm test (node:test: chữ ký v2, mã hoá khoá, phân tích bản tin...) | 85/85 test đạt, 21 nhóm, 0,67 s |
+| Backend | npm test (node:test: chữ ký v2, mã hoá khoá, phân tích bản tin...) | 113/113 test đạt, 26 nhóm, 0,64 s |
 | Backend | npx tsc \--noEmit, npm run check:arch | Không lỗi kiểu; quy tắc kiến trúc đạt trên 540 tệp |
 | AI Agent | pytest (OpenAI và backend giả, không gọi mạng) | 223/223 test đạt, 9,06 s |
 | Web | npm run typecheck, npm run check:arch | Không lỗi kiểu; quy tắc kiến trúc đạt trên 389 tệp, 18 package |
@@ -1826,12 +2121,11 @@ Các API được gọi bằng curl với phiên đăng nhập của từng tài
 
 | **Kịch bản** | **Kết quả** |
 |----|----|
-| Người xem (VIEWER) của nhà A gửi lệnh bật đèn nhà A | 403 |
-| Khách (GUEST) điều khiển thiết bị không được cấp hoặc đã hết hạn | Bị từ chối |
+| Thành viên (MEMBER) của nhà A gọi API mời thành viên của nhà A | 403 |
 | Thành viên nhà A đọc số đo, ảnh, camera của nhà B | 404 (không lộ nhà B tồn tại) |
 | Tài khoản khách hàng đăng nhập Dashboard | Bị từ chối |
 | Operator xem nhà khách khi chưa được cấp quyền | Bị từ chối, có nhật ký |
-| Trợ lý AI được tài khoản VIEWER yêu cầu điều khiển | Bước bị từ chối FORBIDDEN, không có lệnh nào gửi đi |
+| Trợ lý AI được tài khoản không thuộc nhà yêu cầu điều khiển | Bước bị từ chối, không có lệnh nào gửi đi |
 | Gọi /api/service/\* từ bên ngoài qua nginx | 404 |
 
 Bảng 3.6. Thử vượt quyền theo vai trò
@@ -1910,7 +2204,7 @@ Bảng 3.10. Đối chiếu mục tiêu với hiện trạng
 
 ## 3.7. Kết luận chương 3
 
-Chương 3 đã triển khai đủ bốn tầng của hệ thống: PCB nút phòng khách, nút camera và gateway hoạt động trên phần cứng thật; máy chủ Docker với broker mTLS, backend, cơ sở dữ liệu và AI Agent; ba ứng dụng web và ứng dụng di động. Phần mềm được kiểm tra tự động ở mọi tầng trừ firmware (85 test backend, 223 test agent, 229 test di động đạt; kiểm kiểu và quy tắc kiến trúc đạt trên backend và web). Các cơ chế an toàn được kiểm chứng bằng kịch bản tấn công chạy lại được, bao phủ đủ sáu loại mối đe doạ STRIDE. Các ca thử khi mất kết nối và các phép đo hiệu năng sẽ được bổ sung sau khi chạy trên mô hình nhà.
+Chương 3 đã triển khai đủ bốn tầng của hệ thống: PCB nút phòng khách, nút camera và gateway hoạt động trên phần cứng thật; máy chủ Docker với broker mTLS, backend, cơ sở dữ liệu và AI Agent; ba ứng dụng web và ứng dụng di động. Phần mềm được kiểm tra tự động ở mọi tầng trừ firmware (113 test backend, 223 test agent, 229 test di động đạt; kiểm kiểu và quy tắc kiến trúc đạt trên backend và web). Các cơ chế an toàn được kiểm chứng bằng kịch bản tấn công chạy lại được, bao phủ đủ sáu loại mối đe doạ STRIDE. Các ca thử khi mất kết nối và các phép đo hiệu năng sẽ được bổ sung sau khi chạy trên mô hình nhà.
 
 # KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN
 
@@ -1920,7 +2214,7 @@ Chương 3 đã triển khai đủ bốn tầng của hệ thống: PCB nút ph�
 
 - **Phần cứng:** thiết kế và chế tạo mạch in nút phòng khách trên ESP32-S3-WROOM-1 với màn hình cảm ứng 3,5 inch, cảm biến SHT31, điều khiển đèn, quạt qua module relay rời, khối hồng ngoại điều khiển điều hoà và khối âm thanh; tích hợp nút camera ESP32-CAM và gateway Waveshare có màn hình điều khiển tại chỗ cho cả ngôi nhà.
 - **Truyền thông:** ESP-NOW mã hoá giữa nút và gateway; tách kênh lệnh (ESP-NOW) và kênh hình ảnh (Wi-Fi cục bộ) cho camera; MQTT trên TLS với cây chủ đề theo nhà và gateway, có đường HTTPS dự phòng.
-- **Máy chủ và ứng dụng:** Docker Compose gồm backend Express 5/TypeScript mô-đun hoá theo nghiệp vụ, PostgreSQL 31 bảng cô lập dữ liệu theo nhà, broker Mosquitto chỉ mở cổng TLS và dịch vụ AI Agent; ba ứng dụng web theo vai trò và ứng dụng di động Flutter; quy trình Operator tạo sẵn nhà, khách hàng nhận nhà bằng mã QR.
+- **Máy chủ và ứng dụng:** Docker Compose gồm backend Express 5/TypeScript mô-đun hoá theo nghiệp vụ, PostgreSQL 30 bảng cô lập dữ liệu theo nhà, broker Mosquitto chỉ mở cổng TLS và dịch vụ AI Agent; ba ứng dụng web theo vai trò và ứng dụng di động Flutter; quy trình Operator tạo sẵn nhà, khách hàng nhận nhà bằng mã QR.
 - **An toàn thông tin:** PKI nội bộ với mTLS và thu hồi chứng chỉ, ACL theo tên chứng chỉ, chữ ký HMAC hai lớp độc lập (gateway không giữ khoá của nút), bộ đếm chống phát lại, mã hoá khoá bí mật khi lưu và RBAC hai tầng; các kịch bản giả mạo chữ ký, sửa nội dung, phát lại, hạ cấp giao thức và gửi dồn dập đều bị phát hiện và từ chối đúng thiết kế.
 - **Trợ lý AI:** hiểu câu lệnh tiếng Việt bằng giọng nói và văn bản; LLM chỉ đề xuất kế hoạch có cấu trúc, backend phân loại từng bước bằng bộ luật tất định, lệnh rõ được làm ngay hoặc tự hẹn giờ, lệnh chưa rõ phải được người dùng xác nhận; không lưu âm thanh hay câu nói gốc.
 

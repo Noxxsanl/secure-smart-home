@@ -11,7 +11,7 @@ export type LiveState = "connecting" | "live" | "reconnecting" | "camera_unavail
 export const LIVE_CLOSE = {
   NORMAL: 1000,
   UNAUTHORIZED: 4401, // phiên đăng nhập hết hạn / token_version đổi / tài khoản bị khoá
-  FORBIDDEN: 4403, // GUEST, hoặc mất quyền giữa chừng
+  FORBIDDEN: 4403, // mất quyền giữa chừng (bị xoá khỏi nhà, camera chuyển nhà…)
   NOT_FOUND: 4404, // không tồn tại / không thuộc nhà của user / không phải camera (không lộ — invariant 6)
   CAMERA_TIMEOUT: 4408, // camera không phản hồi
   FULL: 4409, // camera đủ số người xem

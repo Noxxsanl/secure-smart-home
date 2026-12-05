@@ -3,7 +3,7 @@
 //
 //   1. quá hạn > 5 phút (backend tắt đè qua giờ)        → missed, KHÔNG chạy bù, có thông báo
 //   2. thiết bị đã xoá / không còn thuộc nhà của lịch    → failed NO_DEVICE
-//   3. người tạo mất quyền control_device (tài khoản xoá/khoá, bị gỡ khỏi nhà, GUEST hết hạn…)
+//   3. người tạo mất quyền control_device (tài khoản xoá/khoá, bị gỡ khỏi nhà…)
 //                                                        → cancelled ACCESS_REVOKED, KHÔNG thông báo
 //   4. thiết bị đã ở trạng thái đích                     → skipped ALREADY_IN_STATE
 //   5. sendDeviceCommand(source schedule | ai_agent, channel system) → done | failed (mã lỗi của HttpError)

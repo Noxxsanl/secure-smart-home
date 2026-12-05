@@ -112,7 +112,7 @@ Hai việc tách rời: có JWT hợp lệ (đã xác thực) **không có nghĩ
 **Trong project.** Ba ranh giới quan trọng:
 1. **Gateway ↔ Backend:** Gateway chỉ chuyển tiếp số đo; backend tự kiểm chữ ký Node bằng secret mà Gateway **không có**.
 2. **AI Agent ↔ Backend:** Agent gửi kèm phiên của người dùng, nhưng backend **xác thực lại** phiên đó và tự kiểm quyền từng bước (mục 14).
-3. **Trình duyệt/App ↔ Backend:** giao diện ẩn nút "Xoá thành viên" với VIEWER chỉ là tiện lợi; backend vẫn trả 403 nếu VIEWER gọi thẳng API.
+3. **Trình duyệt/App ↔ Backend:** giao diện ẩn nút "Xoá thành viên" với MEMBER chỉ là tiện lợi; backend vẫn trả 403 nếu MEMBER gọi thẳng API.
 
 **Tác dụng.** Một bên trung gian bị chiếm hoặc bị lừa không kéo theo cả hệ thống.
 
@@ -135,7 +135,7 @@ Hai việc tách rời: có JWT hợp lệ (đã xác thực) **không có nghĩ
 | **R**epudiation | Chối bỏ hành động | Truy vết | Operator xem nhà khách rồi nói "tôi không xem" |
 | **I**nformation disclosure | Lộ thông tin | Bí mật | Nghe lén luồng camera |
 | **D**enial of service | Từ chối dịch vụ | Sẵn sàng | Spam để khoá gateway nhà người khác |
-| **E**levation of privilege | Leo thang quyền | Phân quyền | VIEWER tự bật thiết bị; Node đóng vai Gateway |
+| **E**levation of privilege | Leo thang quyền | Phân quyền | MEMBER tự xoá thành viên; Node đóng vai Gateway |
 
 **Trong project.** `docs/SECURITY_ARCHITECTURE.md §15` áp STRIDE cho từng thành phần; `tests/security/DEMO_THREAT_MODEL.md` chọn kịch bản demo từ đó. Mục 15 của tài liệu này gắn từng đe doạ với cơ chế chặn.
 
@@ -1164,11 +1164,11 @@ Mọi lần đăng nhập sai kênh ghi `LOGIN_WRONG_CHANNEL` và **không** c�
 | Tầng | Câu hỏi | Vai trò | Lưu ở |
 |---|---|---|---|
 | 1 — Hệ thống | Được vào **kênh** nào? | `admin`, `operator`, `user` | `users.role` |
-| 2 — Trong nhà | Được làm **gì** trong nhà này? | `OWNER`, `CONTROLLER`, `VIEWER`, `GUEST` | `smart_home_members.member_role` |
+| 2 — Trong nhà | Được làm **gì** trong nhà này? | `OWNER` (Chủ nhà), `MEMBER` (Thành viên) | `smart_home_members.member_role` |
 
-Ví dụ: Lan là `user` (tầng 1); là OWNER nhà mình, VIEWER nhà bố mẹ, GUEST 2 ngày ở homestay (tầng 2).
+Ví dụ: Lan là `user` (tầng 1); là OWNER nhà mình, MEMBER nhà bố mẹ (tầng 2). Trước 2026-12-04 còn CONTROLLER/VIEWER/GUEST; nay chỉ giữ hai vai trò, thành viên không có hạn truy cập.
 
-**Tác dụng.** Phân quyền đúng theo đời thực: chủ nhà mời người thân với mức quyền khác nhau, nhân viên vận hành không mặc nhiên có quyền trong nhà khách.
+**Tác dụng.** Phân quyền đúng theo đời thực: chủ nhà mời người thân làm thành viên (không mời được thêm chủ nhà), nhân viên vận hành không mặc nhiên có quyền trong nhà khách.
 
 ### 10.2 Ma trận quyền (Permission matrix)
 
@@ -1176,20 +1176,20 @@ Ví dụ: Lan là `user` (tầng 1); là OWNER nhà mình, VIEWER nhà bố mẹ
 
 **Trong project** (`be/modules/homes/domain/permissions.ts` `ROLE_PERMISSIONS`):
 
-| Quyền | OWNER | CONTROLLER | VIEWER | GUEST |
-|---|:---:|:---:|:---:|:---:|
-| `view` — xem nhà, thiết bị, số đo | ✓ | ✓ | ✓ | ✓ (chỉ thiết bị được giao) |
-| `control_device` — bật/tắt, hẹn giờ | ✓ | ✓ | — | ✓ (chỉ thiết bị được giao) |
-| `rename` — đổi tên thiết bị/phòng | ✓ | ✓ | — | — |
-| `view_automation` | ✓ | ✓ | ✓ | — |
-| `create_automation` | ✓ | ✓ (sửa/xoá rule của chính mình) | — | — |
-| `manage_any_rule` | ✓ | — | — | — |
-| `manage_members` — mời, đổi vai trò, xoá | ✓ | — | — | — |
-| `leave` — rời nhà | — | ✓ | ✓ | ✓ |
+| Quyền | OWNER | MEMBER |
+|---|:---:|:---:|
+| `view` — xem nhà, thiết bị, số đo | ✓ | ✓ |
+| `control_device` — bật/tắt, hẹn giờ | ✓ | ✓ |
+| `rename` — đổi tên thiết bị/phòng | ✓ | ✓ |
+| `view_automation` | ✓ | ✓ |
+| `create_automation` | ✓ | ✓ (sửa/xoá rule của chính mình) |
+| `manage_any_rule` | ✓ | — |
+| `manage_members` — mời, xoá | ✓ | — |
+| `leave` — rời nhà | — | ✓ |
 
 Giao diện web/app **phản chiếu** bảng này để ẩn nút; backend mới là nơi **cưỡng chế**.
 
-**Tác dụng — ví dụ.** VIEWER dùng curl gọi `POST /api/mobile/devices/42/commands` → 403 dù trên app không có nút bấm.
+**Tác dụng — ví dụ.** MEMBER dùng curl gọi `POST /api/mobile/homes/3/members/invite` → 403 dù trên app không có nút mời.
 
 ### 10.3 Cô lập dữ liệu theo nhà (Tenant isolation)
 
@@ -1197,7 +1197,7 @@ Giao diện web/app **phản chiếu** bảng này để ẩn nút; backend mớ
 
 **Trong project.**
 - Mọi route có dữ liệu khách đi qua `requireHomeMember(auth, homeId, quyền)` hoặc `requireDeviceAccess(auth, deviceId, quyền)` (`be/modules/homes/domain/access-policy.ts`, `be/modules/devices/domain/device-access.ts`).
-- Truy vấn lọc theo `home_id` của nhà mà người gọi là thành viên **hiệu lực** (GUEST hết hạn không còn là thành viên).
+- Truy vấn lọc theo `home_id` của nhà mà người gọi là thành viên **hiệu lực** (dòng `smart_home_members` có `user_id`; bị xoá khỏi nhà là mất quyền ngay).
 - Dữ liệu hành vi dùng cho AI chỉ truy vấn trong `home_id`; luồng WebSocket lọc sự kiện theo nhà của từng người.
 
 **Tác dụng.** Một tài khoản (kể cả bị chiếm) chỉ chạm được các nhà nó là thành viên.
@@ -1215,9 +1215,7 @@ flowchart TD
   R["GET /api/mobile/snapshots/91/image"] --> F["Tra ảnh 91 → thuộc camera 7 → thuộc nhà 3"]
   F --> M{"Người gọi là thành viên hiệu lực của nhà 3?"}
   M -->|"không"| N["404 Not Found"]
-  M -->|"có"| G{"GUEST? camera 7 có trong danh sách được giao?"}
-  G -->|"không"| N
-  G -->|"có / không phải GUEST"| P{"Vai trò có quyền 'view'?"}
+  M -->|"có"| P{"Vai trò có quyền 'view'?"}
   P -->|"không"| F403["403 Forbidden"]
   P -->|"có"| OK["Trả ảnh"]
 ```
@@ -1226,13 +1224,13 @@ flowchart TD
 
 **Tác dụng — ví dụ.** User A đổi `/snapshots/91` thành `/snapshots/92` (ảnh camera nhà B) → 404. A không phân biệt được "ảnh 92 không tồn tại" với "ảnh 92 của nhà khác" → không dò được id nào có thật (bất biến 6).
 
-### 10.5 GUEST, nhà tạm ngưng
+### 10.5 Nhà tạm ngưng
 
 **Trong project.**
-- **GUEST**: thành viên có thời hạn; chỉ thấy và điều khiển thiết bị trong bảng `member_device_access`; thiết bị khác → 404 (không lộ là có). Hết hạn → không còn là thành viên → mọi thứ 404.
+- Thành viên (MEMBER) thấy mọi thiết bị/phòng của nhà và không có hạn truy cập; không còn khái niệm khách có thời hạn hay bảng `member_device_access` (đã bỏ 2026-12-04).
 - **Nhà tạm ngưng** (`smart_homes.status = 'suspended'`, chỉ ADMIN đặt): vẫn **đọc** được; điều khiển/sửa → 409 `HOME_SUSPENDED`.
 
-**Tác dụng.** Cho khách tạm (giúp việc, khách homestay) quyền hẹp và tự hết hạn; ngưng dịch vụ một nhà mà không mất dữ liệu.
+**Tác dụng.** Ngưng dịch vụ một nhà mà không mất dữ liệu.
 
 ### 10.6 Grant của Operator và "break-glass"
 
@@ -1273,7 +1271,7 @@ flowchart TD
 
 ### 10.9 Leo thang đặc quyền (Privilege escalation)
 
-**Định nghĩa.** Dùng quyền thấp để làm việc của quyền cao: VIEWER điều khiển thiết bị, khách vào console, Node đóng vai Gateway.
+**Định nghĩa.** Dùng quyền thấp để làm việc của quyền cao: MEMBER mời/xoá thành viên, khách vào console, Node đóng vai Gateway.
 
 **Trong project — chặn ở:** RBAC 2 tầng (10.1–10.2); tách kênh (9.9); nạp lại role từ DB mỗi request — role đổi so với lúc cấp token → 401 (9.7); kiểm loại thiết bị (5.7) với nhật ký `PRIVILEGE_ESCALATION`; DTO chỉ đọc đúng các trường cho phép nên không tự gửi `role: "admin"` khi đăng ký (11.6).
 
@@ -1666,7 +1664,7 @@ HTTP và MQTT ghi **cùng loại sự kiện** cho cùng lỗi (bất biến 4, 
 | **Brute force** | Thử hàng loạt | Dò mật khẩu, dò chữ ký, dò mã kích hoạt | Rate limit + fail limiter (9.3, 11.8), 60 bit mã (10.8) | S7 |
 | **DoS / khoá-DoS** | Làm ngừng phục vụ | 5 gói rác để khoá gateway nhà khác | Không khoá vì lỗi trên đường không danh tính (5.8), giới hạn body (11.8) | S7, S8 |
 | **Downgrade** (hạ cấp) | Ép dùng giao thức yếu | Gửi chữ ký v1 không phủ nội dung | Tắt v1 (5.11), chặn plaintext ở firmware (8.3), 80 → 301 | S6 |
-| **Privilege escalation** | Làm việc vượt vai trò | VIEWER tự bật thiết bị; Node đóng vai Gateway | RBAC (10.1), kiểm loại thiết bị (5.7) | S5 (bản gốc), S9 (bản mở rộng) |
+| **Privilege escalation** | Làm việc vượt vai trò | MEMBER tự xoá thành viên; Node đóng vai Gateway | RBAC (10.1), kiểm loại thiết bị (5.7) | S5 (bản gốc), S9 (bản mở rộng) |
 | **IDOR / BOLA** | Đổi id lấy tài nguyên người khác | Đổi `/snapshots/91` → `/92` | Tra nhà chứa tài nguyên → 404 (10.4) | S10 (bản mở rộng) |
 | **CSRF / CSWSH** | Mượn cookie nạn nhân từ trang khác | Trang độc bật đèn / mở camera | SameSite, `X-Portal`, kiểm Origin (11.1, 11.3) | — |
 | **Token theft** | Đánh cắp token | Sao chép refresh token từ máy bị nhiễm | HttpOnly, secure storage, xoay vòng + phát hiện dùng lại (9.8) | — |
@@ -1725,7 +1723,7 @@ Cả hai script chấm `[PASS]`/`[FAIL]` theo mã HTTP + mã lỗi **thực tế
 
 ### 16.5 Unit test
 
-Backend: 85 test (`cd backend && npm test`) — chữ ký v2, mã hoá secret, parse gói, khoá fail limiter, heartbeat, phát hiện nhân bản, luật "lệnh rõ" của Trợ lý. Agent: bộ pytest (`make agent-test`), trong đó `test_text.py` (chuẩn hoá văn bản, phải khớp bản TypeScript) và `test_guard.py` (lọc kế hoạch LLM). Chưa có test tích hợp với database cho RBAC/IDOR (nên làm — xem báo cáo audit).
+Backend: 113 test (`cd backend && npm test`) — chữ ký v2, mã hoá secret, parse gói, khoá fail limiter, heartbeat, phát hiện nhân bản, luật "lệnh rõ" của Trợ lý, quyền theo role trong nhà. Agent: bộ pytest (`make agent-test`), trong đó `test_text.py` (chuẩn hoá văn bản, phải khớp bản TypeScript) và `test_guard.py` (lọc kế hoạch LLM). Chưa có test tích hợp với database cho RBAC/IDOR (nên làm — xem báo cáo audit).
 
 ---
 

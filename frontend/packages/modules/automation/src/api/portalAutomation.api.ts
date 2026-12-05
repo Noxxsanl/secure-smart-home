@@ -9,7 +9,7 @@ export const automationPrefix = `${PORTAL_API}/automations`;
 export const ruleHistoryKey = (ruleId: number) => `${automationPrefix}/${ruleId}/history?limit=20`;
 export const suggestionsKey = (homeId: number) => `${PORTAL_API}/homes/${homeId}/suggestions`;
 
-/** GET /homes/:id/automations — GUEST nhận 403. */
+/** GET /homes/:id/automations — mọi thành viên của nhà xem được. */
 export function useAutomations(homeId: number | null) {
   return useApi<AutomationRule[]>(homeId === null ? null : automationsKey(homeId), { revalidateOnFocus: true });
 }
@@ -24,7 +24,7 @@ export function useSuggestions(homeId: number | null) {
   return useApi<HabitSuggestion[]>(homeId === null ? null : suggestionsKey(homeId), { revalidateOnFocus: true });
 }
 
-/** POST /homes/:id/automations (OWNER/CONTROLLER). */
+/** POST /homes/:id/automations (OWNER/MEMBER). */
 export function createAutomation(homeId: number, input: CreateAutomationInput) {
   return api<AutomationRule>(automationsKey(homeId), { method: "POST", body: input });
 }

@@ -72,7 +72,6 @@ export default function MyInvitations() {
               </p>
               <p className="mt-0.5 text-[11px] text-gray-400 dark:text-slate-500">
                 Lời mời hết hạn {formatDate(inv.invite_expires_at)}
-                {inv.role === "GUEST" && inv.expires_at ? ` · quyền khách đến ${formatDate(inv.expires_at)}` : ""}
               </p>
             </div>
             <div className="flex gap-2">

@@ -23,12 +23,11 @@ export async function requireRoomAccess(
   return { room, access };
 }
 
-/** RoomSummary của một phòng theo góc nhìn của người gọi (GUEST: chỉ đếm thiết bị được cấp). */
+/** RoomSummary của một phòng theo góc nhìn của người gọi (đếm mọi thiết bị của phòng, không tính gateway). */
 export async function roomSummaryFor(access: HomeAccess, roomId: number): Promise<RoomSummary | null> {
   const [summary] = await listRoomSummaries(access.home.id, {
     withClimate: true,
     roomId,
-    deviceIds: access.guestDeviceIds,
   });
   return summary ?? null;
 }

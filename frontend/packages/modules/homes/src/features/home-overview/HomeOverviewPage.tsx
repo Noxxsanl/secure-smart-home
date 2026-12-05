@@ -7,7 +7,7 @@ import { exactly, useRevalidate, homesKey, overviewKey, portalErrorMessage } fro
 import { updateHome } from "../../api/portalHomes.api";
 import type { MyHome } from "@shh/api-client/portal";
 import { lastSeenText } from "@shh/utils";
-import { MEMBER_ROLE_LABELS, permissionsFor, useCurrentOverview, HomeGate } from "@shh/auth";
+import { MEMBER_ROLE_LABELS, useCurrentOverview, HomeGate } from "@shh/auth";
 import RoomTile from "../../ui/RoomTile";
 import type { RenderDevices } from "../../model/slots";
 
@@ -34,7 +34,6 @@ function Overview({ myHome, renderDevices }: { myHome: MyHome } & HomeOverviewPa
     );
   }
 
-  const perms = permissionsFor(data.role);
   // Gateway có thẻ riêng (data.gateway) — danh sách thiết bị chỉ gồm node.
   const devices = data.devices.filter((d) => d.category !== "gateway");
   const relays = devices.filter((d) => d.category === "relay" && d.power !== null);
@@ -61,7 +60,7 @@ function Overview({ myHome, renderDevices }: { myHome: MyHome } & HomeOverviewPa
               <InlineEdit
                 value={data.home.name}
                 label="Đổi tên nhà"
-                canEdit={perms.canRename}
+                canEdit
                 maxLength={128}
                 onSave={renameHome}
                 textClassName="text-lg font-semibold text-gray-900 dark:text-slate-100"
@@ -106,7 +105,7 @@ function Overview({ myHome, renderDevices }: { myHome: MyHome } & HomeOverviewPa
         </p>
       )}
 
-      {data.pending_suggestions > 0 && perms.canViewAutomation && (
+      {data.pending_suggestions > 0 && (
         <Link
           href="/automation"
           className="flex items-center gap-3 rounded-md border border-brand/30 bg-brand-soft/60 px-4 py-3 text-sm text-gray-800 transition hover:bg-brand-soft dark:text-slate-100"

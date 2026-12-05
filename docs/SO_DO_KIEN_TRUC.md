@@ -419,7 +419,7 @@ sequenceDiagram
   BE->>DB: INSERT sensor_data, trạng thái tải, last_seen<br/>tải đổi thì ghi user_behavior_logs
 
   Note over BE,U: GĐ5 · Tới người dùng
-  BE-->>U: App: đẩy qua WebSocket /api/mobile/ws<br/>chỉ tới thành viên nhà, GUEST chỉ thấy thiết bị được cấp
+  BE-->>U: App: đẩy qua WebSocket /api/mobile/ws<br/>chỉ tới thành viên nhà
   U->>BE: Web: HTTPS GET /api/portal/homes/{id}/… mỗi 2 s, kèm cookie
   BE-->>U: Số đo mới nhất, sau khi kiểm thành viên nhà
 ```
@@ -463,7 +463,7 @@ sequenceDiagram
 
   Note over BE,DB: GĐ2 · Backend kiểm quyền
   BE->>BE: Phiên hợp lệ? role USER? token_version khớp?
-  BE->>DB: Là thành viên nhà? role có quyền điều khiển?<br/>GUEST: thiết bị có được cấp?
+  BE->>DB: Là thành viên nhà? role có quyền điều khiển?
   BE->>BE: Thiết bị là relay? không bị khoá?<br/>nhà không tạm ngưng? online trong 90 s?
 
   Note over BE,MQ: GĐ3 · Ký và gửi lệnh
@@ -496,7 +496,7 @@ sequenceDiagram
 | 1 | Trang web lạ lừa trình duyệt gửi lệnh (CSRF) | Cookie `SameSite=Strict` + header `X-Portal` bắt buộc với request ghi | `identity/guards/auth.guards.ts` |
 | 1 | Bấm liên tục | 60 lệnh / phút | `core/http/rate-limit.ts` |
 | 2 | Điều khiển nhà người khác | không phải thành viên → 404 | `devices/domain/device-access.ts` |
-| 2 | VIEWER cố điều khiển | thiếu quyền `control_device` → 403 | `homes/domain/permissions.ts` |
+| 2 | MEMBER cố mời/xoá thành viên | thiếu quyền `manage_members` → 403 | `homes/domain/permissions.ts` |
 | 2 | Dùng phiên cũ sau khi chủ nhà đổi mật khẩu | `token_version` đổi → 401 | `identity/domain/session.service.ts` |
 | 3 | Tự gửi lệnh lên Broker | chỉ `iot-backend-commands` được ghi topic lệnh (ACL); thiếu secret Gateway thì không ký được | `acl`, `gw_mqtt.h` |
 | 4 | Phát lại một lệnh cũ | ts ±300 s + `command_id` chưa gặp | `gw_mqtt.h` |
@@ -575,7 +575,7 @@ sequenceDiagram
   Note over V,BE: GĐ1 · Mở phiên xem
   V->>BE: WSS /api/portal/cameras/{id}/live (cookie)<br/>App: /api/mobile/cameras/{id}/live, khung đầu tiên mang token
   BE->>BE: Quá 60 lần mở / phút / IP? Origin hợp lệ?<br/>phiên đăng nhập hợp lệ?
-  BE->>BE: Thành viên nhà? là camera? GUEST → đóng 4403<br/>tối đa 4 người xem / camera, 2 luồng / người
+  BE->>BE: Thành viên nhà? là camera?<br/>tối đa 4 người xem / camera, 2 luồng / người
 
   Note over BE,G: GĐ2 · Ra lệnh mở luồng
   BE->>MQ: live_start, command_id = session_id, ký HMAC bằng secret Gateway
@@ -866,7 +866,7 @@ flowchart LR
   STAFF["Admin / Operator"] -->|"cookie sh_admin, sh_operator"| K3["/api/dashboard"]
   APP["App Mobile"] -->|"Bearer access token"| K4["/api/mobile"]
   AG["AI Agent"] -->|"service token + phiên người dùng"| K5["/api/service"]
-  K2 & K4 & K5 --> RB["Kiểm role trong nhà<br/>OWNER, CONTROLLER, VIEWER, GUEST"]
+  K2 & K4 & K5 --> RB["Kiểm role trong nhà<br/>OWNER, MEMBER"]
   K3 --> OP["Admin toàn quyền console<br/>Operator cần được cấp quyền"]
 
   classDef done fill:#d8f3dc,stroke:#2d6a4f,color:#1b1b1b
@@ -1149,9 +1149,7 @@ flowchart TB
   M -- "không" --> E404["404 — không lộ nhà có tồn tại"]
   M -- "có" --> P{"Role có quyền cần?"}
   P -- "không" --> E403["403"]
-  P -- "có" --> GU{"GUEST: thiết bị được cấp?"}
-  GU -- "không" --> E404
-  GU -- "có" --> OK["Thực hiện"]
+  P -- "có" --> OK["Thực hiện"]
 
   classDef ok fill:#d8f3dc,stroke:#2d6a4f,color:#1b1b1b
   classDef bad fill:#fde2e1,stroke:#b42318,color:#1b1b1b
@@ -1159,18 +1157,18 @@ flowchart TB
   class E404,E403 bad
 ```
 
-| Quyền | OWNER | CONTROLLER | VIEWER | GUEST |
-|---|---|---|---|---|
-| Xem | có | có | có | chỉ thiết bị được cấp |
-| Điều khiển thiết bị | có | có | — | chỉ thiết bị được cấp |
-| Đổi tên | có | có | — | — |
-| Xem / tạo tự động hoá | có | có | chỉ xem | — |
-| Sửa mọi luật tự động | có | chỉ luật mình tạo | — | — |
-| Hẹn giờ, Trợ lý AI ra lệnh | có | có | — | chỉ thiết bị được cấp |
-| Xem ảnh camera | có | có | có | chỉ camera được cấp |
-| Xem camera trực tiếp | có | có | có | — (đóng `4403`) |
-| Quản lý thành viên | có | — | — | — |
-| Rời nhà | — | có | có | có |
+| Quyền | OWNER | MEMBER |
+|---|---|---|
+| Xem | có | có |
+| Điều khiển thiết bị | có | có |
+| Đổi tên | có | có |
+| Xem / tạo tự động hoá | có | có |
+| Sửa mọi luật tự động | có | chỉ luật mình tạo |
+| Hẹn giờ, Trợ lý AI ra lệnh | có | có |
+| Xem ảnh camera | có | có |
+| Xem camera trực tiếp | có | có |
+| Quản lý thành viên | có | — |
+| Rời nhà | — | có |
 
 Nguồn: `backend/src/modules/homes/domain/permissions.ts::ROLE_PERMISSIONS`, `access-policy.ts`, `devices/domain/device-access.ts`. Nhà bị tạm ngưng vẫn xem được nhưng không điều khiển được (`409 HOME_SUSPENDED`).
 

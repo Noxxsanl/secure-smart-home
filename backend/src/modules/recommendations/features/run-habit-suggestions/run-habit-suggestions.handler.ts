@@ -73,7 +73,7 @@ async function createSuggestion(home: HomeInfo, candidate: Candidate): Promise<v
   });
   await notifyHomeMembers({
     homeId: home.id,
-    roles: ["OWNER", "CONTROLLER"],
+    roles: ["OWNER", "MEMBER"],
     type: "SUGGESTION_NEW",
     title: "Gợi ý tự động hoá mới",
     message: `${candidate.daysMatched}/${WINDOW_DAYS} ngày qua bạn ${verbLower} ${candidate.deviceName} vào khoảng ${time}. Bạn có muốn tạo lịch tự động không?`,

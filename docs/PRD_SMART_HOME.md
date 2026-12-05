@@ -163,9 +163,9 @@ Khi hội đồng hỏi về phần chưa làm (AI model thật, Matter…), tr�
 | Role | Điều khiển | Xem camera/sensor | Tự động hoá | Quản lý thành viên | Chuyển quyền / xoá nhà |
 |---|:---:|:---:|:---:|:---:|:---:|
 | `OWNER` | ✅ | ✅ | Tạo / sửa / xoá | ✅ | ✅ |
-| `CONTROLLER` | ✅ | ✅ | Tạo / sửa rule của mình | ❌ | ❌ |
-| `VIEWER` | ❌ | ✅ | Chỉ xem | ❌ | ❌ |
-| `GUEST` | Chỉ thiết bị được chỉ định, có hạn | Theo cấu hình | ❌ | ❌ | ❌ |
+| `MEMBER` | ✅ | ✅ | Tạo / sửa rule của mình | ❌ | ❌ |
+
+(Đổi 2026-12-04: trước có 4 role `OWNER`/`CONTROLLER`/`VIEWER`/`GUEST`; nay chỉ còn `OWNER` ("Chủ nhà") và `MEMBER` ("Thành viên"). Thành viên không có hạn truy cập và thấy mọi thiết bị của nhà.)
 
 ### 3.3. Persona
 
@@ -306,25 +306,25 @@ Quy ước: **FR-x.y**, ưu tiên **M**/**S**/**C** (Must/Should/Could). Tiêu c
 | FR-5.4 | Xem giá trị cảm biến hiện tại và biểu đồ lịch sử 24 giờ / 7 ngày | M |
 | FR-5.5 | Thiết bị offline hiển thị rõ trạng thái và thời điểm online cuối. Nút điều khiển bị vô hiệu | M |
 | FR-5.6 | Mobile nhận cập nhật realtime qua WebSocket của backend. **Mobile không kết nối MQTT trực tiếp** | M |
-| FR-5.7 | Owner/Controller đổi tên nhà, phòng, thiết bị | S |
+| FR-5.7 | Owner/Member đổi tên nhà, phòng, thiết bị | S |
 | FR-5.8 | Xem snapshot camera cửa. Live view là tuỳ chọn. *Trạng thái (2026-11-13): live view trên **web user** đã hiện thực (backend `modules/camera/features/live-relay/` + `@shh/devices`, chưa thử đầu-cuối với phần cứng); cập nhật 2026-11-15: **Mobile đã có giao diện** xem trực tiếp (WebSocket `/api/mobile/cameras/:deviceId/live`, khung `auth` đầu tiên mang access token), chưa thử đầu-cuối với backend/phần cứng thật — [API](API_DESIGN.md) §5.1, §8* | C |
-| FR-5.9 | Chỉ thành viên có quyền điều khiển (Owner/Controller/Guest trong phạm vi) mới gửi được lệnh. Mọi lệnh ghi Device Command Log | M |
+| FR-5.9 | Chỉ thành viên có quyền điều khiển (Owner/Member) mới gửi được lệnh. Mọi lệnh ghi Device Command Log | M |
 | FR-5.10 | **Hẹn giờ một lần** cho đèn, quạt, điều hoà: bật/tắt (điều hoà: đặt 16–30 °C) lúc HH:MM hoặc sau N phút, tối đa 7 ngày. Người dùng huỷ được trước giờ chạy; hệ thống báo kết quả (đã chạy / không cần chạy / không chạy được / bị bỏ lỡ) và không chạy bù lịch quá hạn quá 5 phút. Quyền như lệnh tay (kiểm lại lúc chạy); mỗi nhà tối đa 50 lịch đang chờ. *Trạng thái (2026-11-14): backend `modules/schedules` + web user (trang Hẹn giờ) đã hiện thực, chưa thử trên phần cứng; cập nhật 2026-11-15: **Mobile đã có giao diện** (tab Tự động có tab con "Hẹn giờ", mục "Hẹn giờ" ở chi tiết thiết bị; giờ theo múi giờ nhà), chưa thử đầu-cuối với backend/phần cứng thật — [API](API_DESIGN.md) §5.1* | S |
 
-**Nghiệm thu FR-5.3:** *Cho trước* relay đèn phòng khách đang online, *khi* Controller bấm bật, *thì* relay đổi trạng thái vật lý và UI hiển thị trạng thái đã xác nhận trong mục tiêu NFR-P1. *Khi* thiết bị không phản hồi, *thì* UI quay về trạng thái cũ và báo lỗi.
+**Nghiệm thu FR-5.3:** *Cho trước* relay đèn phòng khách đang online, *khi* Member bấm bật, *thì* relay đổi trạng thái vật lý và UI hiển thị trạng thái đã xác nhận trong mục tiêu NFR-P1. *Khi* thiết bị không phản hồi, *thì* UI quay về trạng thái cũ và báo lỗi.
 
 ### E6 — Thành viên gia đình và phân quyền
 
 | ID | Yêu cầu | Ưu tiên |
 |---|---|:---:|
 | FR-6.1 | RBAC 2 tầng: role hệ thống quyết định kênh, role trong nhà quyết định hành động. Backend kiểm tra cả 2 tầng ở mọi request | M |
-| FR-6.2 | Owner mời thành viên qua email/SĐT với role `CONTROLLER`/`VIEWER`/`GUEST`. Link mời hết hạn sau 7 ngày | S |
-| FR-6.3 | `GUEST` bắt buộc có `expires_at` và danh sách thiết bị/phòng được phép. Hết hạn thì tự mất quyền | S |
-| FR-6.4 | Owner đổi role hoặc xoá thành viên. Thành viên tự rời nhà được | S |
+| FR-6.2 | Owner mời thành viên qua email (role duy nhất được mời là `MEMBER`; gửi role khác → 400). Link mời hết hạn sau 7 ngày | S |
+| FR-6.3 | Bỏ (2026-12-04) — không còn role khách có hạn/thiết bị chỉ định | — |
+| FR-6.4 | Owner xoá thành viên (không còn đổi role). Thành viên tự rời nhà được | S |
 | FR-6.5 | Chuyển quyền sở hữu sang thành viên khác (yêu cầu xác nhận của người nhận) | C |
 | FR-6.6 | Mọi thay đổi thành viên ghi User Activity Log | M |
 
-**Nghiệm thu FR-6.1:** *Cho trước* tài khoản `VIEWER` của nhà A, *khi* gọi API bật relay của nhà A, *thì* nhận `403`. *Khi* gọi bất kỳ API nào của nhà B, *thì* nhận `404` (không để lộ việc nhà B tồn tại).
+**Nghiệm thu FR-6.1:** *Cho trước* tài khoản `MEMBER` của nhà A, *khi* gọi API mời thành viên của nhà A, *thì* nhận `403`. *Khi* gọi bất kỳ API nào của nhà B, *thì* nhận `404` (không để lộ việc nhà B tồn tại).
 
 ### E7 — Tự động hoá và AI gợi ý thói quen
 
@@ -348,7 +348,7 @@ Quy ước: **FR-x.y**, ưu tiên **M**/**S**/**C** (Must/Should/Could). Tiêu c
 | FR-7.10 | Thiếu/mơ hồ ("8h" sáng hay tối, nhiều thiết bị cùng loại) → hỏi lại, tối đa 2 lần/hội thoại | — |
 | FR-7.11 | **Luật tất định ở backend** (không tin agent): quyền từng thiết bị, loại thao tác, khoảng thời gian, "lệnh rõ" (R1–R5, C1–C5), trần 50 lịch | Mức R0–R4 và catalog lệnh đầy đủ của đề xuất |
 | FR-7.12 | HITL theo luật mới (2026-11-15, người dùng chốt): lệnh người dùng nói/gõ **rõ** — backend kiểm từ câu gốc: có động từ đúng hướng + từ loại thiết bị, đúng một thiết bị (nhà có nhiều thiết bị cùng loại thì phải nói phòng/tên hoặc "hết/tất cả"), không phủ định / điều kiện / câu hỏi / kể chuyện đã qua, giờ hẹn khớp giờ trong câu ([API](API_DESIGN.md) §5.1 điều kiện R1–R5, C1–C5) — thì Trợ lý **làm ngay** (báo kết quả trong `executed`) hoặc **tự hẹn giờ** (báo ngay `AGENT_SCHEDULED`, huỷ được tới lúc chạy); không giới hạn số bước, không còn ngưỡng 2 phút. Lệnh chưa rõ / AI tự suy ra → hỏi lại hoặc thẻ xác nhận (mã `request_hash`, hết hạn 5 phút, người tạo mới xác nhận được). Rủi ro còn lại (STT nghe sai mà vẫn thành lệnh rõ thì vẫn chạy): [Bảo mật](SECURITY_ARCHITECTURE.md) §9.2. FR-7.5 vẫn đúng cho **gợi ý thói quen** (không bao giờ tự chạy khi chưa chấp nhận) | Xác thực lại mật khẩu cho lệnh nhạy cảm, hoàn tác (người dùng chốt không làm) |
-| FR-7.13 | Hành động bằng đúng quyền người đang dùng (cookie `sh_user` chuyển tiếp, `requireDeviceAccess`, GUEST chỉ thiết bị được cấp) | — |
+| FR-7.13 | Hành động bằng đúng quyền người đang dùng (cookie `sh_user` chuyển tiếp, `requireDeviceAccess`) | — |
 | FR-7.15 | Lệnh đi qua `scheduled_actions` → `sendDeviceCommand`, ghi `device_commands.source = 'ai_agent'` và `user_behavior_logs.source = 'ai_agent'`; yêu cầu lưu ở `agent_requests`, audit `AGENT_REQUEST_*` | — |
 | FR-7.19 | LLM chỉ nhận mã tạm (`r1…`, `d1…`), tên phòng/thiết bị, khí hậu, giờ nhà; **không** gửi ID thật, tên nhà, tên/email thành viên, secret, ảnh. Audio gửi OpenAI để STT, không lưu | Không có kiểm soát tên thiết bị do người dùng đặt (xử lý như dữ liệu, không như chỉ dẫn) |
 | FR-7.18 | — (luật dự phòng khi LLM lỗi: để sau; hiện chỉ báo "Trợ lý đang tạm bận", hẹn giờ thủ công vẫn chạy) | Cả mục |
@@ -362,7 +362,7 @@ FR-7.9, 7.14 (`plan_hash`; bản hiện thực chỉ có `request_hash` để x�
 | FR-8.1 | Push notification (FCM) khi: Gateway/thiết bị offline, cảm biến vượt ngưỡng, phát hiện chuyển động ở cửa | S |
 | FR-8.2 | Trung tâm thông báo trong app: danh sách, đánh dấu đã đọc | S |
 | FR-8.3 | Người dùng bật/tắt từng loại thông báo | C |
-| FR-8.4 | Chỉ thành viên của nhà nhận thông báo của nhà đó. `VIEWER`/`GUEST` nhận theo cấu hình | S |
+| FR-8.4 | Chỉ thành viên của nhà nhận thông báo của nhà đó (`OWNER` và `MEMBER`) | S |
 | FR-8.5 | Web Dashboard có Notification Center cho Admin/Operator (sự kiện vận hành) | S |
 
 ### E9 — Vận hành: giám sát Gateway và OTA

@@ -1,4 +1,4 @@
-// Lịch sử chạy của một rule. Quyền xem = view_automation (GUEST 403); rule của nhà không thuộc quyền → 404.
+// Lịch sử chạy của một rule. Quyền xem = view_automation (mọi thành viên); rule của nhà không thuộc quyền → 404.
 import type { AuthContext } from "../../../../core/auth/auth-context";
 import { toIsoRequired } from "../../../../infrastructure/database/db";
 import { notFound } from "../../../../shared/errors/http-error";

@@ -8,7 +8,6 @@ import { FetchError } from "@shh/api-client";
 import { relativeTime, lastSeenText, parseRouteId, formatTemperature } from "@shh/utils";
 import { useRevalidate, deviceKey, overviewKey, roomsPrefix, portalErrorMessage } from "@shh/api-client/portal";
 import { renameDevice, useDevice } from "../../api/portalDevices.api";
-import { permissionsFor } from "@shh/auth";
 import DeviceIcon, { CATEGORY_LABELS } from "../../ui/DeviceIcon";
 import DeviceReading from "../../ui/DeviceReading";
 import { useDevicePower } from "../../api/useDevicePower";
@@ -72,8 +71,7 @@ export default function DeviceDetailPage({ renderTelemetry, renderCamera, render
     );
   }
 
-  const { device, room, home, role } = data;
-  const perms = permissionsFor(role);
+  const { device, room, home } = data;
   const isRelay = device.category === "relay" && device.power !== null;
   const on = power.powerOf(device) === true;
   const blockedReason = power.blockReason(device);
@@ -115,7 +113,7 @@ export default function DeviceDetailPage({ renderTelemetry, renderCamera, render
                 <InlineEdit
                   value={device.device_name}
                   label="Đổi tên thiết bị"
-                  canEdit={perms.canRename}
+                  canEdit
                   maxLength={128}
                   onSave={rename}
                   textClassName="text-lg font-semibold text-gray-900 dark:text-slate-100"

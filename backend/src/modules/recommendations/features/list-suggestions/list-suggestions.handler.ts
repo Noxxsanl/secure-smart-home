@@ -1,4 +1,4 @@
-// Danh sách gợi ý thói quen của nhà (FR-7.5). Quyền xem = view_automation (GUEST 403).
+// Danh sách gợi ý thói quen của nhà (FR-7.5). Quyền xem = view_automation (mọi thành viên).
 import type { AuthContext } from "../../../../core/auth/auth-context";
 import { requireHomeMember } from "../../../homes";
 import { toSuggestion } from "../../domain/suggestion.mapper";

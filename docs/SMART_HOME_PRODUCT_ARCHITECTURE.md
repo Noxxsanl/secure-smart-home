@@ -41,7 +41,7 @@ Quyết định **"User không dùng Web Dashboard"** không phải là một th
 | **Database** | `users.role` phải phân biệt rõ 3 giá trị, nhưng quan trọng hơn: cần một **cờ/ràng buộc thực thi** rằng tài khoản `role=USER` không bao giờ được cấp session cho Web, và tài khoản `role IN (ADMIN, OPERATOR)` không bao giờ xuất hiện trong bảng `smart_home_members` với quyền sở hữu. Cần thêm bảng `activation_tokens`, `gateway_activation`, `activation_logs` — hoàn toàn không có trong thiết kế cũ vì thiết kế cũ chưa có khái niệm "claim". |
 | **API** | Phải **tách namespace vật lý**: `/api/dashboard/*` (session cookie, chỉ Admin/Operator) và `/api/mobile/*` (JWT bearer + refresh token, chỉ User). Không dùng chung 1 tập endpoint như hiện tại (`/api/auth/login` đang phục vụ chung mọi role). |
 | **Authentication** | Web dùng **HttpOnly cookie session** (như hiện tại, giữ nguyên cho Admin/Operator). Mobile dùng **JWT Access Token (15 phút) + Refresh Token (30 ngày, rotate)** lưu trong Keychain/Keystore — cookie không phù hợp cho native mobile client. Hai cơ chế auth độc lập, không dùng chung middleware `verifyJWT` hiện tại (vốn parse cookie thủ công). |
-| **RBAC** | Phải kiểm tra **2 tầng độc lập**: (1) role hệ thống (ADMIN/OPERATOR/USER) quyết định được vào Dashboard hay Mobile; (2) role trong từng Smart Home (Owner/Controller/Viewer/Guest) quyết định hành động được phép trên chính căn nhà đó. |
+| **RBAC** | Phải kiểm tra **2 tầng độc lập**: (1) role hệ thống (ADMIN/OPERATOR/USER) quyết định được vào Dashboard hay Mobile; (2) role trong từng Smart Home (Owner/Member) quyết định hành động được phép trên chính căn nhà đó. |
 | **UI** | Dashboard **không có bất kỳ màn hình nào** cho vai trò khách hàng (không "Customer view" trong web). Mobile App là **giao diện duy nhất** khách hàng nhìn thấy sản phẩm — trải nghiệm phải đạt chuẩn app tiêu dùng (Tuya/Xiaomi/Aqara), không phải "web responsive thu nhỏ". |
 | **Business Flow** | Vòng đời 1 Smart Home bắt đầu **trước khi có khách hàng** (Operator tạo home ở trạng thái `unclaimed` khi đóng gói kit) — khác hẳn mô hình cũ nơi thiết bị được đăng ký sau khi đã có user đăng nhập. |
 
@@ -147,7 +147,7 @@ flowchart TB
 
 ### 2.2. Role trong 1 Smart Home (home-level) — xem Phần 7
 
-`OWNER`, `CONTROLLER`, `VIEWER`, `GUEST` — độc lập hoàn toàn với role hệ thống, áp dụng cho từng thành viên trong `smart_home_members`.
+`OWNER`, `MEMBER` (đổi 2026-12-04: trước có 4 role `OWNER`/`CONTROLLER`/`VIEWER`/`GUEST`) — độc lập hoàn toàn với role hệ thống, áp dụng cho từng thành viên trong `smart_home_members`.
 
 ---
 
@@ -360,12 +360,12 @@ sequenceDiagram
     participant APP2 as App (Wife)
 
     Owner->>APP1: Mời thành viên (nhập SĐT/email Wife)
-    APP1->>API: POST /api/mobile/homes/:id/members/invite {contact, role: CONTROLLER}
+    APP1->>API: POST /api/mobile/homes/:id/members/invite {email, name}
     API->>DB: INSERT smart_home_invitations (token, expires_at=7d)
     API-->>APP1: Gửi SMS/Email/Deep-link mời
     Wife->>APP2: Mở link mời / nhập mã mời trong app
     APP2->>API: POST /api/mobile/homes/invitations/:token/accept
-    API->>DB: INSERT smart_home_members(home_id, user_id=Wife, role=CONTROLLER)
+    API->>DB: INSERT smart_home_members(home_id, user_id=Wife, role=MEMBER)
     API-->>APP2: 200 { home }
 ```
 
@@ -373,20 +373,17 @@ sequenceDiagram
 
 ## 7. MULTI-USER / HOME MEMBERS & PERMISSION
 
-### 7.1. Bốn cấp quyền trong 1 Smart Home
+### 7.1. Hai cấp quyền trong 1 Smart Home
 
 | Role trong Home | Ai thường dùng | Điều khiển thiết bị | Xem Camera | Xem Sensor | Automation | Mời/Xoá thành viên | Đổi tên phòng/thiết bị | Xoá nhà / Chuyển quyền sở hữu |
 |---|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | **OWNER** | Chủ hộ | ✅ | ✅ | ✅ | ✅ tạo/sửa/xoá | ✅ | ✅ | ✅ |
-| **CONTROLLER** | Vợ/chồng, thành viên tin cậy | ✅ | ✅ | ✅ | ✅ tạo/sửa (không xoá rule người khác tạo) | ❌ | ✅ | ❌ |
-| **VIEWER** | Ông bà, người thân ở xa | ❌ (chỉ xem) | ✅ | ✅ | ❌ (chỉ xem) | ❌ | ❌ | ❌ |
-| **GUEST** | Người giúp việc, khách tạm | ⚠️ chỉ thiết bị/phòng được chỉ định, có `expires_at` | ⚠️ theo cấu hình | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **MEMBER** | Vợ/chồng, người thân trong nhà | ✅ | ✅ | ✅ | ✅ tạo/sửa (không xoá rule người khác tạo) | ❌ | ✅ | ❌ |
 
-Ví dụ theo đúng mô tả nghiệp vụ: `Owner → Invite → Wife (CONTROLLER) / Child (VIEWER hoặc CONTROLLER giới hạn phòng riêng) / Parent (VIEWER)`.
+Ví dụ theo đúng mô tả nghiệp vụ: `Owner → Invite → Wife (MEMBER) / Child (MEMBER) / Parent (MEMBER)`. Thành viên thấy mọi thiết bị của nhà, không có hạn truy cập và không có danh sách thiết bị riêng (đã bỏ 2026-12-04).
 
 ### 7.2. Nguyên tắc thực thi
 
-- `GUEST` bắt buộc có `expires_at` — hết hạn tự động bị vô hiệu hoá (phù hợp use-case cho thuê ngắn hạn/Airbnb trong tương lai).
 - Chỉ `OWNER` có quyền **Invite/Remove member**, **Transfer Ownership**, **Delete Home**, **Replace Gateway**.
 - Mọi thay đổi thành viên đều ghi `activity_logs`/`audit_logs` (ai mời ai, khi nào, role gì).
 
@@ -436,8 +433,7 @@ erDiagram
         int id PK
         int home_id FK
         int user_id FK
-        varchar member_role "OWNER|CONTROLLER|VIEWER|GUEST"
-        timestamptz expires_at "nullable, cho GUEST"
+        varchar member_role "OWNER|MEMBER"
     }
     GATEWAYS {
         int id PK
@@ -526,9 +522,8 @@ erDiagram
 | id | INT | PK | |
 | home_id | INT | FK → smart_homes.id | |
 | user_id | INT | FK → users.id | |
-| member_role | VARCHAR + CHECK IN ('OWNER','CONTROLLER','VIEWER','GUEST') | NOT NULL | |
+| member_role | VARCHAR + CHECK IN ('OWNER','MEMBER') | NOT NULL | |
 | invited_by | INT | NULL, FK → users.id | |
-| expires_at | TIMESTAMPTZ | NULL | Bắt buộc với `GUEST` |
 | created_at | TIMESTAMPTZ | DEFAULT CURRENT_TIMESTAMP | |
 
 **Index:** UNIQUE(`home_id`,`user_id`).
@@ -688,17 +683,17 @@ Giữ nguyên `/api/device/data`, nhưng `/api/device/sensors` (endpoint từng 
 
 ### 11.1. Ma trận kết hợp Role hệ thống × Role trong Home
 
-| Hành động | ADMIN | OPERATOR (có access) | OWNER | CONTROLLER | VIEWER | GUEST |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Tạo Smart Home (unclaimed) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
-| Claim Smart Home | ❌ (không có tài khoản mobile) | ❌ | ✅ (chính mình) | — | — | — |
-| Điều khiển relay/thiết bị | ✅ (debug, có audit) | ❌ | ✅ | ✅ | ❌ | ⚠️ giới hạn |
-| Xem Camera | ✅ (cần lý do, audit) | ⚠️ cần khách đồng ý tường minh | ✅ | ✅ | ✅ | ⚠️ theo cấu hình |
-| Mời/Xoá thành viên | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
-| Chuyển quyền sở hữu | ❌ (chỉ hỗ trợ tình huống đặc biệt qua ticket) | ❌ | ✅ | ❌ | ❌ | ❌ |
-| Thay thế Gateway | ✅ | ✅ (thực hiện hộ, cần Owner xác nhận trong app) | ✅ (xác nhận) | ❌ | ❌ | ❌ |
-| Xem OTA/Firmware | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
-| Xem Activation/Audit Logs | ✅ | ⚠️ phạm vi được cấp | ❌ | ❌ | ❌ | ❌ |
+| Hành động | ADMIN | OPERATOR (có access) | OWNER | MEMBER |
+|---|:---:|:---:|:---:|:---:|
+| Tạo Smart Home (unclaimed) | ✅ | ✅ | ❌ | ❌ |
+| Claim Smart Home | ❌ (không có tài khoản mobile) | ❌ | ✅ (chính mình) | — |
+| Điều khiển relay/thiết bị | ✅ (debug, có audit) | ❌ | ✅ | ✅ |
+| Xem Camera | ✅ (cần lý do, audit) | ⚠️ cần khách đồng ý tường minh | ✅ | ✅ |
+| Mời/Xoá thành viên | ❌ | ❌ | ✅ | ❌ |
+| Chuyển quyền sở hữu | ❌ (chỉ hỗ trợ tình huống đặc biệt qua ticket) | ❌ | ✅ | ❌ |
+| Thay thế Gateway | ✅ | ✅ (thực hiện hộ, cần Owner xác nhận trong app) | ✅ (xác nhận) | ❌ |
+| Xem OTA/Firmware | ✅ | ✅ | ❌ | ❌ |
+| Xem Activation/Audit Logs | ✅ | ⚠️ phạm vi được cấp | ❌ | ❌ |
 
 ---
 
@@ -744,7 +739,7 @@ flowchart TD
 | Sensor | Biểu đồ nhiệt độ/độ ẩm/gas theo thời gian |
 | Automation | Tạo/sửa/xoá kịch bản tự động |
 | Notification | Trung tâm thông báo (push + in-app) |
-| Family Members | Danh sách thành viên + mời/xoá + đổi role |
+| Family Members | Danh sách thành viên + mời/xoá |
 | Profile | Thông tin cá nhân, đổi mật khẩu |
 | Settings | Replace Gateway, Transfer Ownership, Reset Home, Xoá tài khoản |
 
@@ -891,7 +886,7 @@ sequenceDiagram
 |---|---|---|---|
 | Tách biệt App khách hàng vs Dashboard vận hành | ✅ Có (App riêng cho end-user, admin portal riêng cho hãng/OEM) | ✅ Đã thiết kế đúng nguyên tắc này | **Đạt chuẩn** |
 | Cơ chế Claim/Pairing QR + mã dự phòng | ✅ | ✅ (Phần 3, 5) | **Đạt chuẩn** |
-| Multi-user / Family sharing với phân quyền | ✅ (Tuya: Owner/Member/Guest tương tự) | ✅ (Owner/Controller/Viewer/Guest) | **Đạt chuẩn** |
+| Multi-user / Family sharing với phân quyền | ✅ (Tuya: Owner/Member/Guest tương tự) | ✅ (Owner/Member) | **Đạt chuẩn** |
 | Ownership transfer trong app | ✅ (Xiaomi Home, Aqara đều có) | ✅ (Phần 16) | **Đạt chuẩn** |
 | Gateway/Hub thay thế không mất dữ liệu | ✅ | ✅ (Phần 15) | **Đạt chuẩn** |
 | BLE/Matter commissioning | ✅ (các nền tảng lớn đang chuẩn hoá theo Matter) | ❌ Chưa có — dùng QR/Code thuần Wi-Fi provisioning | **Thiếu — roadmap dài hạn** |

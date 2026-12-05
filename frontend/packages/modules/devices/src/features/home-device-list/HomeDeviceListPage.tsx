@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Cpu, Info } from "lucide-react";
+import { Cpu } from "lucide-react";
 import { EmptyState, Skeleton, ErrorPanel } from "@shh/ui";
-import { formatDate } from "@shh/utils";
-import { MEMBER_ROLE_LABELS, useCurrentOverview, HomeGate } from "@shh/auth";
+import { useCurrentOverview, HomeGate } from "@shh/auth";
 import DeviceCard from "../../ui/DeviceCard";
 import { useDevicePower } from "../../api/useDevicePower";
 import type { MyHome } from "@shh/api-client/portal";
@@ -16,17 +15,6 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "on", label: "Đang bật" },
   { value: "offline", label: "Offline" },
 ];
-
-function roleNotice(home: MyHome): string | null {
-  if (home.role === "VIEWER") {
-    return `Với vai trò ${MEMBER_ROLE_LABELS.VIEWER}, bạn chỉ xem được trạng thái thiết bị. Nhờ chủ nhà nâng quyền nếu cần điều khiển.`;
-  }
-  if (home.role === "GUEST") {
-    const until = home.expires_at ? ` Quyền khách có hiệu lực đến ${formatDate(home.expires_at)}.` : "";
-    return `Bạn đang truy cập với vai trò ${MEMBER_ROLE_LABELS.GUEST}: chỉ thấy và điều khiển các thiết bị chủ nhà đã chỉ định.${until}`;
-  }
-  return null;
-}
 
 function Devices({ myHome }: { myHome: MyHome }) {
   const { data, error, mutate } = useCurrentOverview();
@@ -50,8 +38,6 @@ function Devices({ myHome }: { myHome: MyHome }) {
     },
   ].filter((g) => g.items.length > 0);
 
-  const notice = roleNotice(myHome);
-
   return (
     <div className="w-full space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -71,13 +57,6 @@ function Devices({ myHome }: { myHome: MyHome }) {
           ))}
         </div>
       </div>
-
-      {notice && (
-        <p className="flex items-center gap-2 rounded-md border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm text-gray-600 dark:text-slate-300">
-          <Info className="h-4 w-4 shrink-0 text-info" />
-          {notice}
-        </p>
-      )}
 
       {!data ? (
         error ? (

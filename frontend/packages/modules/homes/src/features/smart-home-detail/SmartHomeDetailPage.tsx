@@ -522,7 +522,7 @@ function DevicesTab({ devices }: { devices: ConsoleDevice[] }) {
 // ---------------------------------------------------------------------------
 function MembersTab({ members }: { members: ConsoleMember[] }) {
   return (
-    <Panel title="Thành viên" subtitle="Chỉ xem — chủ nhà tự mời và phân quyền thành viên trên ứng dụng.">
+    <Panel title="Thành viên" subtitle="Chỉ xem — chủ nhà tự mời và xoá thành viên trên ứng dụng.">
       {members.length === 0 ? (
         <PanelEmpty>Chưa có thành viên nào.</PanelEmpty>
       ) : (
@@ -541,7 +541,6 @@ function MembersTab({ members }: { members: ConsoleMember[] }) {
                   {MEMBER_ROLE_LABELS[m.role]}
                   {m.email ? ` · ${m.email}` : ""}
                   {m.pending && m.invite_expires_at ? ` · lời mời hết hạn ${formatDateTime(m.invite_expires_at)}` : ""}
-                  {!m.pending && m.expires_at ? ` · quyền hết hạn ${formatDateTime(m.expires_at)}` : ""}
                 </p>
               </div>
             </li>

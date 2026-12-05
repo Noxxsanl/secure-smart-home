@@ -2,7 +2,7 @@
 // cảm biến (module devices) nên nằm ở *.read-model.ts (quy tắc T2). Hàm nhận `db` tuỳ chọn (mặc định pool) để
 // chạy được cả bên trong transaction của người gọi (createKitHome).
 import pool from "../../../infrastructure/database/pool";
-import { placeholders, queryRows, toCount, type Queryable, type SqlParam } from "../../../infrastructure/database/db";
+import { queryRows, toCount, type Queryable, type SqlParam } from "../../../infrastructure/database/db";
 import { ONLINE_WINDOW_SECONDS } from "../../../shared/time";
 import { latestReadings } from "../../devices";
 import type { RoomSummary } from "../domain/home.types";
@@ -12,11 +12,6 @@ export interface RoomSummaryOptions {
   withClimate: boolean;
   /** Chỉ lấy một phòng. */
   roomId?: number;
-  /**
-   * Chỉ đếm/đo các thiết bị này (GUEST chỉ thấy thiết bị được phép). undefined/null = mọi thiết bị
-   * không phải gateway. Mảng rỗng = không thiết bị nào.
-   */
-  deviceIds?: readonly number[] | null;
 }
 
 interface RoomSummaryRow {
@@ -47,12 +42,8 @@ export async function listRoomSummaries(
   opts: RoomSummaryOptions,
   db: Queryable = pool
 ): Promise<RoomSummary[]> {
-  const ids = opts.deviceIds ?? null;
-  const deviceFilter = ids === null ? "" : ids.length > 0 ? `AND d.id IN (${placeholders(ids.length)})` : "AND 1 = 0";
-  const idParams: SqlParam[] = ids === null ? [] : [...ids];
-
-  // Thứ tự tham số khớp thứ tự dấu ? trong câu SQL: truy vấn con (home, ids…) rồi WHERE ngoài.
-  const params: SqlParam[] = [homeId, ...idParams, homeId];
+  // Thứ tự tham số khớp thứ tự dấu ? trong câu SQL: truy vấn con (home) rồi WHERE ngoài.
+  const params: SqlParam[] = [homeId, homeId];
   let roomFilter = "";
   if (opts.roomId !== undefined) {
     roomFilter = "AND r.id = ?";
@@ -71,7 +62,7 @@ export async function listRoomSummaries(
                 COUNT(*) FILTER (WHERE d.last_seen IS NOT NULL AND d.last_seen > NOW() - make_interval(secs => ${ONLINE_WINDOW_SECONDS})) AS online_count,
                 COUNT(*) FILTER (WHERE d.category = 'relay' AND d.power_state = TRUE) AS on_count
            FROM devices d
-          WHERE d.home_id = ? AND d.device_type <> 'gateway' ${deviceFilter}
+          WHERE d.home_id = ? AND d.device_type <> 'gateway'
           GROUP BY d.room_id
        ) s ON s.room_id = r.id
       WHERE r.home_id = ? ${roomFilter}
@@ -84,8 +75,8 @@ export async function listRoomSummaries(
   if (opts.withClimate && rooms.length > 0) {
     const sensors = await queryRows<{ id: number; room_id: number }>(
       `SELECT d.id, d.room_id FROM devices d
-        WHERE d.home_id = ? AND d.room_id IS NOT NULL AND d.category = 'sensor' ${deviceFilter}`,
-      [homeId, ...idParams],
+        WHERE d.home_id = ? AND d.room_id IS NOT NULL AND d.category = 'sensor'`,
+      [homeId],
       db
     );
     const readings = await latestReadings(sensors.map((sensor) => sensor.id), db);

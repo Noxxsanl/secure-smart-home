@@ -7,7 +7,7 @@ export type StaffRole = "admin" | "operator";
 
 export type HomeStatus = "unclaimed" | "active" | "suspended";
 export type PackageCode = "KIT_A" | "KIT_B";
-export type MemberRole = "OWNER" | "CONTROLLER" | "VIEWER" | "GUEST";
+export type MemberRole = "OWNER" | "MEMBER";
 
 export type DeviceCategory = "gateway" | "sensor" | "relay" | "camera" | "door_contact";
 // Trạng thái quản trị của thiết bị (cột devices.status) — khác "online" (suy từ last_seen)
@@ -20,7 +20,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = ["admin", "operator", "user"]
 export const STAFF_ROLES: readonly StaffRole[] = ["admin", "operator"];
 export const HOME_STATUSES: readonly HomeStatus[] = ["unclaimed", "active", "suspended"];
 export const PACKAGE_CODES: readonly PackageCode[] = ["KIT_A", "KIT_B"];
-export const MEMBER_ROLES: readonly MemberRole[] = ["OWNER", "CONTROLLER", "VIEWER", "GUEST"];
+export const MEMBER_ROLES: readonly MemberRole[] = ["OWNER", "MEMBER"];
 export const DEVICE_CATEGORIES: readonly DeviceCategory[] = ["gateway", "sensor", "relay", "camera", "door_contact"];
 export const DEVICE_STATUSES: readonly DeviceStatus[] = ["inactive", "active", "blocked"];
 export const SEVERITIES: readonly Severity[] = ["critical", "warning", "info", "success"];

@@ -285,7 +285,7 @@ flowchart TB
 | 3. Ứng dụng | Chống lạm dụng ở logic | JWT HS256 + `typ` + `tv`, CSRF `X-Portal`, Origin cho WS, rate limit nhiều tầng, thân 10 kb, placeholder SQL, lỗi 500 không lộ chi tiết | CSP, rate limit Redis khi scale, MFA admin | §7, §9 |
 | 4. Thiết bị | Xác thực từng gói, chống phát lại | Chữ ký v2 (7 loại chuỗi), `last_ctr` giành nguyên tử, khoá sau 5 lỗi HMAC qua MQTT, phát hiện gateway nhân bản | Bộ đếm cho ack/evt/ảnh (V-12), Secure Boot/Flash Enc (V-02), ghép nối ECDH | §5, §6, §13 |
 | 5. Dữ liệu | Bảo vệ dữ liệu lưu trữ | AES-256-GCM có AAD, bcrypt 12, SHA-256 token/mã; chỉ 1 repository đọc secret | KMS/Vault, role app tách khỏi owner, RLS, soft delete | §10, §12 |
-| 6. Danh tính và quyền | Đúng người làm đúng việc | RBAC 2 tầng, GUEST theo thiết bị, grant Operator có hạn + audit | Duyệt grant tự cấp (V-03), lọc Log Center (V-04), gỡ legacy (V-01) | §8 |
+| 6. Danh tính và quyền | Đúng người làm đúng việc | RBAC 2 tầng (OWNER/MEMBER), grant Operator có hạn + audit | Duyệt grant tự cấp (V-03), lọc Log Center (V-04), gỡ legacy (V-01) | §8 |
 | 7. Kiểm toán | Phát hiện và truy vết | `audit_log` 10 category, sự kiện `security` (HMAC sai, phát lại, leo quyền, refresh dùng lại, khoá thiết bị, nghi nhân bản) | Append-only (V-05), cảnh báo theo ngưỡng tự động, đẩy log ra ngoài | §14 |
 
 **Nguyên tắc defense-in-depth:** dù đã có TLS, HMAC vẫn bắt buộc — TLS bảo vệ **kênh**, HMAC bảo vệ **nội dung và nguồn gốc**.
@@ -568,8 +568,7 @@ flowchart TD
     SYS --> USER["USER<br/>/api/portal, /api/mobile"]
     USER --> HOME["Vai trò trong nhà<br/>quyết định làm gì"]
     HOME --> OWNER["OWNER"]
-    HOME --> FAMILY["CONTROLLER / VIEWER"]
-    HOME --> GUEST["GUEST<br/>chỉ thiết bị được cấp"]
+    HOME --> MEMBER["MEMBER"]
 ```
 
 Cưỡng chế: tầng 1 ở guard của kênh (`app.module.ts`), tầng 2 ở `requireHomeMember` / `requireRoomAccess` /
@@ -579,36 +578,36 @@ backend vẫn từ chối.
 ### 8.2. Ma trận quyền hợp nhất
 
 Quyền trong nhà (`ROLE_PERMISSIONS`): OWNER `view, control_device, rename, view_automation, create_automation, manage_any_rule,
-manage_members`; CONTROLLER `view, control_device, rename, view_automation, create_automation, leave`; VIEWER `view,
-view_automation, leave`; GUEST `view, control_device, leave` (chỉ thiết bị trong `member_device_access`).
+manage_members`; MEMBER `view, control_device, rename, view_automation, create_automation, leave` (đổi 2026-12-04: trước có thêm
+CONTROLLER/VIEWER/GUEST; bỏ hạn truy cập thành viên và bảng `member_device_access`).
 
-| Hành động | ADMIN | OPERATOR (có grant) | OWNER | CONTROLLER | VIEWER | GUEST |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Quản lý nhân viên (`/team`) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Tạo nhà KIT, đăng ký Gateway thật, phát/thu hồi mã kích hoạt, gán chủ | ✅ | ✅ (đăng ký vào nhà đã có cần grant — V-03) | ❌ | ❌ | ❌ | ❌ |
-| Tạm ngưng / mở lại nhà | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Claim nhà bằng mã/QR | — | — | ✅ (tài khoản USER) | — | — | — |
-| Đổi tên nhà (console) | ✅ | ⚠️ chỉ nhà chưa claim | — | — | — | — |
-| Đổi tên nhà, phòng, thiết bị (app/web khách) | — | — | ✅ | ✅ | ❌ | ❌ |
-| Điều khiển thiết bị (tay, hẹn giờ, Trợ lý AI) | ❌ (không có route) | ❌ | ✅ | ✅ | ❌ | ⚠️ thiết bị được cấp |
-| Khởi động lại gateway | ✅ | ✅ (không cần grant — thao tác vận hành) | ❌ | ❌ | ❌ | ❌ |
-| Factory reset gateway | ✅ | ⚠️ cần grant (`403 ACCESS_GRANT_REQUIRED`) | ❌ | ❌ | ❌ | ❌ |
-| Khoá / mở khoá, đổi tên, gán nhà cho thiết bị (console) | ✅ | ⚠️ cần grant nếu nhà đã claim | ❌ | ❌ | ❌ | ❌ |
-| Xoá thiết bị (console) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Xem ảnh camera | ❌ (không có route) | ❌ | ✅ | ✅ | ✅ | ⚠️ camera được cấp |
-| Xem camera trực tiếp | ❌ (quyền riêng tư) | ❌ | ✅ | ✅ | ✅ | ❌ (`4403`) |
-| Xem thiết bị, số đo | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ thiết bị được cấp |
-| Xem automation | ✅ (console) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| Tạo automation / sửa rule của mình | ❌ | ❌ | ✅ | ✅ | ❌ | ❌ |
-| Sửa/xoá rule của người khác | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
-| Bật/tắt rule từ console | ✅ | ❌ | — | — | — | — |
-| Mời / đổi vai trò / xoá thành viên | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
-| Rời nhà | — | — | ❌ (không có quyền `leave`) | ✅ | ✅ | ✅ |
-| Upload firmware | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Triển khai / rollback OTA | ✅ (mọi phạm vi) | ⚠️ chỉ phạm vi một nhà có grant | ❌ | ❌ | ❌ | ❌ |
-| Log Center | ✅ 10 category, xoá được (V-05) | ⚠️ 5 category `gateway/device/provision/automation/ota`, chưa lọc theo grant (V-04) | ❌ | ❌ | ❌ | ❌ |
-| Cấp / thu hồi grant Operator | ✅ | ⚠️ tự cấp break-glass ≤ 24 giờ, tự thu hồi grant của mình (V-03) | ❌ | ❌ | ❌ | ❌ |
-| AI Usage (chi phí LLM) | ✅ xem + sửa bảng giá, ngân sách | ⚠️ chỉ xem | ❌ | ❌ | ❌ | ❌ |
+| Hành động | ADMIN | OPERATOR (có grant) | OWNER | MEMBER |
+|---|:---:|:---:|:---:|:---:|
+| Quản lý nhân viên (`/team`) | ✅ | ❌ | ❌ | ❌ |
+| Tạo nhà KIT, đăng ký Gateway thật, phát/thu hồi mã kích hoạt, gán chủ | ✅ | ✅ (đăng ký vào nhà đã có cần grant — V-03) | ❌ | ❌ |
+| Tạm ngưng / mở lại nhà | ✅ | ❌ | ❌ | ❌ |
+| Claim nhà bằng mã/QR | — | — | ✅ (tài khoản USER) | — |
+| Đổi tên nhà (console) | ✅ | ⚠️ chỉ nhà chưa claim | — | — |
+| Đổi tên nhà, phòng, thiết bị (app/web khách) | — | — | ✅ | ✅ |
+| Điều khiển thiết bị (tay, hẹn giờ, Trợ lý AI) | ❌ (không có route) | ❌ | ✅ | ✅ |
+| Khởi động lại gateway | ✅ | ✅ (không cần grant — thao tác vận hành) | ❌ | ❌ |
+| Factory reset gateway | ✅ | ⚠️ cần grant (`403 ACCESS_GRANT_REQUIRED`) | ❌ | ❌ |
+| Khoá / mở khoá, đổi tên, gán nhà cho thiết bị (console) | ✅ | ⚠️ cần grant nếu nhà đã claim | ❌ | ❌ |
+| Xoá thiết bị (console) | ✅ | ❌ | ❌ | ❌ |
+| Xem ảnh camera | ❌ (không có route) | ❌ | ✅ | ✅ |
+| Xem camera trực tiếp | ❌ (quyền riêng tư) | ❌ | ✅ | ✅ |
+| Xem thiết bị, số đo | ✅ | ✅ | ✅ | ✅ |
+| Xem automation | ✅ (console) | ✅ | ✅ | ✅ |
+| Tạo automation / sửa rule của mình | ❌ | ❌ | ✅ | ✅ |
+| Sửa/xoá rule của người khác | ❌ | ❌ | ✅ | ❌ |
+| Bật/tắt rule từ console | ✅ | ❌ | — | — |
+| Mời / xoá thành viên | ❌ | ❌ | ✅ | ❌ |
+| Rời nhà | — | — | ❌ (không có quyền `leave`) | ✅ |
+| Upload firmware | ✅ | ❌ | ❌ | ❌ |
+| Triển khai / rollback OTA | ✅ (mọi phạm vi) | ⚠️ chỉ phạm vi một nhà có grant | ❌ | ❌ |
+| Log Center | ✅ 10 category, xoá được (V-05) | ⚠️ 5 category `gateway/device/provision/automation/ota`, chưa lọc theo grant (V-04) | ❌ | ❌ |
+| Cấp / thu hồi grant Operator | ✅ | ⚠️ tự cấp break-glass ≤ 24 giờ, tự thu hồi grant của mình (V-03) | ❌ | ❌ |
+| AI Usage (chi phí LLM) | ✅ xem + sửa bảng giá, ngân sách | ⚠️ chỉ xem | ❌ | ❌ |
 
 Ký hiệu: ⚠️ = được nhưng có giới hạn ghi kèm. Nhà bị tạm ngưng: đọc được, mọi thao tác ghi → `409 HOME_SUSPENDED`.
 
@@ -618,8 +617,8 @@ Ký hiệu: ⚠️ = được nhưng có giới hạn ghi kèm. Nhà bị tạm 
    `revoked_at`) qua `loadStaffScope`; mỗi lần xem ghi `OPERATOR_HOME_VIEWED`. **Đã làm** cho route V2; legacy vượt qua (V-01).
 2. **Grant có thời hạn và lý do** — ADMIN cấp (`OPERATOR_ACCESS_GRANTED`) hoặc Operator tự cấp break-glass (≤ 24 giờ, ≤ 5 lần/24
    giờ, lý do ≥ 5 ký tự, audit warning + báo ADMIN). Đích: grant tự cấp phải được duyệt và báo OWNER (V-03).
-3. **GUEST chỉ thấy và điều khiển thiết bị được cấp** (`member_device_access`); thiết bị ngoài danh sách → 404.
-4. **Mọi thay đổi quyền đều có audit**: `MEMBER_INVITED/JOINED/ROLE_CHANGED/REMOVED/LEFT`, `OPERATOR_ACCESS_GRANTED/REVOKED`,
+3. **Thành viên thấy mọi thiết bị của nhà, không có hạn truy cập** — không còn danh sách thiết bị riêng theo người (đã bỏ 2026-12-04); không phải thành viên → 404, MEMBER làm việc của OWNER → 403.
+4. **Mọi thay đổi quyền đều có audit**: `MEMBER_INVITED/JOINED/REMOVED/LEFT` (`MEMBER_ROLE_CHANGED` chỉ còn trong log cũ), `OPERATOR_ACCESS_GRANTED/REVOKED`,
    `OWNER_ASSIGNED`, `STAFF_CREATED/UPDATED/DELETED`.
 5. **Mọi đường điều khiển dùng cùng kiểm tra** — bấm tay, hẹn giờ, automation, Trợ lý AI đều qua `requireDeviceAccess(control_device)`
    rồi `sendDeviceCommand`. Ngoại lệ còn mở: rule của thành viên đã rời nhà (V-13).
@@ -653,7 +652,7 @@ hoặc mobile `WSS /api/mobile/cameras/:id/live` (khung `auth` đầu tiên mang
 | Mối đe doạ | Kiểm soát đã có |
 |---|---|
 | Chiếm phiên xem qua trang web lạ (CSWSH — trình duyệt tự gửi cookie) | Bắt buộc header `Origin`: host phải trùng `Host`/`X-Forwarded-Host` hoặc nằm trong `FRONTEND_URL`; sai/thiếu → 403 trước upgrade. Cookie `HttpOnly`, `SameSite=Strict`. Kênh mobile không dùng cookie |
-| Xem camera nhà khác / leo quyền | `requireDeviceAccess(view)` sau upgrade, báo bằng mã đóng: không thuộc nhà → `4404` (không lộ tồn tại, bất biến 6), GUEST → `4403`; Admin/Operator không có endpoint xem trực tiếp (quyền riêng tư). Kiểm lại `token_version` + khoá tài khoản + quyền nhà mỗi 30 s (`4401`/`4403`) |
+| Xem camera nhà khác / leo quyền | `requireDeviceAccess(view)` sau upgrade, báo bằng mã đóng: không thuộc nhà → `4404` (không lộ tồn tại, bất biến 6); mất quyền giữa chừng → `4403`; Admin/Operator không có endpoint xem trực tiếp (quyền riêng tư). Kiểm lại `token_version` + khoá tài khoản + quyền nhà mỗi 30 s (`4401`/`4403`) |
 | Giả gateway đẩy hình | HMAC gateway trên `<gateway_id>:<ts>:<device_id>:<session_id>`, `ts` ±300 s, **và** `session_id` (UUID v4 do backend tạo) phải khớp camera + gateway; sai → audit, **không** khoá gateway, giới hạn 20 lỗi/15 phút theo `ip|gateway_id` → 429 |
 | Phát lại yêu cầu upgrade trong ±300 s | Giảm nhẹ: uplink thứ hai của cùng phiên chỉ thay được uplink đang chạy khi uplink đó đã im ≥ 3 s (`409 LIVE_UPLINK_BUSY`); cần `session_id` đang sống (404 nếu không) |
 | Dò / làm nghẽn upgrade (upgrade không qua rate limit Express) | Giới hạn theo IP đếm **trước** mọi truy vấn DB: uplink 30/phút/IP, người xem 60/phút/IP; mỗi user ≤ 2 luồng và ≤ 10 lần mở/phút (`4429`); mỗi camera ≤ 4 người xem (`4409`) |
@@ -897,9 +896,8 @@ rate limit trong RAM (phân tán qua nhiều instance sẽ vượt được — 
 ### 16.8. Privilege Escalation
 
 **Kịch bản:** Operator (hoặc tài khoản Operator bị chiếm) thao tác dữ liệu/thiết bị của khách ngoài phạm vi được giao; thành
-viên VIEWER/GUEST cố điều khiển.
-**Hiện trạng:** route V2 chặn — Operator không grant → `403 ACCESS_GRANT_REQUIRED`; VIEWER điều khiển → 403; GUEST với thiết bị
-không được cấp → 404. **Còn mở (Medium–High):** route legacy (`POST /api/auth/login` → `GET /api/devices/<id>/data`,
+viên `MEMBER` cố làm việc của OWNER (mời/xoá thành viên, sửa rule người khác).
+**Hiện trạng:** route V2 chặn — Operator không grant → `403 ACCESS_GRANT_REQUIRED`; `MEMBER` mời/xoá thành viên → 403; không phải thành viên → 404. **Còn mở (Medium–High):** route legacy (`POST /api/auth/login` → `GET /api/devices/<id>/data`,
 `PATCH /api/devices/<id>/status`) cho Operator không grant đọc và khoá thiết bị mọi nhà (**V-01**); Operator tự cấp grant 24 giờ
 rồi đặt lại secret gateway qua register-gateway (**V-03**); Log Center/gateway list (**V-04**).
 **Kiểm:** `attack_demo.sh` S5 (Node đóng vai Gateway), `attack_demo_extended.sh` S9 (khách vào Dashboard, token sai kênh,

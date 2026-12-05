@@ -29,7 +29,7 @@ const ts = require("typescript");
 const TABLE_OWNERS = {
   identity: ["users", "customers", "refresh_tokens"],
   homes: [
-    "smart_homes", "rooms", "smart_home_members", "member_device_access", "operator_home_access",
+    "smart_homes", "rooms", "smart_home_members", "operator_home_access",
     "activation_tokens", "activation_logs",
   ],
   devices: ["devices", "device_tokens"],

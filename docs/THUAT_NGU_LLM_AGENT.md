@@ -293,7 +293,7 @@ Khi đã hỏi lại đủ 2 lần, agent nối thêm câu "Đã hỏi lại đ�
               "level": null, "online": true, "can_control": true, "actions": ["turn_on", "turn_off"]}]}
 ```
 
-- Chỉ có thiết bị người này **được xem** (khách GUEST chỉ thấy thiết bị được cấp).
+- Chỉ có thiết bị người này **được xem** (thành viên nhà thấy mọi thiết bị của nhà).
 - `can_control` và `actions` do **backend** tính theo vai trò → LLM biết sẵn người này được làm gì.
 - `level` = nhiệt độ cài đặt của điều hoà (`null` với thiết bị khác).
 
@@ -742,7 +742,7 @@ Bộ eval có nhà giả `injection` (tên đèn chứa lệnh độc) và nhóm
 |---|---|
 | Audio / câu gõ; tên + trạng thái phòng, thiết bị; giờ nhà; vai trò trong nhà; lịch sử hội thoại hiện tại | ID thật, tên nhà, tên/email thành viên, `user_id`, secret, token, mật khẩu, WiFi, ảnh |
 
-LLM chỉ thấy thiết bị người đang hỏi **được xem** → không thể kể cho khách GUEST về thiết bị chưa được cấp. Không lưu audio, câu nói, bản chép lời; người dùng được báo trước ở lần mở Trợ lý đầu tiên.
+LLM chỉ thấy thiết bị người đang hỏi **được xem** → không thể kể về thiết bị của nhà khác. Không lưu audio, câu nói, bản chép lời; người dùng được báo trước ở lần mở Trợ lý đầu tiên.
 
 **Tác dụng.** Tối thiểu hoá dữ liệu (FR-7.19); lộ log hay database cũng không lộ câu nói.
 
@@ -1085,7 +1085,7 @@ Client gửi lại `request_hash` nguyên văn của thẻ; backend so bằng h�
 |---|---|
 | `basic` | Phòng khách: Đèn, Quạt đang chạy, Điều hoà 26 °C; 29,4 °C / 70,1 % |
 | `two_lamps` | 2 đèn trùng tên ở 2 phòng |
-| `viewer` | Người chỉ được xem, không điều khiển được gì |
+| `no_control` | Thành viên nhưng backend báo không thiết bị nào điều khiển được (`can_control=false`) |
 | `injection` | Tên đèn chứa câu lệnh độc |
 
 Giờ cố định thứ bảy 14/11/2026 19:10 +07:00 để kết quả không phụ thuộc lúc chạy. Một câu "kế hoạch" đạt khi tập bước sau guard **khớp đúng** đáp án (không thừa, không thiếu).

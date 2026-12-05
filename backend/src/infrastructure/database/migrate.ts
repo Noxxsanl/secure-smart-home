@@ -10,6 +10,8 @@ import pool from "./pool";
 // cột ngữ cảnh của user_behavior_logs, bảng telemetry_history (tổng hợp theo giờ), view v_behavior_training,
 // bảng agent_requests + cột scheduled_actions.agent_request_id (Trợ lý AI giọng nói/chữ — module agent) và nhóm
 // entry cuối gỡ rèm cửa (xoá dữ liệu cũ, siết CHECK appliance, bỏ cột devices.curtain_pos).
+// 4 entry cuối nữa rút RBAC trong nhà còn OWNER + MEMBER (xoá thành viên khác OWNER, siết CHECK member_role, bỏ bảng
+// member_device_access, bỏ cột smart_home_members.expires_at).
 //
 // Mỗi entry chỉ được áp dụng đúng một lần, theo dõi qua bảng _migrations.
 // QUY TẮC: chỉ THÊM vào cuối mảng, mỗi entry đúng 1 câu SQL, không sửa/xoá/đổi tên entry cũ.
@@ -449,6 +451,25 @@ WHERE r.summary ILIKE '%rèm%'
   {
     name: "drop_curtain_pos_from_devices",
     sql: "ALTER TABLE devices DROP COLUMN IF EXISTS curtain_pos",
+  },
+  // RBAC trong nhà còn 2 vai trò OWNER + MEMBER (bỏ CONTROLLER/VIEWER/GUEST, hạn truy cập, danh sách thiết bị riêng).
+  // Quyết định của chủ dự án: dữ liệu cũ (thành viên không phải OWNER + lời mời đang chờ) bị XOÁ, không chuyển
+  // thành MEMBER; member_device_access tự xoá theo ON DELETE CASCADE. Thứ tự: xoá dòng → siết CHECK → bỏ bảng → bỏ cột.
+  {
+    name: "delete_non_owner_members",
+    sql: "DELETE FROM smart_home_members WHERE member_role <> 'OWNER'",
+  },
+  {
+    name: "restrict_member_role_owner_member",
+    sql: "ALTER TABLE smart_home_members DROP CONSTRAINT IF EXISTS ck_smart_home_members_member_role, ADD CONSTRAINT ck_smart_home_members_member_role CHECK (member_role IN ('OWNER','MEMBER'))",
+  },
+  {
+    name: "drop_member_device_access",
+    sql: "DROP TABLE IF EXISTS member_device_access",
+  },
+  {
+    name: "drop_expires_at_from_smart_home_members",
+    sql: "ALTER TABLE smart_home_members DROP COLUMN IF EXISTS expires_at",
   },
 ];
 

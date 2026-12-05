@@ -5,12 +5,12 @@ import type { HomeRow } from "./home.types";
 /**
  * Hành động trong nhà. Ma trận quyền theo vai trò nằm ở permissions.ts (CONTRACT §4.1):
  *   view              xem nhà/phòng/thiết bị/telemetry/thông báo/thành viên
- *   control_device    điều khiển relay (GUEST: chỉ thiết bị được phép)
+ *   control_device    điều khiển relay
  *   rename            đổi tên nhà/phòng/thiết bị
- *   view_automation   xem automation + gợi ý (GUEST: 403)
+ *   view_automation   xem automation + gợi ý
  *   create_automation tạo rule, chấp nhận/bỏ qua gợi ý
- *   manage_any_rule   sửa/bật-tắt/xoá rule của người khác (OWNER); CONTROLLER chỉ rule của mình — canEditRule()
- *   manage_members    mời / đổi vai trò / xoá thành viên
+ *   manage_any_rule   sửa/bật-tắt/xoá rule của người khác (OWNER); MEMBER chỉ rule của mình — canEditRule()
+ *   manage_members    mời / xoá thành viên
  *   leave             rời nhà (OWNER không được: OWNER_CANNOT_LEAVE)
  */
 export type Permission =
@@ -33,7 +33,6 @@ export interface MemberRow {
   invite_email: string | null;
   invite_expires_at: Date | null;
   invited_by: number | null;
-  expires_at: Date | null;
   accepted_at: Date | null;
   created_at: Date;
 }
@@ -44,8 +43,6 @@ export interface HomeAccess {
   member: MemberRow;
   role: MemberRole;
   permissions: readonly Permission[];
-  /** GUEST: id thiết bị được phép (đã lọc theo nhà); vai trò khác: null = mọi thiết bị. */
-  guestDeviceIds: number[] | null;
 }
 
 /** Một dòng operator_home_access đang hiệu lực. */

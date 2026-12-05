@@ -444,8 +444,8 @@ function tickSession(session: LiveSession, now: number): void {
 }
 
 /**
- * Kiểm lại viewer mỗi 30 s: cookie hết hạn / token_version đổi / tài khoản khoá → 4401; mất quyền xem camera,
- * bị hạ thành GUEST, camera chuyển nhà → 4403. Lỗi tạm (DB) bỏ qua, thử lại chu kỳ sau.
+ * Kiểm lại viewer mỗi 30 s: cookie hết hạn / token_version đổi / tài khoản khoá → 4401; mất quyền xem camera
+ * (bị xoá khỏi nhà), camera chuyển nhà → 4403. Lỗi tạm (DB) bỏ qua, thử lại chu kỳ sau.
  */
 async function recheckViewer(viewer: LiveViewer): Promise<void> {
   viewer.checking = true;
@@ -461,8 +461,8 @@ async function recheckViewer(viewer: LiveViewer): Promise<void> {
       return;
     }
     try {
-      const { device, access } = await requireDeviceAccess(viewer.auth, viewer.session.cameraId, "view");
-      if (access.role === "GUEST" || device.category !== "camera" || device.home_id !== viewer.session.homeId) {
+      const { device } = await requireDeviceAccess(viewer.auth, viewer.session.cameraId, "view");
+      if (device.category !== "camera" || device.home_id !== viewer.session.homeId) {
         closeViewer(viewer, LIVE_CLOSE.FORBIDDEN, "permission_lost");
       }
     } catch (err) {

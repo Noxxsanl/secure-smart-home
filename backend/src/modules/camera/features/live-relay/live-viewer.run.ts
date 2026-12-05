@@ -1,6 +1,6 @@
 // Phần DÙNG CHUNG của viewer web (cookie) và viewer Mobile (Bearer qua khung auth): sau khi đã xác thực xong thì kiểm quyền
 // xem camera rồi gắn vào phiên. Chỉ khác nhau ở cách xác thực + kênh ghi audit — logic quyền/giới hạn giữ ở MỘT chỗ để
-// 2 kênh không lệch nhau (vd GUEST → 4403, camera mô phỏng → 4501).
+// 2 kênh không lệch nhau (vd camera mô phỏng → 4501).
 import { WebSocket } from "ws";
 import type { AuthContext } from "../../../../core/auth/auth-context";
 import { HttpError } from "../../../../shared/errors/http-error";
@@ -68,10 +68,6 @@ export async function runViewer(
   const { device } = access;
   if (device.category !== "camera") {
     closeWith(ws, LIVE_CLOSE.NOT_FOUND, "not_found");
-    return;
-  }
-  if (access.access.role === "GUEST") {
-    closeWith(ws, LIVE_CLOSE.FORBIDDEN, "forbidden");
     return;
   }
   if (device.is_simulated) {

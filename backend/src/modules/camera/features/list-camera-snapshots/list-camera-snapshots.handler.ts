@@ -1,5 +1,5 @@
 // GET /devices/:deviceId/snapshots — danh sách ảnh chụp của một camera (mới nhất trước).
-// requireDeviceAccess: nhà không thuộc quyền / GUEST chưa được cấp thiết bị → 404; thiếu quyền xem → 403 (invariant 6).
+// requireDeviceAccess: nhà không thuộc quyền → 404; thiếu quyền xem → 403 (invariant 6).
 // Thiết bị không phải camera → 404 NOT_FOUND (không lộ loại thiết bị cho người không liên quan).
 // Chỉ liệt kê ảnh có home_id = nhà hiện tại của camera (ảnh chỉ thuộc về nhà lúc chụp).
 import type { AuthContext } from "../../../../core/auth/auth-context";

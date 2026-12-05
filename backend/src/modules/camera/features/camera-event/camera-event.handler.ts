@@ -80,10 +80,10 @@ export async function handleCameraEvent(topic: string, raw: string): Promise<voi
   lastMotionNotified.set(camera.id, now);
 
   const place = camera.room_name ? ` (${camera.room_name})` : "";
-  // Không gửi cho GUEST: GUEST chỉ thấy thiết bị được cấp nên không đoán được camera nào họ được phép xem
+  // Mọi thành viên của nhà (OWNER + MEMBER) thấy mọi camera nên cùng nhận thông báo
   await notifyHomeMembers({
     homeId,
-    roles: ["OWNER", "CONTROLLER", "VIEWER"],
+    roles: ["OWNER", "MEMBER"],
     type: "CAMERA_MOTION",
     title: "Phát hiện chuyển động",
     message: `${camera.device_name}${place} phát hiện chuyển động.`,

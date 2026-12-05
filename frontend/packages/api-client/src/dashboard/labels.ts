@@ -34,9 +34,7 @@ export const HOME_STATUS_LABELS: Record<HomeStatus, string> = {
 
 export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
   OWNER: "Chủ nhà",
-  CONTROLLER: "Điều khiển",
-  VIEWER: "Chỉ xem",
-  GUEST: "Khách",
+  MEMBER: "Thành viên",
 };
 
 export const ACTIVATION_STATUS_LABELS: Record<ActivationStatus, string> = {

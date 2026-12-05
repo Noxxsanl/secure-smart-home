@@ -258,7 +258,7 @@ export const SCHEDULE_ERRORS: Record<string, string> = {
   MISSING_FIELDS: "Còn thiếu thông tin. Hãy chọn thiết bị, thao tác và thời điểm chạy.",
   NOT_CONTROLLABLE: "Thiết bị này không hẹn giờ được thao tác đã chọn. Hãy chọn thao tác khác hoặc thiết bị khác.",
   FORBIDDEN:
-    "Vai trò của bạn không cho phép hẹn giờ thiết bị này. Chủ nhà và người điều khiển hẹn được mọi thiết bị; khách chỉ hẹn được thiết bị được chỉ định.",
+    "Bạn không có quyền thực hiện thao tác này. Thành viên chỉ huỷ được hẹn giờ do chính mình tạo; chủ nhà huỷ được mọi hẹn giờ.",
   NOT_FOUND: "Không tìm thấy thiết bị hoặc lịch này nữa. Danh sách sẽ được làm mới.",
   HOME_SUSPENDED: "Dịch vụ của nhà này đang tạm ngưng nên chưa tạo được hẹn giờ. Bạn vẫn huỷ được các lịch đang chờ.",
   SCHEDULE_LIMIT: "Nhà đã có 50 hẹn giờ đang chờ. Hãy huỷ bớt hoặc chờ một số lịch chạy xong rồi tạo thêm.",

@@ -12,7 +12,6 @@ import { getMyHome } from "../../domain/my-homes";
 import type { MyHome } from "../../domain/my-home.types";
 import {
   activateInvite,
-  deleteExpiredMemberRow,
   hasEffectiveMembership,
   lockInviteForEmail,
 } from "../../infrastructure/members.repository";
@@ -28,7 +27,6 @@ export async function acceptInvitation(auth: AuthContext, inviteId: number, meta
       if (await hasEffectiveMembership(conn, invite.home_id, auth.userId)) {
         throw new HttpError(409, "ALREADY_MEMBER", "You are already a member of this home");
       }
-      await deleteExpiredMemberRow(conn, invite.home_id, auth.userId);
       await activateInvite(conn, invite.id, auth.userId);
       return invite.home_id;
     });

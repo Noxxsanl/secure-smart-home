@@ -105,7 +105,7 @@ Mobile **không** nói chuyện MQTT (bất biến 7); node **không** gọi Ser
 | `/api/health` | Giám sát | Không | |
 | `/api/auth`, `/api/devices`, `/api/users`, `/api/audit-log`, `/api/notifications` | Prototype | Cookie cũ | **Cũ** — mục 7.3 |
 
-Role hệ thống quyết định **kênh**; role trong nhà (OWNER / CONTROLLER / VIEWER / GUEST) quyết định **hành động** (RBAC 2 tầng, [Bảo mật](SECURITY_ARCHITECTURE.md) §8).
+Role hệ thống quyết định **kênh**; role trong nhà (OWNER / MEMBER) quyết định **hành động** (RBAC 2 tầng, [Bảo mật](SECURITY_ARCHITECTURE.md) §8).
 
 ### 2.2. Request và response
 
@@ -214,7 +214,7 @@ Cột **Quyền** là permission trong nhà (`modules/homes/domain/permissions.t
 | Camera | GET | `/devices/:deviceId/snapshots?limit=` | `view` | Ảnh gần đây của camera (`limit` 1–50, mặc định 20; mới nhất trước): `{device_id, items: [{id, trigger: "motion"\|"request", size_bytes, captured_at}]}`. Thiết bị không phải camera → 404. Chỉ liệt kê ảnh chụp khi camera đang ở nhà hiện tại (`home_id` ảnh = `home_id` camera) |
 | | GET | `/snapshots/:snapshotId/image` | `view` | Tải ảnh JPEG (`Cache-Control: private, max-age=86400, immutable`); không tồn tại / không có quyền / file mất / ảnh chụp ở nhà khác với nhà hiện tại của camera → 404 (ảnh chỉ thuộc về nhà lúc chụp). Web dùng thẳng `/api/portal/snapshots/<id>/image` trong `<img src>` (cookie `sh_user`), mobile gửi `Authorization: Bearer` |
 | | POST | `/devices/:deviceId/commands` | `control_device` | Bật/tắt (`turn_on` / `turn_off`); điều hòa (`appliance = "ac"`) thêm `{action: "set_temp", temperature: 16..30}` → MQTT `set_temp_<NN>`; học mã remote IR `{action: "learn_code", slot: "off" \| 16..30}` → MQTT `learn_off` / `learn_t<NN>` (chỉ điều hòa, khác → 400 `NOT_CONTROLLABLE`; ack ok = đã học xong, chỉ bật bit trong `ac_codes`, không đổi `power`/`ac_setpoint`). Chờ ack ≤ 5 giây (`learn_*`: ≤ 15 giây — Node chờ người dùng bấm remote tối đa 10 giây). `CustomerDevice` và sự kiện WebSocket `device_state` có `appliance`, `ac_setpoint`, `ac_codes` (bitmask mã IR đã học: bit 0 = TẮT, bit `t−15` = BẬT ở t°C; `null` = chưa học/chưa biết) |
-| Hẹn giờ | GET | `/homes/:homeId/schedules?scope=upcoming\|history&limit=` | `view` (thành viên nhà) | Lịch hẹn giờ một lần của nhà (`scope` mặc định `upcoming`; `limit` 1–100, mặc định 50) → `{items: Schedule[]}`. GUEST chỉ thấy lịch do mình tạo. Chi tiết: "Hẹn giờ một lần" bên dưới |
+| Hẹn giờ | GET | `/homes/:homeId/schedules?scope=upcoming\|history&limit=` | `view` (thành viên nhà) | Lịch hẹn giờ một lần của nhà (`scope` mặc định `upcoming`; `limit` 1–100, mặc định 50) → `{items: Schedule[]}`; thành viên thấy mọi lịch của nhà. Chi tiết: "Hẹn giờ một lần" bên dưới |
 | | POST | `/homes/:homeId/schedules` | `control_device` (thiết bị) | Tạo lịch (`ScheduleInput`) → 201 `Schedule` |
 | | POST | `/schedules/:scheduleId/cancel` | người tạo hoặc OWNER | Huỷ lịch còn `scheduled` → 200 `Schedule` |
 | Trợ lý AI | GET | `/agent/requests/:requestId` | người tạo yêu cầu | Chi tiết yêu cầu của Trợ lý (kể cả bước chờ xác nhận). Chi tiết: "Trợ lý AI" bên dưới |
@@ -229,8 +229,7 @@ Cột **Quyền** là permission trong nhà (`modules/homes/domain/permissions.t
 | | POST | `/suggestions/:id/accept` | `create_automation` | Chấp nhận → tạo luật (bất biến 8) |
 | | POST | `/suggestions/:id/dismiss` | `create_automation` | Bỏ qua |
 | Thành viên | GET | `/homes/:homeId/members` | `view` | Danh sách thành viên |
-| | POST | `/homes/:homeId/members/invite` | `manage_members` | Mời thành viên |
-| | PATCH | `/members/:memberId` | `manage_members` | Đổi role, quyền thiết bị của GUEST, hạn |
+| | POST | `/homes/:homeId/members/invite` | `manage_members` | Mời thành viên. Body `{email, name}`; `role` tuỳ chọn, nếu có phải đúng `"MEMBER"`, khác → 400 `INVALID_INPUT`; `expires_at`/`device_ids` nếu gửi thì bỏ qua. Lời mời hết hạn sau 7 ngày. (`PATCH /members/:memberId` — đổi role/quyền thiết bị/hạn — **đã bỏ 2026-12-04**: trả 404) |
 | | DELETE | `/members/:memberId` | `manage_members` | Xoá thành viên |
 | | POST | `/homes/:homeId/leave` | thành viên | Rời nhà; OWNER → 403 `OWNER_CANNOT_LEAVE` |
 | Lời mời | GET | `/invitations` | — | Lời mời đang chờ của tôi |
@@ -250,7 +249,7 @@ Cột **Quyền** là permission trong nhà (`modules/homes/domain/permissions.t
 | Close code | Nghĩa |
 |---|---|
 | `4401` | Phiên đăng nhập hết hạn, `token_version` đổi hoặc tài khoản bị khoá (kiểm lại mỗi 30 giây) |
-| `4403` | Role trong nhà là GUEST (chỉ OWNER, CONTROLLER, VIEWER được xem), hoặc mất quyền giữa chừng |
+| `4403` | Mất quyền giữa chừng (bị xoá khỏi nhà, camera chuyển nhà…); OWNER và MEMBER đều được xem |
 | `4404` | Camera không tồn tại / không thuộc nhà của user / không phải camera / id > 2147483647 (bất biến 6: không lộ sự tồn tại) |
 | `4408` | Camera không phản hồi: chưa có luồng sau 20 giây, hoặc luồng mất quá 15 giây |
 | `4409` | Camera đã đủ 4 người xem |
@@ -266,7 +265,7 @@ Cột **Quyền** là permission trong nhà (`modules/homes/domain/permissions.t
 **Kênh Mobile — `GET /api/mobile/cameras/:deviceId/live`** (**đã có 2026-11-15**; `live-mobile-viewer.controller.ts`, logic xem dùng chung với web ở `live-viewer.run.ts`; chưa thử với backend/phần cứng thật). Cùng nội dung với viewer web (cùng bảng close code, cùng khung nhị phân JPEG và `{"type":"state"}`, cùng phiên/audit); khác ở cách xác thực vì app không có cookie:
 - **Trước upgrade:** chỉ giới hạn 60 upgrade/phút/IP (`429`, bucket riêng với viewer web). **Không** kiểm `Origin` (app không có; Bearer không tự được trình duyệt gửi nên không có CSWSH) và **không** đọc cookie.
 - **Khung `auth`:** ngay sau upgrade client gửi khung văn bản đầu tiên `{"type":"auth","token":"<access JWT>"}` (token ≤ 2048 ký tự) trong 10 giây. JSON hỏng, sai `type`, khung nhị phân, token sai/hết hạn/thu hồi/tài khoản khoá, hoặc quá 10 giây → đóng `4401`. Token **không** nằm trong URL (URL hay bị proxy ghi log) và không bị log. `maxPayload` của socket là 4096 byte.
-- **Sau xác thực:** như viewer web — `4429` (mở quá 10 lần/phút/user hoặc đã đủ 2 luồng), `4404` (camera không tồn tại / không thuộc nhà / không phải camera / id ngoài 1..2147483647), `4403` (GUEST), `4501` (camera mô phỏng), `4408`, `4409`; kiểm lại `token_version`/khoá tài khoản/quyền mỗi 30 giây; access token hết hạn (15 phút) → `4401`.
+- **Sau xác thực:** như viewer web — `4429` (mở quá 10 lần/phút/user hoặc đã đủ 2 luồng), `4404` (camera không tồn tại / không thuộc nhà / không phải camera / id ngoài 1..2147483647), `4403` (mất quyền), `4501` (camera mô phỏng), `4408`, `4409`; kiểm lại `token_version`/khoá tài khoản/quyền mỗi 30 giây; access token hết hạn (15 phút) → `4401`.
 - **Audit:** như viewer web nhưng `details.channel = "mobile"`.
 - **App** (`mobile/lib/modules/devices/data/camera_live_ws_source.dart`): `4401` → `ApiClient.refreshSession()` rồi nối lại 1 lần; các mã `44xx`/`4501` khác → hiện câu tiếng Việt tương ứng và dừng; lỗi khác (`1006`, mất mạng) → nối lại sau 1/2/4 giây rồi dừng.
 
@@ -286,7 +285,7 @@ Module `modules/schedules` (cập nhật 2026-11-14), gắn qua móc `customer` 
 - `action` theo loại: đèn/quạt `turn_on`, `turn_off` · điều hoà `turn_on`, `turn_off`, `set_temp` (`temperature` 16–30). Không hợp loại hoặc không phải relay có `appliance` ở trên → 400 `NOT_CONTROLLABLE`.
 - `when` có **đúng một** trong hai: `{at: "HH:MM", date?: "YYYY-MM-DD"}` hoặc `{after_minutes: 1..10080}`. Quy đổi `run_at` theo `smart_homes.timezone` của nhà (hàm thuần `resolveWhen`, `modules/schedules/domain/when.ts`): `at` không `date` = hôm nay lúc HH:MM, đã qua (< now + 30 giây) thì sang ngày mai; `at` + `date` = đúng giờ đó, giây = 0; `after_minutes` = now + N phút. Bắt buộc `now + 30 giây ≤ run_at ≤ now + 7 ngày`.
 - Thứ tự kiểm khi tạo: `requireDeviceAccess(control_device)` (404/403 như API lệnh) → thiết bị không thuộc `:homeId` → 404 → nhà tạm ngưng → 409 `HOME_SUSPENDED` → loại thiết bị/thao tác → 400 `NOT_CONTROLLABLE` → nhà đã có ≥ 50 lịch `scheduled` → 409 `SCHEDULE_LIMIT`. Thiếu trường → 400 `MISSING_FIELDS`, sai giá trị → 400 `INVALID_INPUT`. **Không** kiểm online lúc tạo (lúc chạy mới kiểm).
-- Huỷ: lịch không có / không thuộc quyền / GUEST không phải người tạo → cùng 404 "Schedule not found"; không phải người tạo và không phải OWNER → 403; `status ≠ scheduled` (kể cả runner vừa giành lịch) → 409 `SCHEDULE_NOT_CANCELLABLE`. Huỷ được cả khi nhà tạm ngưng.
+- Huỷ: lịch không có / không thuộc quyền → cùng 404 "Schedule not found"; không phải người tạo và không phải OWNER → 403; `status ≠ scheduled` (kể cả runner vừa giành lịch) → 409 `SCHEDULE_NOT_CANCELLABLE`. Huỷ được cả khi nhà tạm ngưng.
 - Audit: `SCHEDULE_CREATED`, `SCHEDULE_CANCELLED` (category `automation`).
 
 **`Schedule`** (snake_case): `id`, `home_id`, `timezone`, `device_id`, `device_name`, `room_name`, `appliance` (3 trường đầu của thiết bị là `null` khi thiết bị đã xoá; `room_name` `null` khi chưa gán phòng), `action` (`turn_on|turn_off|set_temp`), `temperature` (`null` nếu không áp dụng), `action_label` (backend sinh, tiếng Việt, không chứa tên phòng; tên thiết bị bắt đầu bằng từ loại tải dạng "Xxx" thì viết thường chữ đầu: "Bật đèn", "Tắt quạt", "Đặt điều hoà 26°C"; tên khác giữ nguyên), `run_at` (ISO UTC), `status`, `origin` (`user|ai_agent`), `channel` (`web|mobile`), `created_by_user_id`, `created_by_name`, `error_code`, `executed_at`, `cancelled_at`, `created_at`, `can_cancel` (`status = scheduled` và người gọi là người tạo hoặc OWNER).
@@ -298,7 +297,7 @@ Module `modules/schedules` (cập nhật 2026-11-14), gắn qua móc `customer` 
 
 1. Quá hạn > 5 phút (backend tắt đè qua giờ) → `missed`, không chạy bù.
 2. Thiết bị đã xoá hoặc không còn thuộc nhà → `failed`/`NO_DEVICE`.
-3. Người tạo bị khoá hoặc mất quyền `control_device` (kể cả GUEST hết hạn) → `cancelled`/`ACCESS_REVOKED`, không thông báo.
+3. Người tạo bị khoá hoặc mất quyền `control_device` (kể cả bị xoá khỏi nhà) → `cancelled`/`ACCESS_REVOKED`, không thông báo.
 4. Thiết bị đã ở trạng thái đích → `skipped`/`ALREADY_IN_STATE`, không gửi lệnh.
 5. Còn lại gọi lại đúng `sendDeviceCommand` của lệnh tay (kênh `system`, `source = schedule`, hoặc `ai_agent` khi `origin = ai_agent`) → `done` kèm `device_command_id`; `HttpError` → `failed` với mã lỗi của nó nếu nằm trong 11 mã trên (`NOT_FOUND` → `NO_DEVICE`, mã khác → `UNKNOWN`). Lệnh tự ghi `device_commands`, audit và hành vi như lệnh tay, runner không ghi trùng.
 
@@ -451,7 +450,7 @@ Mục tiêu: **mỗi lần trạng thái tải (đèn, quạt, điều hoà) đ�
 | `device_state` | `home_id`, `device` (trạng thái sau lệnh) | Lệnh được ack, simulator đổi trạng thái |
 | `notification` | `home_id`, `notification` | Có thông báo cho người dùng |
 | `home_changed` | `home_id` | Đổi thành viên, role, tên, phòng, trạng thái nhà — client tải lại |
-| `camera_snapshot` | `home_id`, `device_id`, `snapshot: {id, trigger, size_bytes, captured_at}` | Camera vừa gửi ảnh lên (GUEST chỉ nhận khi camera nằm trong thiết bị được cấp); ảnh lấy bằng `GET /snapshots/:id/image` |
+| `camera_snapshot` | `home_id`, `device_id`, `snapshot: {id, trigger, size_bytes, captured_at}` | Camera vừa gửi ảnh lên; ảnh lấy bằng `GET /snapshots/:id/image` |
 
 Khung tối đa 4 KB. Server ping định kỳ; client không phản hồi pong bị đóng. Mất kết nối → client thử lại 1, 2, 4, 8, 16 giây rồi 30 giây, trong lúc đó poll REST.
 
@@ -572,7 +571,7 @@ Broker MQTT (`mqtt-broker`, chỉ cổng 8883 TLS). Gateway là client MQTT duy 
 | `home/<home_id>/gateway/<gw>/command` | Server → GW | 1 | `{command_id, action, ts, hmac}`; `action ∈ {restart, factory_reset}` | như trên |
 | `home/<home_id>/gateway/<gw>/ota/command` | Server → GW | 1 | `{job_id, version, target_type, checksum_sha256, ts, hmac}` | như trên |
 | `home/<home_id>/gateway/<gw>/heartbeat` | GW → Server | 0/1 | `{"v":2, ts, ctr, hmac, body_raw}` mỗi ~30 giây; `body_raw` = chuỗi JSON nguyên văn (ASCII, ≤ 4096 byte) `{uptime, rssi?, ip?, fw_version, nodes: [{device_id, online, rssi, last_seen, fw_version}]}`; `hmac` = HMAC(secret gateway, `v2\|hb\|<gw>\|<ts>\|<ctr>\|<sha256_hex(body_raw)>`). Kiểm theo thứ tự: gateway active, `home_id` topic = nhà của gateway, `ts` ±300 giây, chữ ký, `ctr` trong khoảng (≤ now + 1 ngày) rồi chiếm nguyên tử trên `devices.last_ctr` của dòng gateway (phát lại bị bỏ), sau cùng mới parse `body_raw`. Hợp lệ → `last_seen` gateway + node `online: true`; thiết bị vừa online → WS `device_state`; đồng thời chạy phát hiện nghi nhân bản (mục 3). Sai → bỏ + log cảnh báo, không tăng `fail_count`. Dạng cũ (không `v`, chữ ký `<gateway_id>:<ts>`) chỉ nhận khi `DEVICE_HMAC_V1=true` | `modules/devices/features/gateway-heartbeat/` |
-| `home/<home_id>/gateway/<gw>/device/<dev>/camera/event` | GW → Server | 1 | `{"v":2, type: "motion", ts, snapshot_id?, hmac}`; `hmac` = HMAC(secret gateway, `v2\|evt\|<gw>\|<dev>\|<type>\|<ts>\|<snapshot_id hoặc rỗng>`). Hợp lệ → thông báo `CAMERA_MOTION` (OWNER/CONTROLLER/VIEWER, chống lặp 60 giây/camera). Dạng cũ (không `v`, chữ ký `<dev>:motion:<ts>`) chỉ nhận khi `DEVICE_HMAC_V1=true` | `modules/camera/features/camera-event/` |
+| `home/<home_id>/gateway/<gw>/device/<dev>/camera/event` | GW → Server | 1 | `{"v":2, type: "motion", ts, snapshot_id?, hmac}`; `hmac` = HMAC(secret gateway, `v2\|evt\|<gw>\|<dev>\|<type>\|<ts>\|<snapshot_id hoặc rỗng>`). Hợp lệ → thông báo `CAMERA_MOTION` (OWNER/MEMBER, chống lặp 60 giây/camera). Dạng cũ (không `v`, chữ ký `<dev>:motion:<ts>`) chỉ nhận khi `DEVICE_HMAC_V1=true` | `modules/camera/features/camera-event/` |
 
 Ghi chú: firmware Gateway S3 bản sơ bộ (`firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting`, **chưa chạy trên board**) đã publish `gateway/+/data`, subscribe `.../device/+/command`, `.../command`, `.../ota/command` (wildcard `home/+`), kiểm HMAC + ts, chuyển lệnh xuống node qua ESP-NOW và gửi `.../command/ack`; `ota/command` mới kiểm chữ ký rồi log, `factory_reset` chưa làm. Firmware Arduino cũ `firmware/gateway-node` đã gỡ.
 

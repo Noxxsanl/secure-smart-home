@@ -1,5 +1,5 @@
 // Chuỗi số đo của một thiết bị (CONTRACT §4.2 khách, §5 Devices console). Cùng use case trên hai kênh:
-//   - khách: requireDeviceAccess "view" (404/403, GUEST chỉ thiết bị được cấp);
+//   - khách: requireDeviceAccess "view" (404 nhà không thuộc quyền / 403);
 //   - console: ADMIN/OPERATOR, Operator trên nhà đã claim cần grant còn hạn + ghi audit "đã xem số liệu" (FR-9.6).
 import type { RequestMeta } from "../../../../core/http/request-meta";
 import type { AuthContext } from "../../../../core/auth/auth-context";

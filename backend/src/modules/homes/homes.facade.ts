@@ -4,12 +4,11 @@
 // Phân quyền theo nhà (RBAC tầng 2, invariant 6) + quyền của Operator (FR-9.6)
 export {
   auditOperatorHomeViewed,
-  getEffectiveMemberAccess,
   requireHomeMember,
   requireOperatorHomeAccess,
 } from "./domain/access-policy";
 export { requireRoomAccess } from "./domain/room-access";
-export { assertHomeWritable, canControlDevice, canEditRule, canViewDevice } from "./domain/permissions";
+export { assertHomeWritable, canControlDevice, canEditRule } from "./domain/permissions";
 export { canSeeCustomerData, loadStaffScope } from "./domain/staff-scope";
 export { listEffectiveHomeIds, listEffectiveMemberUserIds } from "./infrastructure/access.repository";
 

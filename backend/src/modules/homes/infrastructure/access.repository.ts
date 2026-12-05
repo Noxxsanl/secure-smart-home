@@ -1,19 +1,19 @@
-// SQL của lớp phân quyền: thành viên hiệu lực, grant của Operator (thiết bị GUEST: access.read-model.ts).
-// "Thành viên hiệu lực" = user_id đã gán VÀ (expires_at IS NULL OR expires_at > NOW()) — GUEST hết
-// hạn coi như không phải thành viên (→ 404). Lời mời đang chờ (user_id NULL) không bao giờ khớp.
+// SQL của lớp phân quyền: thành viên hiệu lực, grant của Operator.
+// "Thành viên hiệu lực" = dòng smart_home_members có user_id đã gán (không còn hạn truy cập). Lời mời đang
+// chờ (user_id NULL) không bao giờ khớp.
 import pool from "../../../infrastructure/database/pool";
 import { placeholders, queryOne, queryRows, type Queryable, type SqlParam } from "../../../infrastructure/database/db";
 import type { MemberRole } from "../../../shared/types/domain";
 import type { MemberRow, OperatorGrantRow } from "../domain/access.types";
 
 const MEMBER_COLUMNS = `m.id, m.home_id, m.user_id, m.member_role, m.display_name, m.invite_email,
-  m.invite_expires_at, m.invited_by, m.expires_at, m.accepted_at, m.created_at`;
+  m.invite_expires_at, m.invited_by, m.accepted_at, m.created_at`;
 
 export async function findEffectiveMember(homeId: number, userId: number, db: Queryable = pool): Promise<MemberRow | null> {
   return queryOne<MemberRow>(
     `SELECT ${MEMBER_COLUMNS}
        FROM smart_home_members m
-      WHERE m.home_id = ? AND m.user_id = ? AND (m.expires_at IS NULL OR m.expires_at > NOW())`,
+      WHERE m.home_id = ? AND m.user_id = ?`,
     [homeId, userId],
     db
   );
@@ -35,7 +35,7 @@ export async function listEffectiveMemberUserIds(
   const rows = await queryRows<{ user_id: number }>(
     `SELECT m.user_id
        FROM smart_home_members m
-      WHERE m.home_id = ? AND m.user_id IS NOT NULL AND (m.expires_at IS NULL OR m.expires_at > NOW()) ${roleFilter}
+      WHERE m.home_id = ? AND m.user_id IS NOT NULL ${roleFilter}
       ORDER BY m.user_id`,
     params,
     db
@@ -48,7 +48,7 @@ export async function listEffectiveHomeIds(userId: number, db: Queryable = pool)
   const rows = await queryRows<{ home_id: number }>(
     `SELECT m.home_id
        FROM smart_home_members m
-      WHERE m.user_id = ? AND (m.expires_at IS NULL OR m.expires_at > NOW())
+      WHERE m.user_id = ?
       ORDER BY m.home_id`,
     [userId],
     db

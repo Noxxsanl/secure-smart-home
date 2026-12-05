@@ -1,4 +1,4 @@
-// Xoá rule (FR-7.2): OWNER mọi rule, CONTROLLER chỉ rule của mình (kiểm ở loadEditableRule).
+// Xoá rule (FR-7.2): OWNER mọi rule, MEMBER chỉ rule của mình (kiểm ở loadEditableRule).
 import type { AuthContext } from "../../../../core/auth/auth-context";
 import type { RequestMeta } from "../../../../core/http/request-meta";
 import { logEvent } from "../../../audit";

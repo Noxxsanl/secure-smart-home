@@ -286,6 +286,8 @@ giờ theo nhà (`home_time_test.dart`), mã claim, câu lỗi, mô tả quy t�
 **Chưa có**: chạy trên máy thật; push notification khi app đóng (FCM/APNs); tự đặt lại mật khẩu; `go_router` (đang dùng
 `Navigator` + route có tên).
 
+**Lệch với backend/web (2026-12-04).** Backend/web đổi sang 2 role trong nhà (OWNER/MEMBER) ngày 2026-12-04; mobile chưa theo (chưa sửa code `mobile/`; các mục trên vẫn mô tả mô hình 4 role cũ): `HomeRole.fromApi("MEMBER")` rơi về guest nên ẩn điều khiển, màn mời còn gửi role CONTROLLER/VIEWER/GUEST → 400, sửa thành viên gọi `PATCH /members/:id` đã bỏ → 404. Chế độ mock không ảnh hưởng.
+
 ## 13. Câu hỏi dễ gặp
 
 | Câu hỏi | Trả lời |

@@ -297,7 +297,7 @@ không phải lớp bảo mật — backend kiểm JWT ở mọi `/api/**`.
 2. Tổng quan: thẻ trạng thái, "Điều khiển nhanh", lưới phòng; camera (ảnh mới nhất, xem trực tiếp).
 3. Điều khiển: bấm công tắc (lạc quan), đặt nhiệt độ điều hoà, học mã IR.
 4. Hẹn giờ một lần, tạo luật tự động, chấp nhận/bỏ gợi ý thói quen.
-5. Mời thành viên (CONTROLLER/VIEWER/GUEST có hạn + danh sách thiết bị).
+5. Mời thành viên (nhập email + tên; người được mời luôn là Thành viên).
 6. Trợ lý AI: nói/gõ "tắt đèn phòng khách lúc 10 giờ tối" → đã làm / đã hẹn / cần xác nhận.
 
 ---
@@ -680,7 +680,7 @@ Operator trên nhà đã claim mà chưa có grant: các tab dữ liệu khách 
 | Trang | Nội dung |
 |---|---|
 | `/home` | KPI (thiết bị online, đang bật, cảnh báo chưa xử lý, số phòng), Điều khiển nhanh, lưới phòng, đổi tên nhà |
-| `/members` | Danh sách thành viên, mời (email/mã người dùng, role, GUEST: hạn ≤ 30 ngày + chọn thiết bị — `GuestAccessFields`), sửa role, xoá, rời nhà; lời mời của tôi |
+| `/members` | Danh sách thành viên, mời (email + tên hiển thị; người được mời luôn là Thành viên — `InviteMemberForm`), xoá, rời nhà; lời mời của tôi. Role trong nhà chỉ còn OWNER ("Chủ nhà") / MEMBER ("Thành viên") từ 2026-12-04: không còn chọn role, hạn truy cập hay thiết bị, không còn sửa role |
 | `/claim` | Nhập mã kích hoạt / dán nội dung QR |
 | `/profile` | Thông tin cá nhân, đổi mật khẩu (tăng `token_version` → đăng xuất nơi khác) |
 | `/schedules` | Hẹn giờ một lần: sắp chạy / đã chạy, tạo, huỷ; giờ theo múi giờ nhà; lịch của Trợ lý có huy hiệu |

@@ -1,4 +1,4 @@
-// Danh sách rule của nhà (FR-7.1). Quyền xem = view_automation (GUEST 403).
+// Danh sách rule của nhà (FR-7.1). Quyền xem = view_automation (mọi thành viên).
 import type { AuthContext } from "../../../../core/auth/auth-context";
 import { requireHomeMember } from "../../../homes";
 import type { AutomationRule } from "../../domain/automation.types";

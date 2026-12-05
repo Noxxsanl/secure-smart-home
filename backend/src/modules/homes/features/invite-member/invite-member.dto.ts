@@ -4,7 +4,5 @@ import type { MemberRole } from "../../../../shared/types/domain";
 export interface InviteInput {
   email: string;
   name: string;
-  role: Exclude<MemberRole, "OWNER">;
-  expiresAt: Date | null;
-  deviceIds: number[];
+  role: MemberRole;
 }

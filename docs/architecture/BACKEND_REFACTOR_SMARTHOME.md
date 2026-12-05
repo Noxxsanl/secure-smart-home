@@ -47,7 +47,7 @@
 | Khía cạnh | Hiện trạng |
 |---|---|
 | Kiểu kiến trúc | *Modular monolith*: 1 tiến trình Node.js 20, Express 5, TypeScript strict. 18 thư mục module (17 khai trong `APP_MODULES` + `realtime` gắn ở `main.ts`); mỗi module chia thành *feature* (một ca sử dụng). Luật phụ thuộc kiểm tự động bằng `npm run check:arch` |
-| Dữ liệu | PostgreSQL 16 qua driver `pg`, SQL viết tay (không ORM), 31 bảng + 1 view, session ép UTC. Baseline `infra/postgres/migrations/001_schema.sql` + mảng migration append-only `migrate.ts` |
+| Dữ liệu | PostgreSQL 16 qua driver `pg`, SQL viết tay (không ORM), 30 bảng + 1 view, session ép UTC. Baseline `infra/postgres/migrations/001_schema.sql` + mảng migration append-only `migrate.ts` |
 | Kênh API | 5 kênh theo cách xác thực: `/api/device` (HMAC v2), `/api/dashboard` (cookie Admin/Operator), `/api/portal` (cookie khách web), `/api/mobile` (Bearer + refresh token), `/api/service` (token dịch vụ cho AI Agent). Cộng route legacy của Prototype cho kịch bản tấn công demo |
 | Realtime | WebSocket `/api/mobile/ws` (sự kiện cho app); camera trực tiếp `/api/portal|mobile/cameras/:id/live` nhận khung từ uplink gateway `/api/device/camera/live` |
 | Thiết bị | 1 broker Mosquitto chỉ TLS 8883, mTLS bắt buộc, ACL theo CN chứng chỉ; backend giữ **4 kết nối tách quyền**. Số đo ký 2 lớp (Node + Gateway, chữ ký v2) + bộ đếm chống phát lại; HTTP và MQTT dùng chung một hàm xác thực |
@@ -86,7 +86,7 @@ flowchart LR
 | WebSocket | `ws` 8 | realtime Mobile, camera trực tiếp |
 | Xác thực | `jsonwebtoken` 9 (HS256), `bcrypt` 5 (cost 12) | JWT phiên, băm mật khẩu |
 | Khác | `dotenv`, `uuid` | biến môi trường, `command_id`/`event_id` |
-| Kiểm tra | `node:test` (85 test đơn vị), `tools/check-architecture.mjs` | chữ ký v2, mã hoá secret, envelope, heartbeat, clone detector, luật "lệnh rõ" của Trợ lý; luật kiến trúc |
+| Kiểm tra | `node:test` (113 test đơn vị), `tools/check-architecture.mjs` | chữ ký v2, mã hoá secret, envelope, heartbeat, clone detector, luật "lệnh rõ" của Trợ lý, quyền theo role trong nhà; luật kiến trúc |
 
 Không dùng NestJS, ORM hay DI container: `app.module.ts` + interface `AppModule` thay `@Module`, `eventBus` thay
 `@nestjs/event-emitter`, script `check:arch` thay dependency-cruiser (lý do ở [DESIGN_PATTERNS](../DESIGN_PATTERNS.md) §7).
@@ -229,7 +229,7 @@ Worker MQTT tự kết nối lại sau 5 s khi broker rớt. Mọi worker chạy
 |---|---|---|
 | `npx tsc --noEmit` | Kiểu TypeScript strict | Có (job backend) |
 | `npm run check:arch` | Luật L1–L4, T1–T3, C1 (§3); bảng mới thiếu chủ trong `TABLE_OWNERS` → lỗi | Có |
-| `npm test` | 85 test `node:test`: chữ ký v2 (đối chiếu vector với firmware), `secret-box`, parse envelope, heartbeat, clone detector, khoá rate limit, luật "lệnh rõ" của Trợ lý | Có |
+| `npm test` | 113 test `node:test`: chữ ký v2 (đối chiếu vector với firmware), `secret-box`, parse envelope, heartbeat, clone detector, khoá rate limit, luật "lệnh rõ" của Trợ lý, quyền theo role trong nhà | Có |
 | `tests/security/*.sh` | Kịch bản tấn công (giả chữ ký, phát lại, ACL, TLS) — cần stack đang chạy | Không |
 
 **Chưa có**: test tích hợp với DB, test API end-to-end tự động.
@@ -244,7 +244,7 @@ Worker MQTT tự kết nối lại sau 5 s khi broker rớt. Mọi worker chạy
 | Open/Closed | Thêm kênh/feature chỉ khai trong `<m>.module.ts`; thêm loại tải: cột `appliance` + bảng hành động | Loại tải/hành động vẫn là CHECK constraint + hằng TS, chưa là bảng danh mục |
 | Dependency Inversion | Port `SnapshotStore` (đĩa ↔ object storage), `GatewaySigner` (không lộ secret) | DB và MQTT client là module cụ thể |
 | Mở rộng ngang | — | Sổ ack, phiên camera, kết nối WS, rate limit trong RAM → **1 instance** (§19) |
-| Khả năng kiểm thử | 85 test thuần cho phần nhạy cảm nhất | Không có test tích hợp DB |
+| Khả năng kiểm thử | 113 test thuần cho phần nhạy cảm nhất | Không có test tích hợp DB |
 
 ---
 
@@ -256,7 +256,7 @@ Bản review 2026-10 liệt kê 22 vấn đề của backend Prototype. Trạng 
 |---|---|---|---|
 | 1 | `GET /api/device/sensors` trả `secret_key` của mọi node cho mọi gateway | **Đã xử lý** (2026-11-16) | Endpoint đã gỡ (`devices/devices.module.ts`); Gateway không còn giữ secret Node, chữ ký Node chỉ backend kiểm |
 | 2 | Không có domain Customer/SmartHome/Room | **Đã xử lý** | Module `identity` (`customers`), `homes` (`smart_homes`, `rooms`, thành viên, mã kích hoạt) |
-| 3 | RBAC 2 role, Operator ngang Admin trên mọi nhà | **Một phần** | Route V2: role `user` + 4 role trong nhà + grant Operator có hạn (`operator_home_access`, `loadStaffScope`). Route legacy `/api/devices…` vẫn chỉ kiểm "là nhân viên" (V-01, §17) |
+| 3 | RBAC 2 role, Operator ngang Admin trên mọi nhà | **Một phần** | Route V2: role `user` + 2 role trong nhà (OWNER/MEMBER, đổi 2026-12-04) + grant Operator có hạn (`operator_home_access`, `loadStaffScope`). Route legacy `/api/devices…` vẫn chỉ kiểm "là nhân viên" (V-01, §17) |
 | 4 | Không có lớp Service/Repository | **Đã xử lý** | Module → feature (controller → handler → repository), kiểm bằng `check:arch` |
 | 5 | Xác thực ingest chép ở 2 nơi (HTTP, MQTT) | **Đã xử lý** | Cả hai gọi `telemetry/domain/ingest-auth.ts` (`authenticateTelemetry`), chỉ khác tham số `source` |
 | 6 | `secret_key` lưu dạng rõ | **Đã xử lý** | AES-256-GCM `enc1:…` (`devices/domain/secret-box.ts`), AAD gắn `device_id`; production bắt buộc `DEVICE_SECRET_KEY`. **Chưa làm**: KMS/Vault, xoay khoá chủ |
@@ -445,7 +445,7 @@ gắn với node theo tiền tố UID; relay không tự ký — lệnh ký bằ
 | Domain | Module | Bảng sở hữu | Ranh giới |
 |---|---|---|---|
 | Danh tính | `identity` | `users`, `customers`, `refresh_tokens` | Không biết về nhà; chỉ danh tính, phiên, hồ sơ, nhân viên |
-| Nhà & quyền | `homes` | `smart_homes`, `rooms`, `smart_home_members`, `member_device_access`, `operator_home_access`, `activation_tokens`, `activation_logs` | Nguồn sự thật "ai làm được gì ở nhà nào"; claim; đăng ký gateway |
+| Nhà & quyền | `homes` | `smart_homes`, `rooms`, `smart_home_members`, `operator_home_access`, `activation_tokens`, `activation_logs` | Nguồn sự thật "ai làm được gì ở nhà nào"; claim; đăng ký gateway |
 | Thiết bị | `devices` | `devices`, `device_tokens` | Sổ thiết bị, secret, bộ đếm chống phát lại, online/offline, heartbeat |
 | Số đo | `telemetry` | `sensor_data`, `telemetry_history` | Ingest + lưu + rollup; không quyết định quyền |
 | Camera | `camera` | `camera_snapshots` (+ file JPEG trên đĩa) | Ảnh, sự kiện chuyển động, relay khung trực tiếp |
@@ -602,19 +602,20 @@ Operator lấy grant theo 2 cách: Admin cấp (`POST /operator-access`) hoặc 
 
 ### 8.2. Tầng 2 — role trong nhà quyết định hành động (`homes/domain/permissions.ts`)
 
-| Quyền | OWNER | CONTROLLER | VIEWER | GUEST |
-|---|:-:|:-:|:-:|:-:|
-| `view` — xem nhà, phòng, thiết bị, số đo, thông báo | ✓ | ✓ | ✓ | ✓ (chỉ thiết bị được cấp) |
-| `control_device` — điều khiển, hẹn giờ | ✓ | ✓ | | ✓ (chỉ thiết bị được cấp) |
-| `rename` — đổi tên nhà/phòng/thiết bị | ✓ | ✓ | | |
-| `view_automation` | ✓ | ✓ | ✓ | |
-| `create_automation` | ✓ | ✓ | | |
-| `manage_any_rule` — sửa luật người khác tạo | ✓ | | | |
-| `manage_members` — mời, đổi role, xoá | ✓ | | | |
-| `leave` — rời nhà | | ✓ | ✓ | ✓ |
+| Quyền | OWNER | MEMBER |
+|---|:-:|:-:|
+| `view` — xem nhà, phòng, thiết bị, số đo, thông báo | ✓ | ✓ |
+| `control_device` — điều khiển, hẹn giờ | ✓ | ✓ |
+| `rename` — đổi tên nhà/phòng/thiết bị | ✓ | ✓ |
+| `view_automation` | ✓ | ✓ |
+| `create_automation` | ✓ | ✓ |
+| `manage_any_rule` — sửa luật người khác tạo | ✓ | |
+| `manage_members` — mời, xoá | ✓ | |
+| `leave` — rời nhà | | ✓ |
 
-- GUEST bắt buộc có hạn ≤ 30 ngày và danh sách thiết bị (`member_device_access`); CONTROLLER chỉ sửa luật do mình tạo.
-- Xem camera trực tiếp: OWNER/CONTROLLER/VIEWER (GUEST không).
+- Đổi 2026-12-04: trước có 4 role (CONTROLLER/VIEWER/GUEST); nay MEMBER = quyền của CONTROLLER cũ. Không còn hạn truy cập thành viên, không còn danh sách thiết bị riêng (bảng `member_device_access` đã xoá): MEMBER thấy mọi thiết bị/phòng của nhà. MEMBER chỉ sửa/xoá luật do mình tạo.
+- Xem camera trực tiếp và ảnh camera: OWNER và MEMBER.
+- Mời thành viên chỉ tạo được `MEMBER` (body có `role` khác → 400); OWNER chỉ có khi claim nhà / Admin gán chủ.
 - Web/mobile có bản sao ma trận chỉ để **ẩn nút**; backend mới cưỡng chế.
 
 ### 8.3. Cơ chế thực thi
@@ -627,16 +628,13 @@ flowchart TB
   M -- "không" --> N404
   M -- "có" --> P{"Role có quyền cần?"}
   P -- "không" --> F403["403"]
-  P -- "có" --> G{"GUEST: thiết bị trong danh sách?"}
-  G -- "không" --> N404
-  G -- "có / không phải GUEST" --> W{"Thao tác ghi và nhà suspended?"}
+  P -- "có" --> W{"Thao tác ghi và nhà suspended?"}
   W -- "có" --> C409["409 HOME_SUSPENDED"]
   W -- "không" --> OK["Cho phép"]
 ```
 
 - **404 khi không thuộc quyền, 403 khi đúng thành viên nhưng thiếu quyền** (bất biến 6) — kẻ đoán id không phân biệt được
   "không tồn tại" với "của người khác" (chống IDOR, chống dò số lượng nhà).
-- GUEST xem thiết bị ngoài danh sách → 404 (không lộ thiết bị đó tồn tại).
 - Mọi đường điều khiển — bấm tay, automation, hẹn giờ, Trợ lý AI — đều gọi `requireDeviceAccess(..., "control_device")`
   trước `sendDeviceCommand`. Lịch hẹn kiểm lại quyền **người tạo** lúc chạy (mất quyền → `cancelled ACCESS_REVOKED`).
 - Hàm: `homes/domain/access-policy.ts` (`requireHomeMember`, `requireRoomAccess`, `assertHomeWritable`),
@@ -726,7 +724,7 @@ Router `/auth` của mỗi kênh luôn mount **trước** guard của kênh (n�
 | GET | `/homes/:homeId/overview` | homes · get-home-overview (phòng, thiết bị, trạng thái) | `view` |
 | PATCH | `/homes/:homeId` · GET/PATCH `/rooms/:roomId` | homes · update-home, get-room, rename-room | `rename` (ghi) |
 | GET · POST | `/homes/:homeId/members`, `/homes/:homeId/members/invite` | homes · list/invite-member | `manage_members` (mời) |
-| PATCH · DELETE | `/members/:memberId` | homes · update/remove-member | `manage_members` |
+| DELETE | `/members/:memberId` | homes · remove-member | `manage_members` (`PATCH` đã bỏ 2026-12-04) |
 | POST | `/homes/:homeId/leave` | homes · leave-home | `leave` |
 | GET · POST | `/invitations`, `/invitations/:id/accept`, `/invitations/:id/decline` | homes | người được mời |
 | POST | `/claim` | homes · claim-home | khách bất kỳ (giới hạn sai) |
@@ -926,7 +924,7 @@ Ba cơ chế, cùng thực thi qua `sendDeviceCommand` (không có đường vò
 | Là gì | Luật lặp: theo giờ + thứ, hoặc theo ngưỡng cảm biến | "lúc 20:00" / "sau 30 phút" / `day_offset` 0–6, tối đa 7 ngày | Hệ thống thấy thói quen → **đề xuất** tạo luật |
 | Worker | 30 s (luật giờ) + sự kiện `telemetry` (luật ngưỡng) | 5 s | 6 h |
 | Bảng | `automation_rules`, `automation_history` | `scheduled_actions` | `recommendation_history`, `user_feedback` |
-| Ai tạo | OWNER/CONTROLLER | OWNER/CONTROLLER/GUEST (thiết bị được cấp); Trợ lý AI (origin `ai_agent`) | Job; người dùng chấp nhận → thành luật `origin = ai_suggested` |
+| Ai tạo | OWNER/MEMBER | OWNER/MEMBER; Trợ lý AI (origin `ai_agent`) | Job; người dùng chấp nhận → thành luật `origin = ai_suggested` |
 
 ### 12.1. Luật tự động hoá
 
@@ -955,7 +953,7 @@ Ba cơ chế, cùng thực thi qua `sendDeviceCommand` (không có đường vò
 |---|---|
 | Quá hạn > 5 phút (backend tắt qua giờ) | `missed` — **không chạy bù**, báo người tạo |
 | Thiết bị đã xoá / không còn thuộc nhà | `failed NO_DEVICE` |
-| Người tạo mất quyền (bị gỡ, khoá, GUEST hết hạn) | `cancelled ACCESS_REVOKED` (kiểm lại bằng `requireDeviceAccess`) |
+| Người tạo mất quyền (bị gỡ khỏi nhà, khoá) | `cancelled ACCESS_REVOKED` (kiểm lại bằng `requireDeviceAccess`) |
 | Thiết bị đã ở trạng thái đích | `skipped ALREADY_IN_STATE` |
 | Còn lại | `sendDeviceCommand` → `done` / `failed` |
 

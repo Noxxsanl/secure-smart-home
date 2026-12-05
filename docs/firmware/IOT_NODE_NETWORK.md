@@ -344,7 +344,7 @@ sequenceDiagram
   participant G as Gateway S3
   participant C as ESP32-CAM
   V->>S: WS /api/portal|mobile/cameras/:id/live (cookie + Origin / khung auth Bearer)
-  S->>S: kiểm role trong nhà (OWNER/CONTROLLER/VIEWER), tạo session_id
+  S->>S: kiểm role trong nhà (OWNER/MEMBER), tạo session_id
   S->>G: MQTT …/device/<cam>/command {command_id = session_id, action: "live_start"}
   G->>C: GET /stream (v2|cam-stream) nếu chưa kéo
   G->>S: WSS /api/device/camera/live (HMAC gateway + session_id)
@@ -363,7 +363,7 @@ sequenceDiagram
 | Endpoint Web user | WS `/api/portal/cameras/:deviceId/live`, cookie `sh_user` + kiểm `Origin` (chống CSWSH) — **có** |
 | Endpoint Mobile | WS `/api/mobile/cameras/:deviceId/live`, khung `auth` đầu tiên mang access token — **có** (2026-11-16) |
 | Phiên | Backend làm chủ (RAM): người xem đầu → `live_start` (Gateway không ack); người xem cuối rời → 10 s → `live_stop`. Chưa có uplink sau 10 s → gửi lại `live_start`; 20 s → `camera_unavailable` (đóng 4408). Người xem chậm (> 256 KB đệm) → bỏ khung |
-| Ai được xem | OWNER, CONTROLLER, VIEWER. Không GUEST, không Admin/Operator (quyền riêng tư; không có endpoint live cho console). Camera mô phỏng → 4501 |
+| Ai được xem | OWNER, MEMBER. Không Admin/Operator (quyền riêng tư; không có endpoint live cho console). Camera mô phỏng → 4501 |
 | Trên LCD | Nhãn "Đang được xem từ xa"; một luồng camera cho cả LCD và relay; chỉ giải nén khi LCD đang xem |
 | Không lưu | Không ghi luồng xuống đĩa (ghi hình ngoài phạm vi V2) |
 
@@ -514,7 +514,7 @@ Topic số đo vẫn là `gateway/<gw>/data`; đổi sang `home/<h>/gateway/<gw>
 | Q4 | Dùng DI/DO của Gateway (còi, tiếp điểm cửa có dây)? | Chưa dùng ở V2 |
 | Q5 | Thao tác trên màn hình Gateway cần mã PIN? | Không ở V2; thao tác tại chỗ được ghi gián tiếp qua số đo (`source = local`) |
 | Q6 | Xem từ xa ở V2? | **Đã làm** web + mobile; còn thử đầu-cuối |
-| Q7 | Ai được xem live camera | **Đã chốt**: OWNER, CONTROLLER, VIEWER |
+| Q7 | Ai được xem live camera | **Đã chốt**: OWNER, MEMBER (đổi 2026-12-04: trước là OWNER, CONTROLLER, VIEWER) |
 | Q8 | fps thực tế VGA trên S3 | Đo gốc 3,3 fps; sau tối ưu chưa ghi số đo → đo lại khi nạp bản v2 |
 | Q9 | Chặn phát lại lệnh GW → Node khi Node khởi động lại (cửa sổ 8 `seq`) | **Mở** (V-09): thêm bộ đếm đơn điệu NVS vào khung `CMD` hoặc ký lệnh bằng khoá Node |
 | Q10 | Hash nội dung ảnh trong `v2|cam-up` | **Mở** (V-10): camera tính sha256 lúc chụp, thêm vào chuỗi ký |

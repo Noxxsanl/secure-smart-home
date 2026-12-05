@@ -6,8 +6,8 @@
 //     không bao giờ nằm trong URL (URL hay bị log bởi proxy). Hợp lệ → { type:"auth_ok", user_id, home_ids }.
 //   - sai/thiếu/quá hạn 10 s, hoặc access token hết hạn giữa chừng → đóng với mã 4401 (client refresh rồi nối lại).
 //   - server ping 30 s; connection không trả pong sau 1 chu kỳ bị terminate.
-//   - sự kiện bus được lọc THEO TỪNG CONNECTION: chỉ nhà mà user là thành viên hiệu lực; GUEST chỉ thấy
-//     thiết bị được phép; `notification` chỉ tới đúng user_id.
+//   - sự kiện bus được lọc THEO TỪNG CONNECTION: chỉ nhà mà user là thành viên;
+//     `notification` chỉ tới đúng user_id.
 // Token và nội dung khung không bao giờ được log (invariant 2).
 import type { Application } from "express";
 import type { IncomingMessage, Server } from "http";
@@ -26,7 +26,6 @@ import {
   MAX_UNAUTH_PER_IP,
   PING_INTERVAL_MS,
   WS_PATH,
-  canSeeDevice,
   type Connection,
 } from "../../domain/ws-connection";
 import {
@@ -78,7 +77,7 @@ async function handleAuthFrame(conn: Connection, raw: string): Promise<void> {
     conn.expiryTimer = setTimeout(() => closeUnauthorized(conn, "TOKEN_EXPIRED"), remaining);
     conn.expiryTimer.unref();
 
-    send(conn, { type: "auth_ok", user_id: auth.userId, home_ids: [...conn.homes.keys()] });
+    send(conn, { type: "auth_ok", user_id: auth.userId, home_ids: [...conn.homes] });
   } catch {
     closeUnauthorized(conn, "INVALID_TOKEN");
   }
@@ -90,7 +89,7 @@ function onConnection(ws: WebSocket, ip: string): void {
     ip,
     tokenVersion: -1,
     userId: null,
-    homes: new Map(),
+    homes: new Set(),
     alive: true,
     authTimer: null,
     expiryTimer: null,
@@ -148,8 +147,7 @@ async function handleHomeChanged(event: HomeChangedEvent): Promise<void> {
 function attachBusListeners(): void {
   eventBus.on("device_state", (event) => {
     for (const conn of authedConnections()) {
-      const scope = conn.homes.get(event.home_id);
-      if (scope && canSeeDevice(scope, event.device.id)) {
+      if (conn.homes.has(event.home_id)) {
         send(conn, { type: "device_state", home_id: event.home_id, device: event.device });
       }
     }
@@ -157,8 +155,7 @@ function attachBusListeners(): void {
 
   eventBus.on("telemetry", (event) => {
     for (const conn of authedConnections()) {
-      const scope = conn.homes.get(event.home_id);
-      if (scope && canSeeDevice(scope, event.device_id)) {
+      if (conn.homes.has(event.home_id)) {
         send(conn, {
           type: "telemetry",
           home_id: event.home_id,
@@ -171,10 +168,9 @@ function attachBusListeners(): void {
   });
 
   eventBus.on("camera_snapshot", (event) => {
-    // Cùng bộ lọc với telemetry: GUEST chỉ nhận khi camera nằm trong thiết bị được cấp
+    // Cùng bộ lọc với telemetry: chỉ connection của thành viên nhà đó
     for (const conn of authedConnections()) {
-      const scope = conn.homes.get(event.home_id);
-      if (scope && canSeeDevice(scope, event.device_id)) {
+      if (conn.homes.has(event.home_id)) {
         send(conn, {
           type: "camera_snapshot",
           home_id: event.home_id,
@@ -247,7 +243,7 @@ export function attachWsHub(server: Server, app: Application, upgrades: UpgradeR
   }, PING_INTERVAL_MS);
   pingTimer.unref();
 
-  // Làm mới định kỳ: GUEST hết hạn, thay đổi thành viên mà không phát bus (vd sửa trực tiếp DB);
+  // Làm mới định kỳ: thay đổi thành viên mà không phát bus (vd sửa trực tiếp DB);
   // đồng thời đóng 4401 khi tài khoản bị khoá hoặc token_version đổi (đổi mật khẩu/đăng xuất) — nếu không
   // access token đã cấp vẫn giữ socket tới 15 phút.
   const refreshTimer = setInterval(() => {

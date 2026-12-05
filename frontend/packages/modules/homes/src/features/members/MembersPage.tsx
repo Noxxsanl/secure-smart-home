@@ -2,22 +2,20 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut, Mail, Pencil, Trash2, Users } from "lucide-react";
+import { LogOut, Mail, Trash2, Users } from "lucide-react";
 import { ConfirmDialog, EmptyState, Skeleton, useToast, ErrorPanel } from "@shh/ui";
 import {
-  errorStatus, exactly, useRevalidate, homesKey, overviewKey, notificationsPrefix, useHomeOverview, portalErrorMessage,
+  errorStatus, exactly, useRevalidate, homesKey, overviewKey, notificationsPrefix, portalErrorMessage,
 } from "@shh/api-client/portal";
-import { inviteMember, leaveHome, membersKey, removeMember, updateMember, useMembers } from "../../api/members.api";
-import type { InviteMemberInput, MyHome, PortalMember, UpdateMemberInput } from "@shh/api-client/portal";
+import { inviteMember, leaveHome, membersKey, removeMember, useMembers } from "../../api/members.api";
+import type { InviteMemberInput, MyHome, PortalMember } from "@shh/api-client/portal";
 import { formatDate } from "@shh/utils";
 import { MEMBER_ROLE_LABELS, permissionsFor, ROLE_HINTS, HomeGate, useCurrentHome } from "@shh/auth";
-import EditMemberDialog from "./EditMemberDialog";
 import InviteMemberForm from "./InviteMemberForm";
 
-// Thông điệp riêng cho các lỗi của luồng mời / sửa thành viên (CONTRACT §4.2).
+// Thông điệp riêng cho các lỗi của luồng mời / xoá thành viên.
 const MEMBER_ERRORS: Record<string, string> = {
-  INVALID_INPUT:
-    "Thông tin chưa hợp lệ. Kiểm tra email; với vai trò Khách cần chọn hạn truy cập tối đa 30 ngày và ít nhất một thiết bị của nhà.",
+  INVALID_INPUT: "Thông tin chưa hợp lệ. Kiểm tra lại tên và email người được mời (VD: ten@example.com).",
   FORBIDDEN: "Chỉ chủ nhà (Owner) mới quản lý được thành viên.",
   NOT_FOUND: "Thành viên hoặc lời mời này không còn tồn tại. Danh sách sẽ được làm mới.",
 };
@@ -28,20 +26,13 @@ function rank(m: PortalMember): number {
   return m.pending ? 2 : 1;
 }
 
-function memberSubtitle(m: PortalMember, deviceNames: Map<number, string>): React.ReactNode {
+function memberSubtitle(m: PortalMember): React.ReactNode {
   if (m.pending) {
     return (
       <span className="inline-flex items-center gap-1">
         <Mail className="h-3 w-3" /> Chờ chấp nhận · lời mời hết hạn {formatDate(m.invite_expires_at)}
       </span>
     );
-  }
-  if (m.role === "GUEST") {
-    // Chỉ OWNER thấy danh sách thiết bị được cấp; người khác có thể nhận mảng rỗng.
-    const ids = m.guest_device_ids ?? [];
-    const names = ids.map((id) => deviceNames.get(id)).filter((n): n is string => Boolean(n));
-    const devices = m.guest_device_ids ? ` · ${ids.length} thiết bị${names.length > 0 ? `: ${names.join(", ")}` : ""}` : "";
-    return `Quyền khách đến ${formatDate(m.expires_at)}${devices}`;
   }
   return ROLE_HINTS[m.role];
 }
@@ -59,14 +50,8 @@ function Members({ myHome, invitationsSlot }: { myHome: MyHome } & MembersPagePr
   const homeId = myHome.home.id;
   const perms = permissionsFor(myHome.role);
   const { data: members, error, mutate } = useMembers(homeId);
-  // Danh sách thiết bị để chọn / hiện tên thiết bị của Khách — dùng chung cache với Tổng quan, không polling riêng.
-  const { data: overview } = useHomeOverview(homeId, 0);
-  const [toEdit, setToEdit] = useState<PortalMember | null>(null);
   const [toRemove, setToRemove] = useState<PortalMember | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
-
-  const devices = (overview?.devices ?? []).filter((d) => d.category !== "gateway");
-  const deviceNames = new Map(devices.map((d) => [d.id, d.device_name]));
 
   /** Chạy một thao tác ghi rồi làm mới danh sách; trả về thông điệp lỗi hoặc null khi thành công. */
   async function run(action: () => Promise<unknown>, success: string): Promise<string | null> {
@@ -85,12 +70,6 @@ function Members({ myHome, invitationsSlot }: { myHome: MyHome } & MembersPagePr
 
   const invite = (input: InviteMemberInput) =>
     run(() => inviteMember(homeId, input), `Đã gửi lời mời tới ${input.email}. Lời mời có hiệu lực 7 ngày.`);
-
-  async function save(member: PortalMember, input: UpdateMemberInput) {
-    const failure = await run(() => updateMember(member.id, input), `Đã cập nhật quyền của ${member.name}.`);
-    if (!failure) setToEdit(null);
-    return failure;
-  }
 
   async function remove(member: PortalMember) {
     const failure = await run(
@@ -124,7 +103,7 @@ function Members({ myHome, invitationsSlot }: { myHome: MyHome } & MembersPagePr
           <h1 className="text-lg font-semibold text-gray-900 dark:text-slate-100">Thành viên</h1>
           <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
             {perms.canManageMembers
-              ? "Bạn là chủ nhà — có thể mời, đổi vai trò hoặc xoá thành viên."
+              ? "Bạn là chủ nhà — có thể mời hoặc xoá thành viên."
               : `Bạn là ${MEMBER_ROLE_LABELS[myHome.role].toLowerCase()} của ${myHome.home.name}. Chỉ chủ nhà mới quản lý được thành viên.`}
           </p>
         </div>
@@ -138,7 +117,7 @@ function Members({ myHome, invitationsSlot }: { myHome: MyHome } & MembersPagePr
         )}
       </div>
 
-      {perms.canManageMembers && <InviteMemberForm devices={devices} onInvite={invite} />}
+      {perms.canManageMembers && <InviteMemberForm onInvite={invite} />}
 
       <div className="overflow-hidden rounded-md border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-slate-800">
         {!members ? (
@@ -162,7 +141,7 @@ function Members({ myHome, invitationsSlot }: { myHome: MyHome } & MembersPagePr
                     {m.is_me && <span className="ml-1.5 text-xs font-medium text-gray-400">(Bạn)</span>}
                   </p>
                   {m.email && <p className="text-xs text-gray-500 dark:text-slate-400">{m.email}</p>}
-                  <p className="text-xs text-gray-400 dark:text-slate-500">{memberSubtitle(m, deviceNames)}</p>
+                  <p className="text-xs text-gray-400 dark:text-slate-500">{memberSubtitle(m)}</p>
                 </div>
 
                 <span className="rounded bg-gray-100 dark:bg-slate-700 px-2 py-0.5 text-[11px] font-semibold text-gray-600 dark:text-slate-300">
@@ -171,14 +150,6 @@ function Members({ myHome, invitationsSlot }: { myHome: MyHome } & MembersPagePr
 
                 {perms.canManageMembers && m.role !== "OWNER" && (
                   <div className="flex gap-1">
-                    {!m.pending && (
-                      <button
-                        type="button" onClick={() => setToEdit(m)} aria-label={`Sửa quyền của ${m.name}`} title="Sửa vai trò / quyền"
-                        className="rounded p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:text-slate-500 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                    )}
                     <button
                       type="button" onClick={() => setToRemove(m)}
                       aria-label={m.pending ? `Huỷ lời mời gửi tới ${m.name}` : `Xoá ${m.name} khỏi nhà`}
@@ -194,16 +165,6 @@ function Members({ myHome, invitationsSlot }: { myHome: MyHome } & MembersPagePr
           </ul>
         )}
       </div>
-
-      {toEdit && (
-        <EditMemberDialog
-          key={toEdit.id}
-          member={toEdit}
-          devices={devices}
-          onClose={() => setToEdit(null)}
-          onSave={(input) => save(toEdit, input)}
-        />
-      )}
 
       <ConfirmDialog
         open={!!toRemove}

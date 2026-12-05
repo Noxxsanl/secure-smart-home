@@ -15,7 +15,7 @@ const schedulePrefix = `${PORTAL_API}/schedules`;
 // Lịch sắp chạy đổi nhanh (đến giờ là chạy) nên poll 10 s; lịch sử 30 s.
 const REFRESH_MS: Record<ScheduleScope, number> = { upcoming: 10_000, history: 30_000 };
 
-/** GET /homes/:id/schedules?scope= — GUEST chỉ thấy lịch do chính mình tạo. */
+/** GET /homes/:id/schedules?scope= — mọi thành viên thấy mọi lịch của nhà. */
 export function useSchedules(homeId: number | null, scope: ScheduleScope) {
   return useApi<ScheduleList>(homeId === null ? null : schedulesKey(homeId, scope), {
     refreshInterval: REFRESH_MS[scope],

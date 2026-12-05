@@ -365,19 +365,19 @@ Kết quả: agent chỉ làm được đúng những gì người dùng đó t�
 
 ### 7.1 Ma trận quyền (`homes/domain/permissions.ts`)
 
-| Quyền | OWNER | CONTROLLER | VIEWER | GUEST |
-|---|:-:|:-:|:-:|:-:|
-| `view` — xem nhà, phòng, thiết bị, số đo, thông báo | ✓ | ✓ | ✓ | ✓ (chỉ thiết bị được cấp) |
-| `control_device` — điều khiển | ✓ | ✓ | | ✓ (chỉ thiết bị được cấp) |
-| `rename` — đổi tên nhà/phòng/thiết bị | ✓ | ✓ | | |
-| `view_automation` | ✓ | ✓ | ✓ | |
-| `create_automation` | ✓ | ✓ | | |
-| `manage_any_rule` — sửa rule của người khác | ✓ | | | |
-| `manage_members` — mời/đổi vai trò/xoá | ✓ | | | |
-| `leave` — rời nhà | | ✓ | ✓ | ✓ |
+| Quyền | OWNER | MEMBER |
+|---|:-:|:-:|
+| `view` — xem nhà, phòng, thiết bị, số đo, thông báo | ✓ | ✓ |
+| `control_device` — điều khiển | ✓ | ✓ |
+| `rename` — đổi tên nhà/phòng/thiết bị | ✓ | ✓ |
+| `view_automation` | ✓ | ✓ |
+| `create_automation` | ✓ | ✓ |
+| `manage_any_rule` — sửa rule của người khác | ✓ | |
+| `manage_members` — mời/xoá | ✓ | |
+| `leave` — rời nhà | | ✓ |
 
-GUEST bắt buộc có hạn ≤ 30 ngày và danh sách thiết bị (`member_device_access`). CONTROLLER chỉ sửa được rule do chính
-mình tạo (`canEditRule`). Client (web/mobile) có bản sao ma trận này chỉ để **ẩn nút**; backend mới là nơi cưỡng chế.
+Chỉ còn 2 role từ 2026-12-04 (trước có CONTROLLER/VIEWER/GUEST; bảng `member_device_access` và cột `smart_home_members.expires_at` đã xoá): MEMBER thấy mọi thiết bị của nhà, không có hạn truy cập. MEMBER chỉ sửa được rule do chính
+mình tạo (`canEditRule`); mời thành viên chỉ tạo được `MEMBER` (`role` khác trong body → 400). Client (web/mobile) có bản sao ma trận này chỉ để **ẩn nút**; backend mới là nơi cưỡng chế.
 
 ### 7.2 Một hàm kiểm cho mọi endpoint thiết bị
 
@@ -386,15 +386,13 @@ export async function requireDeviceAccess(auth, deviceId, permission?) {
   const device = await getDeviceRow(deviceId);
   if (!device || device.home_id === null || device.device_type === "gateway") throw notFound("Device not found");
   const access = await requireHomeMember(auth, device.home_id, permission);
-  if (!canViewDevice(access, device.id)) throw notFound("Device not found");   // GUEST không được cấp thiết bị này
   return { device, access };
 }
 ```
 
 - **404 khi không thuộc quyền** (bất biến 6): người lạ đoán id thiết bị/nhà không phân biệt được "không tồn tại" với
   "của người khác" → không dò được hệ thống có bao nhiêu nhà, id nào hợp lệ (chống IDOR).
-- **403 khi đúng thành viên nhưng thiếu quyền**: VIEWER bấm điều khiển → 403, vì với họ nhà đó "tồn tại" rồi.
-- GUEST xem thiết bị ngoài danh sách → **404**, không phải 403 (không lộ thiết bị đó có tồn tại).
+- **403 khi đúng thành viên nhưng thiếu quyền**: MEMBER gọi việc của OWNER (mời/xoá thành viên, sửa rule người khác) → 403, vì với họ nhà đó "tồn tại" rồi.
 - Nhà `suspended` vẫn đọc được, mọi thao tác ghi → 409 `HOME_SUSPENDED` (`assertHomeWritable`).
 - Mọi đường điều khiển (bấm tay, lịch hẹn, automation, Trợ lý AI) đều đi qua hàm này → không có đường vòng.
 
@@ -725,7 +723,7 @@ Server ── access token hết hạn giữa chừng → đóng mã 4401 (app r
 ```
 
 - Token đi trong **khung đầu tiên**, không trong URL (URL hay bị proxy ghi log).
-- Sự kiện được **lọc theo từng kết nối**: chỉ nhà mà user là thành viên; GUEST chỉ thấy thiết bị được cấp;
+- Sự kiện được **lọc theo từng kết nối**: chỉ nhà mà user là thành viên;
   `notification` chỉ tới đúng `user_id`. Danh sách nhà làm mới mỗi 60 s và khi có `home_changed`.
 - Có giới hạn số kết nối chưa xác thực theo IP và số kết nối theo user.
 
@@ -764,7 +762,7 @@ phút dù mỗi phút có 2 tick.
 |---|---|
 | Đến hạn quá 5 phút (backend đã tắt qua giờ) | `missed` — **không chạy bù**, báo người tạo |
 | Thiết bị đã xoá / không còn thuộc nhà | `failed NO_DEVICE` |
-| Người tạo mất quyền (bị gỡ khỏi nhà, khoá, GUEST hết hạn) | `cancelled ACCESS_REVOKED` — kiểm lại bằng chính `requireDeviceAccess` |
+| Người tạo mất quyền (bị gỡ khỏi nhà, khoá) | `cancelled ACCESS_REVOKED` — kiểm lại bằng chính `requireDeviceAccess` |
 | Thiết bị đã ở trạng thái đích | `skipped ALREADY_IN_STATE` |
 | Còn lại | gọi `sendDeviceCommand` → `done` / `failed` |
 
@@ -858,7 +856,7 @@ await withTransaction(async (conn) => { await a(conn); await b(conn); });   // l
 | Module | Bảng |
 |---|---|
 | identity | `users`, `customers`, `refresh_tokens` |
-| homes | `smart_homes`, `rooms`, `smart_home_members`, `member_device_access`, `operator_home_access`, `activation_tokens`, `activation_logs` |
+| homes | `smart_homes`, `rooms`, `smart_home_members`, `operator_home_access`, `activation_tokens`, `activation_logs` |
 | devices | `devices`, `device_tokens` |
 | telemetry | `sensor_data`, `telemetry_history` |
 | camera | `camera_snapshots` (file ảnh trên đĩa) |
@@ -900,7 +898,7 @@ Trong container production không có `tsc`: `docker compose -f compose.prod.yam
 ```bash
 npx tsc --noEmit       # kiểu
 npm run check:arch     # luật phụ thuộc
-npm test               # node:test — 85 test đơn vị: chữ ký v2, mã hoá secret, parse envelope, phát hiện nhân bản, heartbeat, luật "lệnh rõ" của Trợ lý…
+npm test               # node:test — 113 test đơn vị: chữ ký v2, mã hoá secret, parse envelope, phát hiện nhân bản, heartbeat, luật "lệnh rõ" của Trợ lý, quyền theo role trong nhà…
 ```
 
 Chưa có test tích hợp với DB; luồng thật kiểm bằng `tests/security/*.sh` khi stack đang chạy.

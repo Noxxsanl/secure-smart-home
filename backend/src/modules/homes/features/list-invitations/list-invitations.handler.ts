@@ -13,6 +13,5 @@ export async function listMyInvitations(auth: AuthContext): Promise<InvitationVi
     role: row.member_role,
     invited_by_name: row.invited_by_name,
     invite_expires_at: toIso(row.invite_expires_at) ?? "",
-    expires_at: toIso(row.expires_at),
   }));
 }

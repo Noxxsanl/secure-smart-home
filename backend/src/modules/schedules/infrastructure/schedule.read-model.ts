@@ -22,20 +22,13 @@ export async function getScheduleRow(id: number): Promise<ScheduleRow | null> {
 
 /**
  * Danh sách lịch của nhà. `upcoming` = scheduled/running, sớm nhất trước; `history` = đã kết thúc, mới nhất trước.
- * `onlyCreatorUserId` ≠ null → chỉ lịch do người đó tạo (GUEST).
  */
 export async function listScheduleRows(
   homeId: number,
   scope: ScheduleScope,
-  limit: number,
-  onlyCreatorUserId: number | null
+  limit: number
 ): Promise<ScheduleRow[]> {
   const params: SqlParam[] = [homeId];
-  let creatorFilter = "";
-  if (onlyCreatorUserId !== null) {
-    creatorFilter = "AND a.created_by_user_id = ?";
-    params.push(onlyCreatorUserId);
-  }
   const statusFilter =
     scope === "upcoming"
       ? "a.status IN ('scheduled','running')"
@@ -47,7 +40,7 @@ export async function listScheduleRows(
   params.push(sqlLimit(limit));
   return queryRows<ScheduleRow>(
     `${SCHEDULE_SELECT_SQL}
-      WHERE a.home_id = ? AND ${statusFilter} ${creatorFilter}
+      WHERE a.home_id = ? AND ${statusFilter}
       ${order}
       LIMIT ?`,
     params
