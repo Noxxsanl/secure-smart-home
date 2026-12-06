@@ -1,6 +1,6 @@
 /*
  * board_led — LED RGB WS2812 1 bóng báo trạng thái (debug) của Node. Chân + độ sáng: menuconfig
- * "Node S3: LED debug (WS2812)" (mặc định DIN GPIO40, 10 %). Ý nghĩa màu do application quyết định (node_status_led).
+ * "Node S3: LED debug (WS2812)" (mặc định tắt — PCB không có chân WS2812; DIN GPIO48, 10 %). Ý nghĩa màu do application quyết định (node_status_led).
  */
 #pragma once
 

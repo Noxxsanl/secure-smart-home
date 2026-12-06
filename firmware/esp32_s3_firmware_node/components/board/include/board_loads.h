@@ -2,7 +2,7 @@
  * board_loads — tải của Node: đèn, quạt qua relay. Hai chân GPIO đưa ra header (Relay_1, Relay_2) sang module relay
  * rời 2 kênh 12 V.
  *
- * Chân + mức kích: menuconfig "Node S3: relay (đèn, quạt)" (mặc định Relay_1 GPIO41 = Đèn, Relay_2 GPIO42 = Quạt,
+ * Chân + mức kích: menuconfig "Node S3: relay (đèn, quạt)" (mặc định RELAY1 GPIO1 = Đèn, RELAY2 GPIO2 = Quạt,
  * mức CAO = đóng; jumper kích của module đặt High).
  *
  * Mọi kênh TẮT sau init; đóng/cắt nhanh hơn khoảng cách tối thiểu trong menuconfig bị từ chối.

@@ -32,7 +32,7 @@ Mục lục:
 | Board | Thư mục | Phần cứng | Vai trò |
 |---|---|---|---|
 | **Gateway** | `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting/` (tên giữ theo ví dụ Waveshare; `01_…07_` cạnh đó là ví dụ của hãng) | Waveshare ESP32-S3-Touch-LCD-4.3B-BOX: ESP32-S3 N16R8 (flash 16 MB, PSRAM 8 MB), LCD 800×480 RGB + cảm ứng GT911, RTC PCF85063 | Thiết bị **duy nhất ra Internet**: gom số đo, chuyển lệnh, nhận ảnh camera, hiển thị |
-| **Node phòng khách** | `firmware/esp32_s3_firmware_node/` | ESP32-S3 + SHT31 (nhiệt/ẩm), TFT 3.5" ILI9488 + cảm ứng XPT2046, 2 chân GPIO ra module relay rời 2 kênh 12 V (đèn/quạt), LED IR 940 nm + mắt thu VS1838B (điều hoà), WS2812 (LED trạng thái), loa MAX98357A (âm báo, bật) + mic INMP441 (chưa gắn, tắt) | Đo, điều khiển tải; chỉ nói ESP-NOW với Gateway |
+| **Node phòng khách** | `firmware/esp32_s3_firmware_node/` | ESP32-S3 + SHT31 (nhiệt/ẩm), TFT 3.5" ILI9488 + cảm ứng XPT2046, 2 chân GPIO ra module relay rời 2 kênh 12 V (đèn/quạt), LED IR 940 nm + mắt thu VS1838B (điều hoà), WS2812 (LED trạng thái, PCB hiện tại không có chân → tắt), loa MAX98357A (âm báo, bật) + mic INMP441 (chưa gắn, tắt) | Đo, điều khiển tải; chỉ nói ESP-NOW với Gateway |
 | **Camera cửa** | `firmware/esp32_cam/` | ESP32-CAM AI-Thinker (OV2640, PSRAM 4 MB) + cảm biến chuyển động PIR (GPIO13) + đèn flash GPIO4 | Phát hiện chuyển động, chụp ảnh, phát luồng MJPEG cho Gateway |
 
 ```
@@ -324,7 +324,7 @@ GW:   MAC đã ghép, seq mới → "data" là khoá cuối → ts ±300 s → c
 
 ```
 GW:   MQTT …/device/node-living-01-lamp/command → ts ±300 s, HMAC, command_id mới → find_cmd_target → ESP-NOW CMD → chờ ack 3 s
-Node: ts ±30 s, command_id mới → node_switches: relay GPIO41 → CMD_ACK {status:"ok", power:true} (lưu đệm ack)
+Node: ts ±30 s, command_id mới → node_switches: relay GPIO1 → CMD_ACK {status:"ok", power:true} (lưu đệm ack)
 GW:   ký v2|ack → MQTT …/command/ack → cập nhật trang Phòng khách trên LCD
 ```
 

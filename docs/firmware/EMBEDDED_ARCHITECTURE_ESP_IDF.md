@@ -56,7 +56,7 @@
 | Project | Thư mục | Target | Phần cứng | Vai trò |
 |---|---|---|---|---|
 | **Gateway** | `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting/` (tên theo ví dụ Waveshare; `01_…07_` là ví dụ của hãng) | `esp32s3` | ESP32-S3 N16R8 (flash 16 MB, PSRAM 8 MB octal), LCD RGB 800×480 + cảm ứng GT911, RTC PCF85063 | Thiết bị **duy nhất ra Internet**: gom số đo, chuyển lệnh, nhận ảnh camera, hiển thị 3 trang |
-| **Node phòng khách** | `firmware/esp32_s3_firmware_node/` | `esp32s3` | ESP32-S3 (16 MB, PSRAM octal), SHT31, TFT 3.5" ILI9488 + XPT2046, 2 chân GPIO ra module relay rời 2 kênh 12 V (đèn/quạt), IR TX 940 nm + VS1838B (điều hoà), WS2812, loa MAX98357A (bật), mic INMP441 (chưa gắn, tắt) | Đo, điều khiển tải, màn hình cảm ứng; chỉ nói ESP-NOW với Gateway |
+| **Node phòng khách** | `firmware/esp32_s3_firmware_node/` | `esp32s3` | ESP32-S3 (16 MB, PSRAM octal), SHT31, TFT 3.5" ILI9488 + XPT2046, 2 chân GPIO ra module relay rời 2 kênh 12 V (đèn/quạt), IR TX 940 nm + VS1838B (điều hoà), WS2812 (PCB hiện tại không có chân, tắt), loa MAX98357A (bật), mic INMP441 (chưa gắn, tắt) | Đo, điều khiển tải, màn hình cảm ứng; chỉ nói ESP-NOW với Gateway |
 | **Camera cửa** | `firmware/esp32_cam/` | `esp32` | ESP32-CAM AI-Thinker (OV2640, PSRAM 4 MB, flash 4 MB), PIR GPIO13, flash LED GPIO4 | Phát hiện chuyển động, chụp ảnh, phát MJPEG cho Gateway |
 | **Thư viện chung** | `firmware/common/{security_manager, espnow_proto}` | — | — | Chữ ký HMAC v2, bộ đếm chống phát lại, khung ESP-NOW; mỗi project kéo vào bằng `EXTRA_COMPONENT_DIRS` |
 
@@ -360,7 +360,7 @@ tầng được trình biên dịch cưỡng chế: ESP-IDF chỉ thêm đườn
 | `report` | Mỗi `NODE_APP_TELEMETRY_INTERVAL_S` (10 s) gửi `TELEMETRY_V2` (số đo + trạng thái tải), cập nhật LED |
 | `switches` | Relay đèn/quạt, chống đổi nhanh hơn 500 ms, lưu trạng thái |
 | `ac_ir` | Phát/học mã IR điều hoà |
-| `status_led` | WS2812 theo trạng thái liên kết |
+| `status_led` | WS2812 theo trạng thái liên kết (chỉ khi bật `NODE_LED_ENABLE`, mặc định tắt) |
 | `audio` | Âm báo loa (bật/tắt/lỗi, âm khởi động); selftest mic khi bật mic |
 | `lvgl` | Vẽ màn hình TFT |
 
@@ -485,7 +485,7 @@ cuối thấy). Chi tiết: [MAN_HINH_GATEWAY](../guides/MAN_HINH_GATEWAY.md).
 | Giờ | `PING` mỗi 5 s tới khi có `TIME_SYNC`; chưa có giờ → không gửi số đo (không ký được `ts`) |
 | Số đo | Khoá: `temperature`, `humidity`, `lamp`, `fan`, `ac`, `ac_temp`, `ac_codes`; JSON không khoảng trắng, bỏ khoá lạ/NaN; ký `v2|sn` với `sm_counter` |
 | Lệnh | `CMD` có `ts` thì kiểm ±30 s (bắt buộc `ts`: cờ `NODE_CMD_REQUIRE_TS`, mặc định tắt); bỏ `command_id` trùng; **8 ack gần nhất được đệm** → Gateway gửi lại cùng `command_id` thì nhận lại đúng ack cũ (idempotent) |
-| Đèn, quạt | `node_switches.c`: GPIO41/42 ra header sang module relay rời ([đấu dây](../../firmware/esp32_s3_firmware_node/README.md)), chống đổi < 500 ms, khôi phục sau mất điện |
+| Đèn, quạt | `node_switches.c`: GPIO1/2 (net RELAY1/RELAY2) ra header sang module relay rời ([đấu dây](../../firmware/esp32_s3_firmware_node/README.md)), chống đổi < 500 ms, khôi phục sau mất điện |
 | Điều hoà | `node_ac.c`: `turn_on/off`, `set_temp_16..30`, `learn_off`, `learn_t<NN>` (học từ remote 10 s, lưu NVS `ir_codes`); IR một chiều → trạng thái = "lệnh đã phát" |
 | Màn hình | Ô nhiệt/ẩm, ô Đèn và ô Quạt (một hàng), ô Điều hoà (rộng hết hàng dưới), bảng điều hoà, dòng "Lệnh từ xa: …" — [MAN_HINH_NODE](../guides/MAN_HINH_NODE.md) |
 | Thao tác tại chỗ | Đổi tải → số đo kế tiếp mang trạng thái mới → backend ghi `user_behavior_logs` (`source = local`) |
@@ -724,7 +724,7 @@ Chuỗi ký `v2|…` phải khớp từng byte backend `signature-v2.ts` ↔ `se
 |---|---|---|
 | Trang **Thiết bị** trên LCD Gateway | `gw_ui.c` | Node/camera: liên kết 3 mức, RSSI, lần cuối thấy |
 | Màn hình Node | `node_ui.c` | Nhiệt/ẩm, trạng thái tải, "Lệnh từ xa: …", trạng thái liên kết |
-| LED WS2812 Node | `node_status_led.c` | Xanh dương liền = khởi động · đỏ nháy chậm = chưa ghép (thiếu `pairing`) · vàng nháy = đang tìm Gateway · xanh lá liền = đã liên kết |
+| LED WS2812 Node (khi gắn thêm; PCB hiện tại không có, mặc định tắt) | `node_status_led.c` | Xanh dương liền = khởi động · đỏ nháy chậm = chưa ghép (thiếu `pairing`) · vàng nháy = đang tìm Gateway · xanh lá liền = đã liên kết |
 | Đèn flash Camera | `cam_led.c` | Nháy = đang chạy; tắt khi phát luồng |
 | Heartbeat 30 s lên server | `gw_envelope.c` | `uptime`, `ip`, `fw_version` gateway + `nodes[{device_id, online, fw_version}]`; server dò nhân bản gateway |
 | Log monitor (`idf.py monitor`) | mọi project | §17 |

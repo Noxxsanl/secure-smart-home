@@ -953,7 +953,7 @@ Nút phòng khách là mạch in do đồ án tự thiết kế: đo nhiệt đ�
 
 ### 2.3.1. Sơ đồ khối phần cứng và linh kiện
 
-Sơ đồ khối phần cứng của nút được thể hiện ở Hình 2.6. Nguồn 12 V vào qua cầu chì 2 A, được hai ổn áp AMS1117 hạ xuống 5 V và 3,3 V. Vi điều khiển ESP32-S3-WROOM-1 N16R8 (16 MB flash, 8 MB PSRAM) giao tiếp với màn hình TFT 3,5 inch ILI9488 480×320 và bộ cảm ứng điện trở XPT2046 qua SPI, với cảm biến SHT31 (±0,2 °C, ±2 %RH) qua I2C. Đèn và quạt được đóng cắt bằng một module relay 2 kênh 12 V đặt rời, mỗi kênh có opto và jumper chọn kích mức cao hoặc mức thấp; trên mạch chỉ có hai đầu nối (header) đưa tín hiệu GPIO41 và GPIO42 sang ngõ vào IN1, IN2 của module, jumper đặt ở kích mức cao; LED phát 940 nm và mắt thu VS1838B dùng để phát và học mã điều hoà; LED WS2812 báo trạng thái; khuếch đại I2S MAX98357A phát âm báo. Mạch có sẵn đầu cắm micro I2S INMP441 để dự phòng.
+Sơ đồ khối phần cứng của nút được thể hiện ở Hình 2.6. Nguồn 12 V vào qua cầu chì 2 A, được hai ổn áp AMS1117 hạ xuống 5 V và 3,3 V. Vi điều khiển ESP32-S3-WROOM-1 N16R8 (16 MB flash, 8 MB PSRAM) giao tiếp với màn hình TFT 3,5 inch ILI9488 480×320 và bộ cảm ứng điện trở XPT2046 qua SPI, với cảm biến SHT31 (±0,2 °C, ±2 %RH) qua I2C. Đèn và quạt được đóng cắt bằng một module relay 2 kênh 12 V đặt rời, mỗi kênh có opto và jumper chọn kích mức cao hoặc mức thấp; trên mạch chỉ có hai đầu nối (header) đưa tín hiệu GPIO1 và GPIO2 sang ngõ vào IN1, IN2 của module, jumper đặt ở kích mức cao; LED phát 940 nm và mắt thu VS1838B dùng để phát và học mã điều hoà; khuếch đại I2S MAX98357A phát âm báo. Mạch có sẵn đầu cắm micro I2S INMP441 để dự phòng.
 
 <!-- HÌNH MỚI -->
 <div style="background:#ffffff">
@@ -969,7 +969,6 @@ flowchart LR
   SHT["Cảm biến SHT31<br/>nhiệt độ, độ ẩm"]
   RL["Module relay 2 kênh 12 V, rời<br/>đóng cắt đèn, quạt"]
   IR["LED phát IR 940 nm<br/>mắt thu VS1838B"]
-  LED["LED RGB WS2812<br/>báo trạng thái"]
   SPK["Khuếch đại MAX98357A<br/>+ loa"]
   USB["USB native, UART0<br/>nạp và gỡ lỗi"]
   GW["Gateway"]
@@ -979,7 +978,6 @@ flowchart LR
   P12 -->|12 V| RL
   MCU -->|GPIO qua 2 header| RL
   MCU -->|GPIO phát và thu| IR
-  MCU -->|GPIO| LED
   MCU -->|I2S| SPK
   USB --- MCU
   MCU -.->|ESP-NOW mã hoá CCMP| GW
@@ -991,9 +989,9 @@ Hình 2.6. Sơ đồ khối phần cứng nút phòng khách
 
 ### 2.3.2. Sơ đồ nguyên lý và mạch in
 
-Màn hình và bộ cảm ứng dùng chung bus SPI2 với chân chọn chip (CS) riêng; chân SDO của ILI9488 để trống vì chip này không đưa SDO về trạng thái trở kháng cao, nếu nối chung với T_DO thì bộ cảm ứng luôn đọc ra 0. Số chân chỉ khai báo ở tầng board của firmware và đổi được bằng menuconfig. Hai đường điều khiển đèn (Relay_1, GPIO41) và quạt (Relay_2, GPIO42) được đưa ra header để nối với module relay rời; module lấy nguồn 12 V và chung mass với mạch. Sơ đồ nguyên lý được thể hiện ở Hình 2.7; khối khuếch đại vẽ trên sơ đồ là NS4168, bản thực nghiệm chuyển sang MAX98357A cùng giao tiếp I2S \[CẦN XÁC NHẬN: cập nhật sơ đồ hoặc giữ câu này\].
+Màn hình và bộ cảm ứng dùng chung bus SPI2 với chân chọn chip (CS) riêng; chân SDO của ILI9488 để trống vì chip này không đưa SDO về trạng thái trở kháng cao, nếu nối chung với T_DO thì bộ cảm ứng luôn đọc ra 0. Số chân chỉ khai báo ở tầng board của firmware và đổi được bằng menuconfig. Hai đường điều khiển đèn (RELAY1, GPIO1) và quạt (RELAY2, GPIO2) được đưa ra header để nối với module relay rời; module lấy nguồn 12 V và chung mass với mạch. Sơ đồ nguyên lý được thể hiện ở Hình 2.7; khối khuếch đại vẽ trên sơ đồ là NS4168, bản thực nghiệm chuyển sang MAX98357A cùng giao tiếp I2S \[CẦN XÁC NHẬN: cập nhật sơ đồ hoặc giữ câu này\].
 
-<!-- THAY ẢNH: xuất lại sơ đồ nguyên lý của mạch bản mới (2 header Relay_1, Relay_2 ra module relay). 3 ảnh dưới đây là bản cũ. -->
+<!-- THAY ẢNH: xuất lại sơ đồ nguyên lý của mạch bản mới (2 header RELAY1, RELAY2 ra module relay; chân theo sơ đồ 2026-12-06). 3 ảnh dưới đây là bản cũ. -->
 ![](media/image25.png){width="6.278127734033246in" height="3.701555118110236in"}
 
 ![](media/image26.png){width="6.278127734033246in" height="3.214882983377078in"}
@@ -1064,7 +1062,6 @@ Firmware nút phòng khách chia thành năm tầng: drivers (driver từng thi�
 | report | Gửi số đo mỗi 10 s và ngay khi một tải đổi trạng thái | -- |
 | switches | Đóng/cắt relay đèn, quạt | Lệnh relay |
 | ac_ir | Học và phát mã hồng ngoại | Lệnh điều hoà |
-| status_led | Cập nhật màu WS2812 mỗi 50 ms | -- |
 | audio | Phát chuông khởi động và tiếng bíp qua MAX98357A | Yêu cầu âm thanh |
 
 Bảng 2.9. Các task FreeRTOS của nút phòng khách
@@ -1965,7 +1962,7 @@ Mô hình thực nghiệm là một ngôi nhà gồm phòng khách và vị trí
 | **Thiết bị** | **Thành phần** | **Số lượng** |
 |----|----|----|
 | Gateway | Waveshare ESP32-S3-Touch-LCD-4.3B-BOX (ESP32-S3 N16R8, LCD 4,3" 800×480, RTC PCF85063) | 1 |
-| Nút phòng khách | PCB tự thiết kế: ESP32-S3-WROOM-1 N16R8, TFT ILI9488 3,5" + XPT2046, SHT31, VS1838B + LED IR 940 nm, WS2812, MAX98357A + loa, 2 header điều khiển module relay | 1 |
+| Nút phòng khách | PCB tự thiết kế: ESP32-S3-WROOM-1 N16R8, TFT ILI9488 3,5" + XPT2046, SHT31, VS1838B + LED IR 940 nm, MAX98357A + loa, 2 header điều khiển module relay | 1 |
 | Module relay | 2 kênh 12 VDC (relay SRD-12VDC-SL-C), mỗi kênh có opto và jumper chọn kích mức cao/thấp | 1 |
 | Nút camera | ESP32-CAM AI-Thinker (OV2640, PSRAM 4 MB) + đế nạp ESP32-CAM-MB | 1 |
 | Tải thử | Đèn, quạt (qua module relay), điều hoà hoặc bộ thu IR | -- |
@@ -1988,7 +1985,6 @@ Mạch in nút phòng khách đã được chế tạo và lắp ráp hoàn ch�
 | ESP-NOW tới gateway | Gateway xác nhận số đo của node-living-01 mỗi 10 s |
 | Đèn, quạt qua module relay | Chạy đúng theo lệnh (Bảng 3.4) |
 | Điều hoà hồng ngoại | Học và phát lại được mã remote |
-| LED WS2812 | Firmware biên dịch đạt \[CẦN XÁC NHẬN kết quả trên mạch\] |
 | Loa MAX98357A | Chạy thành công |
 
 Bảng 3.2. Kết quả chạy thử từng khối trên PCB nút phòng khách

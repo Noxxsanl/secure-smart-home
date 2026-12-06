@@ -1,6 +1,6 @@
 /*
  * board_ir — hồng ngoại của Node: mắt thu VS1838B (RMT RX, có DMA để học mã điều hòa dài) + LED 940 nm (RMT TX,
- * sóng mang 38 kHz). Chân: menuconfig → "Node S3: hồng ngoại (điều hòa)" (mặc định RX GPIO1, TX GPIO2).
+ * sóng mang 38 kHz). Chân: menuconfig → "Node S3: hồng ngoại (điều hòa)" (mặc định RX GPIO21, TX GPIO47).
  *
  * Định dạng chung: chuỗi thời lượng µs xen kẽ mark (có sóng) / space (im lặng), bắt đầu bằng mark — giống
  * drv_ir_rx/drv_ir_tx và kho mã node_ir_store. Gọi từ 1 task (không khoá).

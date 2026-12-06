@@ -6,9 +6,9 @@ Thiết kế: [IOT_NODE_NETWORK](../../docs/firmware/IOT_NODE_NETWORK.md) §4.1,
 
 > **Trạng thái (2026-12-03):** đủ mọi tải theo sơ đồ chân của PCB (mục [Sơ đồ chân](#sơ-đồ-chân-pcb-node-phòng-khách)):
 > - **Màn hình** TFT 3.5" + cảm ứng + LVGL 8.4.0 (cùng bản Gateway), tiếng Việt: 2 ô **nhiệt độ / độ ẩm từ SHT31**, 3 ô **Đèn / Quạt / Điều hòa** nhận chạm (Đèn | Quạt một hàng, Điều hòa rộng hết hàng) (mục [Màn hình](#màn-hình)).
-> - **Điều hòa qua hồng ngoại** (VS1838B GPIO1 học mã remote, LED IR GPIO2 phát lại — [Học mã IR điều hòa](../../docs/guides/HOC_MA_IR_DIEU_HOA.md)).
-> - **Đèn, quạt** qua relay: GPIO41, GPIO42 ra header sang **module relay rời 2 kênh 12 V**; đèn/quạt khôi phục trạng thái khi có điện lại (mục [Đèn, quạt](#đèn-quạt)).
-> - **LED WS2812** (GPIO40) báo trạng thái (mục [LED debug](#led-debug-ws2812)); **loa MAX98357A** (âm báo bật/tắt/lỗi + âm khởi động, bật mặc định), **mic INMP441** viết sẵn, chưa gắn (mục [Loa và mic](#loa-max98357a-và-mic-inmp441)). Loa MAX98357A (2026-11-29) mới biên dịch, chưa nạp thử trên mạch.
+> - **Điều hòa qua hồng ngoại** (VS1838B GPIO21 học mã remote, LED IR GPIO47 phát lại — [Học mã IR điều hòa](../../docs/guides/HOC_MA_IR_DIEU_HOA.md)).
+> - **Đèn, quạt** qua relay: GPIO1, GPIO2 ra header sang **module relay rời 2 kênh 12 V**; đèn/quạt khôi phục trạng thái khi có điện lại (mục [Đèn, quạt](#đèn-quạt)).
+> - **LED WS2812** báo trạng thái (PCB hiện tại không có chân, mặc định tắt) (mục [LED debug](#led-debug-ws2812)); **loa MAX98357A** (âm báo bật/tắt/lỗi + âm khởi động, bật mặc định), **mic INMP441** viết sẵn, chưa gắn (mục [Loa và mic](#loa-max98357a-và-mic-inmp441)). Loa MAX98357A (2026-11-29) mới biên dịch, chưa nạp thử trên mạch.
 > - Số đo + trạng thái tải gửi về Gateway qua **ESP-NOW** (`TELEMETRY_V2`: chữ ký HMAC phủ nội dung + bộ đếm chống phát lại, xem mục [Bảo mật](#bảo-mật)); Server điều khiển mọi tải qua Gateway (mục [Hợp đồng lệnh và telemetry](#hợp-đồng-lệnh-và-telemetry)).
 >
 > PCB mới (2 header sang module relay rời) đã chạy (2026-12-03, theo xác nhận của nhóm). Đã chạy trên PCB (2026-11-09, COM8): màn hình, SHT31, đầu-cuối Node → Gateway (`TELEMETRY node-living-01 verified` mỗi 10 s), điều hòa IR. **Đóng/cắt tải qua module relay rời và LED WS2812: đã biên dịch, chưa có kết quả thử trên mạch được ghi lại** — làm theo mục [Chạy thử trên mạch](#chạy-thử-trên-mạch-sau-khi-nạp). Cảm ứng: T_DO luôn 0 khi SDO của LCD còn nối chung GPIO12; nay SDO để trống, GPIO12 chỉ nối T_DO — chưa thử lại trên board.
@@ -40,10 +40,10 @@ esp32_s3_firmware_node/
     │   ├── include/             # board_display.h, board_sensors.h, board_ir.h, board_loads.h, board_led.h, board_audio.h
     │   └── src/
     │       ├── board_display.c  # SPI2 → ILI9488 → LVGL → XPT2046 (như gw_display của Gateway)
-    │       ├── board_sensors.c  # I2C0 (SDA 15, SCL 7) → SHT31, tự tìm 0x44/0x45
-    │       ├── board_ir.c       # VS1838B (RMT RX + DMA, GPIO1) + LED IR 940 nm (RMT TX 38 kHz, GPIO2)
-    │       ├── board_loads.c    # relay đèn GPIO41 / quạt GPIO42 (ra header sang module relay rời)
-    │       ├── board_led.c      # WS2812 GPIO40 (RMT TX), độ sáng theo menuconfig
+    │       ├── board_sensors.c  # I2C0 (SDA 15, SCL 16) → SHT31, tự tìm 0x44/0x45
+    │       ├── board_ir.c       # VS1838B (RMT RX + DMA, GPIO21) + LED IR 940 nm (RMT TX 38 kHz, GPIO47)
+    │       ├── board_loads.c    # relay đèn GPIO1 / quạt GPIO2 (ra header sang module relay rời)
+    │       ├── board_led.c      # WS2812 (RMT TX, mặc định tắt), độ sáng theo menuconfig
     │       └── board_audio.c    # MAX98357A (I2S0: DIN 9, BCLK 10, LRC 11) + INMP441 (I2S1: 4/5/6, chưa gắn)
     ├── drivers/                 # phần cứng, chia theo THIẾT BỊ; chân GPIO truyền qua *_config_t
     │   ├── idf_component.yml    # lvgl/lvgl ~8.4.0 từ ESP Registry (cùng bản Gateway)
@@ -159,7 +159,7 @@ Body khung ESP-NOW `TELEMETRY_V2` (`0x12`, giao thức v2 từ 2026-11-16; khung
 
 Module **TFT 3.5" ILI9488 SPI, cảm ứng điện trở XPT2046** (320×480, thường kèm khe thẻ SD). LCD và cảm ứng đi **chung bus SPI2**, mỗi chip một chân CS. Code: `board_display` (khởi tạo) → `drv_ili9488` + `drv_xpt2046` + `drv_display` (LVGL) → `node_ui` (giao diện). Cách ghép giống Gateway (`gw_display` → `lvgl_port` + GT911 → `gw_ui`), khác ở chỗ màn hình Node là SPI và cảm ứng điện trở nên phải hiệu chuẩn.
 
-### Đấu dây (chân trên PCB = mặc định menuconfig)
+### Đấu dây (chân trên PCB = mặc định menuconfig, theo sơ đồ 2026-12-06)
 
 PCB dùng module **ESP32-S3-WROOM-1 N16R8** (flash 16 MB, PSRAM Octal 8 MB), nạp và xem log qua **USB native** (GPIO19/20).
 
@@ -167,18 +167,18 @@ PCB dùng module **ESP32-S3-WROOM-1 N16R8** (flash 16 MB, PSRAM Octal 8 MB), n�
 |---|---|---|---|
 | VCC | 3V3 (hoặc 5V nếu module có ổn áp, xem mạch in) | | Logic 3,3 V |
 | GND | GND | | |
-| CS | GPIO39 | 32 | |
-| RESET | GPIO38 | 31 | `-1` nếu nối RESET lên 3V3 |
-| DC/RS | GPIO48 | 25 | |
-| SDI (MOSI) | GPIO13 | 21 | chung với T_DIN |
-| SCK | GPIO21 | 23 | chung với T_CLK |
-| LED | GPIO47 | 24 | PWM đèn nền; `-1` nếu nối thẳng 3V3 |
-| SDO (MISO) | **để trống** | | LCD chỉ ghi, không cần MISO. ILI9488 không thả SDO về trở kháng cao: nối chung GPIO12 với T_DO thì cảm ứng đọc ra toàn 0 |
-| T_CLK | GPIO21 | 23 | **bắt buộc nối**: chân riêng trên module, không nối sẵn với SCK — đi dây chung GPIO21 |
-| T_CS | GPIO14 | 22 | |
-| T_DIN | GPIO13 | 21 | **bắt buộc nối**: chân riêng trên module, không nối sẵn với SDI — đi dây chung GPIO13 |
-| T_DO | GPIO12 | 20 | MISO duy nhất của bus, chỉ nối T_DO (menuconfig *Cảm ứng T_DO*) |
-| T_IRQ | không nối (`-1`) | | Vẫn chạy, chỉ đọc cảm ứng qua SPI liên tục hơn |
+| CS (net LCD_CS) | GPIO10 | 18 | |
+| RESET (net LCD_RESET) | GPIO14 | 22 | `-1` nếu nối RESET lên 3V3 |
+| DC/RS (net LCD_DC/RS) | GPIO9 | 17 | |
+| SDI (MOSI) | GPIO11 | 19 | chung net T_DIN |
+| SCK (net LCD_SCK) | GPIO12 | 20 | chung với T_CLK |
+| LED (net LED) | GPIO17 | 10 | PWM đèn nền; `-1` nếu nối thẳng 3V3 |
+| SDO (MISO) | **để trống** | | LCD chỉ ghi, không cần MISO. ILI9488 không thả SDO về trở kháng cao: nối chung với T_DO (GPIO13) thì cảm ứng đọc ra toàn 0 |
+| T_CLK | GPIO12 | 20 | **bắt buộc nối**: chân riêng trên module, không nối sẵn với SCK — đi dây chung net LCD_SCK |
+| T_CS | GPIO8 | 12 | |
+| T_DIN | GPIO11 | 19 | **bắt buộc nối**: chân riêng trên module, không nối sẵn với SDI — đi dây chung GPIO11 |
+| T_DO | GPIO13 | 21 | MISO duy nhất của bus, chỉ nối T_DO (menuconfig *Cảm ứng T_DO*) |
+| T_IRQ | GPIO18 | 11 | Không chạm thì task LVGL không đọc cảm ứng qua SPI; `-1` nếu không nối |
 | SD_* | để trống | | Chưa dùng thẻ SD |
 
 Các chân này không phải chân IOMUX của SPI2 (10–13) nên tín hiệu đi qua ma trận GPIO: tối đa 40 MHz (mặc định). Ảnh có sọc thì hạ xuống 26/20 MHz.
@@ -188,7 +188,7 @@ Các chân này không phải chân IOMUX của SPI2 (10–13) nên tín hiệu 
 `idf.py menuconfig` → **Node S3: màn hình (ILI9488 + cảm ứng XPT2046)**:
 
 - *Chân GPIO*: như bảng trên.
-- *LCD*: hướng (mặc định **ngang 480×320**), xung nhịp SPI (40 MHz; ảnh có sọc thì hạ 26/20), BGR, đảo màu, độ sáng đèn nền.
+- *LCD*: hướng (mặc định **270 = ngang 480×320, lật 180° so với hướng 90 trước đây** — đúng chiều với cách đặt mạch hiện tại, header chân LCD ở bên trái; xem mục *Hướng màn hình* bên dưới), xung nhịp SPI (40 MHz; ảnh có sọc thì hạ 26/20), BGR, đảo màu, độ sáng đèn nền.
 - *Cảm ứng*: bật/tắt, đổi trục X/Y, 4 số hiệu chuẩn, ngưỡng áp lực, log số đo thô.
 
 Sau khi nạp, màn hình (ngang 480×320):
@@ -225,10 +225,16 @@ Cảm ứng điện trở mỗi tấm lệch một ít, số mặc định chỉ
 1. Để `Log số đo thô` bật (mặc định) và bật *Hiện chấm theo ngón tay + toạ độ chạm* (menuconfig *Node S3: màn hình* → *Cảm ứng*, mặc định tắt), nạp rồi mở `idf.py -p COMx monitor`.
 2. Lấy đầu bút/móng tay chạm **sát mép trái** màn hình, đọc dòng `drv_xpt2046: raw X=.. Y=.. Z=..`. Lặp lại với mép phải, trên, dưới.
 3. Kéo tay từ trái sang phải: nếu số **Y** thay đổi (X gần như đứng yên) thì bật *Đổi trục X/Y*, ngược lại thì tắt. Khi bật, mép trái/phải lấy số Y, mép trên/dưới lấy số X.
-4. Điền 4 số vào *Số đo thô ở mép TRÁI/PHẢI/TRÊN/DƯỚI* (trái lớn hơn phải là bình thường, driver tự hiểu trục ngược). Build, nạp lại, kiểm chấm xanh nằm đúng dưới ngón tay.
+4. Điền 4 số vào *Số đo thô ở mép TRÁI/PHẢI/TRÊN/DƯỚI* (trái lớn hơn phải hay nhỏ hơn phải đều bình thường tuỳ hướng, driver tự hiểu trục ngược; mặc định hướng 270: 300 / 3800 / 300 / 3800, hướng 90: 3800 / 300 / 3800 / 300). Build, nạp lại, kiểm chấm xanh nằm đúng dưới ngón tay.
 5. Xong thì tắt `Log số đo thô` và *Hiện chấm theo ngón tay* (chấm + toạ độ chỉ hiện khi chạm vào chỗ trống của màn hình).
 
 Không chạm mà vẫn có toạ độ ("chạm ma") thì tăng *Ngưỡng áp lực*; phải ấn mạnh mới nhận thì giảm. Đổi *Hướng màn hình* thì phải hiệu chuẩn lại.
+
+#### Hướng màn hình (hình bị ngược)
+
+Mặc định là **270** (ngang 480×320, lật 180° so với hướng 90 dùng trước đây): hình đúng chiều khi đặt mạch Node như đang dùng. Nếu chữ bị lộn ngược (không phải bị soi gương) thì vào `idf.py menuconfig` → *Node S3: màn hình* → *LCD* → *Hướng màn hình* và đổi giữa **90 ↔ 270** (màn hình dọc: 0 ↔ 180). Số hiệu chuẩn cảm ứng **mặc định** tự đổi theo hướng (hướng 270/180: trái 300, phải 3800, trên 300, dưới 3800; hướng 90/0: trái 3800, phải 300, trên 3800, dưới 300). Nhưng nếu `sdkconfig` đã có sẵn giá trị thì Kconfig không ghi đè: phải **đảo tay** 4 số (trái ↔ phải, trên ↔ dưới).
+
+Kiểm trên board: bật tạm *Hiện chấm theo ngón tay + toạ độ chạm* (`NODE_UI_TOUCH_TEST`), chạm 4 góc — chấm xanh phải nằm đúng dưới ngón tay; rồi gạt công tắc Đèn / Quạt, phải trúng đúng ô. Xong thì tắt lại.
 
 | Hiện tượng | Kiểm |
 |---|---|
@@ -236,7 +242,7 @@ Không chạm mà vẫn có toạ độ ("chạm ma") thì tăng *Ngưỡng áp 
 | Màu đỏ ↔ xanh dương bị đảo | Đổi *Thứ tự màu BGR* |
 | Nền đen thành trắng, màu âm bản | Bật *Đảo màu* |
 | Ảnh có sọc, nhiễu | Dây ngắn lại, hạ xung nhịp |
-| Không nhận chạm, T_DO đọc toàn 0 | Đủ 4 dây cảm ứng chưa: T_CLK → GPIO21, T_DIN → GPIO13, T_CS → GPIO14, T_DO → GPIO12 (thiếu T_CLK/T_DIN thì XPT2046 không nhận lệnh). Log `drv_xpt2046: self-test` lúc khởi động chỉ ra lỗi; SDO của LCD phải để trống |
+| Không nhận chạm, T_DO đọc toàn 0 | Đủ 4 dây cảm ứng chưa: T_CLK → GPIO12, T_DIN → GPIO11, T_CS → GPIO8, T_DO → GPIO13 (thiếu T_CLK/T_DIN thì XPT2046 không nhận lệnh). Log `drv_xpt2046: self-test` lúc khởi động chỉ ra lỗi; SDO của LCD phải để trống |
 | Chạm bị lệch/ngược | Hiệu chuẩn lại như trên |
 
 ## Cảm biến nhiệt độ, độ ẩm (SHT31)
@@ -248,7 +254,7 @@ Module SHT31 (I2C, địa chỉ 0x44 khi ADDR nối GND, 0x45 khi nối VDD; cod
 | VIN / VCC | 3V3 | |
 | GND | GND | |
 | SDA | GPIO15 | |
-| SCL | GPIO7 | |
+| SCL | GPIO16 | |
 | ADDR | để trống hoặc GND | 0x44 |
 
 menuconfig → **Node S3: cảm biến I2C (SHT31)**: chân SDA/SCL, bật/tắt trở kéo lên trong chip (mặc định bật; module bán sẵn thường đã có trở 4,7–10 kΩ).
@@ -269,18 +275,18 @@ Hoạt động:
 
 ### Đấu dây tải
 
-Đèn và quạt được đóng/cắt bằng **module relay rời 2 kênh 12 VDC** (2 × SRD-12VDC-SL-C, tiếp điểm 10 A; mỗi kênh có opto, transistor, LED báo và một jumper chọn mức kích S1, S2: Low – Com – High). PCB Node chỉ đưa hai chân GPIO ra header `Relay_1`, `Relay_2`; trên PCB không có relay, transistor kích hay diode dập.
+Đèn và quạt được đóng/cắt bằng **module relay rời 2 kênh 12 VDC** (2 × SRD-12VDC-SL-C, tiếp điểm 10 A; mỗi kênh có opto, transistor, LED báo và một jumper chọn mức kích S1, S2: Low – Com – High). PCB Node chỉ đưa hai chân GPIO ra header `RELAY1`, `RELAY2`; trên PCB không có relay, transistor kích hay diode dập.
 
 | Từ PCB Node / nguồn | Module relay | Tải |
 |---|---|---|
-| Header Relay_1 (GPIO41) | IN1 | Đèn, qua COM1–NO1 |
-| Header Relay_2 (GPIO42) | IN2 | Quạt, qua COM2–NO2 |
+| Header RELAY1 (GPIO1) | IN1 | Đèn, qua COM1–NO1 |
+| Header RELAY2 (GPIO2) | IN2 | Quạt, qua COM2–NO2 |
 | Nguồn 12 V / GND chung với PCB | DC+ / DC− | NC1, NC2 để trống |
 
 - Jumper S1, S2 đặt **High** (mức cao = đóng), khớp mặc định `NODE_RELAY_ACTIVE_HIGH=y`.
 - **Không đặt jumper Low khi nối thẳng GPIO**: mức của module tính theo nguồn 12 V, chân 3,3 V có thể không nhả được relay và 12 V có thể đẩy dòng ngược vào GPIO.
 - GPIO xuất 3,3 V. Hãng bán module không công bố mức này đủ kích ở chế độ High và dự án chưa có số đo: **cần thử trên mạch**. Relay đóng không chắc thì thêm mỗi kênh một transistor NPN (S8050/2N2222, trở nền 1 kΩ, trở kéo xuống 10 kΩ) giữa header và IN rồi chuyển jumper sang Low; firmware không đổi (GPIO cao = đóng).
-- GPIO41/42 là chân JTAG, trạng thái lúc reset không xác định: relay "tách" một cái khi cấp điện / nhấn reset thì thêm trở kéo xuống 10 kΩ từ chân header xuống GND.
+- Relay "tách" hoặc đóng thoáng qua lúc reset (GPIO1/2 thả nổi tới khi firmware khởi tạo): relay "tách" một cái khi cấp điện / nhấn reset thì thêm trở kéo xuống 10 kΩ từ chân header xuống GND.
 - Tiếp điểm tải nằm trên module, không nằm trên PCB. Tải 220 V: cầu chì, khoảng cách an toàn với mạch 3,3 V.
 
 menuconfig:
@@ -294,14 +300,14 @@ menuconfig:
 | Hiện tượng | Kiểm |
 |---|---|
 | Log `relays not available` (LED đỏ nháy nhanh) | Chân trùng/không hợp lệ trong menuconfig |
-| Relay "tách" một cái lúc cấp điện / nhấn reset | Trở kéo xuống 10 kΩ từ chân header Relay_1 / Relay_2 xuống GND (GPIO41/42 là chân JTAG, trạng thái lúc reset không xác định) |
+| Relay "tách" một cái lúc cấp điện / nhấn reset | Trở kéo xuống 10 kΩ từ chân header RELAY1 / RELAY2 xuống GND (GPIO1/2 thả nổi từ lúc reset tới khi firmware khởi tạo) |
 | Relay không đóng, hoặc đóng chập chờn | Jumper S1, S2 phải ở High. GPIO chỉ ra 3,3 V nên chưa chắc đủ kích (chưa đo): thêm transistor NPN mỗi kênh, chuyển jumper sang Low (mục [Đấu dây tải](#đấu-dây-tải)). Đừng đặt Low khi nối thẳng GPIO |
 | LED báo trên module không sáng | Nguồn 12 V vào DC+ / DC−, GND chung với PCB; dây từ header tới IN1 / IN2 |
 | LED báo sáng, relay kêu nhưng tải không chạy | Dây tải vào COM–NO (không phải NC), nguồn tải |
 
 ## LED debug (WS2812)
 
-LED RGB WS2812 1 bóng ở **GPIO40** (`node_status_led`, task vẽ 50 ms/lần). menuconfig **Node S3: LED debug (WS2812)**: bật/tắt, chân, độ sáng (mặc định 10 %).
+LED RGB WS2812 1 bóng (`node_status_led`, task vẽ 50 ms/lần). menuconfig **Node S3: LED debug (WS2812)**: bật/tắt, chân, độ sáng (mặc định 10 %). **PCB hiện tại (sơ đồ 2026-12-06) không có chân cho WS2812** (GPIO40 cũ nay là DIN_loa) → mặc định tắt; gắn thêm thì bật và chọn chân trống (mặc định GPIO48).
 
 | Màu (ưu tiên từ trên xuống) | Ý nghĩa |
 |---|---|
@@ -326,10 +332,10 @@ Nối theo tên tín hiệu — thứ tự chân khác module NS4168 cũ:
 |---|---|---|
 | VIN | 5 V | 2,5–5,5 V; ở 5 V ra ~3 W với loa 4 Ω, ~1,8 W với 8 Ω. Thêm tụ 220–470 µF + 100 nF sát VIN–GND |
 | GND | GND chung ESP32 | |
-| LRC | GPIO11 (net LRCLK) | Tín hiệu 3,3 V của ESP32 nối thẳng được |
-| BCLK | GPIO10 (net BCLK) | |
-| DIN | GPIO9 (net DIN) | |
-| SD | để trống | Module có trở kéo lên VIN → ampli luôn bật, ra (L+R)/2. Điện áp chân SD: < 0,16 V tắt; 0,16–0,77 V (L+R)/2; 0,77–1,4 V kênh phải; > 1,4 V kênh trái |
+| LRC | GPIO41 (net LRC_loa) | Tín hiệu 3,3 V của ESP32 nối thẳng được |
+| BCLK | GPIO42 (net BCLK_loa) | |
+| DIN | GPIO40 (net DIN_loa) | |
+| SD | GPIO39 (net SD_loa) | Firmware kéo thấp lúc khởi tạo (tắt), kéo cao 3,3 V khi phát lần đầu (kênh trái; firmware gửi cùng mẫu lên 2 khe). Để trống (menuconfig `-1`) thì trở kéo lên VIN của module giữ ampli luôn bật, ra (L+R)/2. Điện áp chân SD: < 0,16 V tắt; 0,16–0,77 V (L+R)/2; 0,77–1,4 V kênh phải; > 1,4 V kênh trái |
 | GAIN | để trống = 9 dB | Nối GND 12 dB · nối VIN 6 dB (loa rè thì chọn) · 100 kΩ xuống GND 15 dB · 100 kΩ lên VIN 3 dB |
 | Cọc loa + / − | Loa 4–8 Ω | Ngõ ra kiểu cầu: không nối cực nào của loa xuống GND |
 
@@ -364,7 +370,7 @@ Bật *Bật mic INMP441*, chân theo PCB (SCK 4, WS 5 — net MIC_SW, SD 6, L/R
 
 | Hiện tượng | Kiểm |
 |---|---|
-| Không nghe gì, log vẫn `speaker MAX98357A on I2S0 …` | Firmware không biết module có cắm hay không (I2S không có tín hiệu trả về): VIN 5 V, GND chung, BCLK / LRC / DIN đúng chân, loa nối 2 cọc. Đo chân SD: gần 0 V (module không có trở kéo lên → ampli tắt) thì nối SD lên 3,3 V |
+| Không nghe gì, log vẫn `speaker MAX98357A on I2S0 …` | Firmware không biết module có cắm hay không (I2S không có tín hiệu trả về): VIN 5 V, GND chung, BCLK / LRC / DIN đúng chân, loa nối 2 cọc. Đo chân SD (GPIO39) khi đang phát: phải > 1,4 V; gần 0 V thì kiểm dây SD_loa hoặc đặt *Loa MAX98357A SD* = `-1` và để trống chân SD |
 | Rè, tiếng "tích" mỗi lần Node gửi ESP-NOW (~10 s/lần) | Dây ngắn lại, tụ ở VIN, GAIN nối VIN (6 dB), nguồn 5 V riêng cho loa |
 | Quá to / quá nhỏ | *Âm lượng loa* trong menuconfig (60 %) hoặc chân GAIN |
 | Log `speaker MAX98357A not started` | Chân trùng / sai trong menuconfig |
@@ -372,52 +378,49 @@ Bật *Bật mic INMP441*, chân theo PCB (SCK 4, WS 5 — net MIC_SW, SD 6, L/R
 
 ## Sơ đồ chân (PCB Node phòng khách)
 
-Module **ESP32-S3-WROOM-1 N16R8**. Chân nào cũng chỉnh được trong menuconfig (mục ghi ở cột cuối), mặc định theo bảng này.
+Module **ESP32-S3-WROOM-1 N16R8**. Chân nào cũng chỉnh được trong menuconfig (mục ghi ở cột cuối), mặc định theo bảng này (sơ đồ 2026-12-06).
 
 | Chân module | GPIO | Net trên PCB | Thiết bị | Ngoại vi | menuconfig "Node S3: …" |
 |---|---|---|---|---|---|
 | 4 | IO4 | MIC_SCK | INMP441 SCK (chưa gắn) | I2S1 | âm thanh |
 | 5 | IO5 | MIC_SW | INMP441 WS (chưa gắn) | I2S1 | âm thanh |
 | 6 | IO6 | MIC_SD | INMP441 SD (chưa gắn) | I2S1 | âm thanh |
-| 7 | IO7 | SCL | SHT31 | I2C0 | cảm biến I2C |
 | 8 | IO15 | SDA | SHT31 | I2C0 | cảm biến I2C |
-| 9 | IO16 | — | để trống | — | — |
-| 10 | IO17 | — | để trống | — | — |
-| 11 | IO18 | — | để trống | — | — |
-| 12 | IO8 | — | để trống | — | — |
-| 17 | IO9 | DIN | MAX98357A DIN | I2S0 | âm thanh |
-| 18 | IO10 | BCLK | MAX98357A BCLK | I2S0 | âm thanh |
-| 19 | IO11 | LRCLK | MAX98357A LRC | I2S0 | âm thanh |
-| 20 | IO12 | LCD_MISO | T_DO (MISO duy nhất của bus) | SPI2 | màn hình |
-| 21 | IO13 | LCD_MOSI | LCD SDI + T_DIN | SPI2 | màn hình |
-| 22 | IO14 | LCD_T_CS | T_CS | SPI2 | màn hình |
-| 23 | IO21 | LCD_SCLK | LCD SCK + T_CLK | SPI2 | màn hình |
-| 24 | IO47 | LED | Đèn nền LCD | LEDC | màn hình |
-| 25 | IO48 | LCD_DC/RS | LCD DC | GPIO | màn hình |
-| 31 | IO38 | LCD_RESET | LCD RESET | GPIO | màn hình |
-| 32 | IO39 | LCD_CS | LCD CS | SPI2 | màn hình |
-| 33 | IO40 | RGB | WS2812 DIN | RMT TX | LED debug |
-| 34 | IO41 | Relay_1 | Đèn (header → IN1 của module relay) | GPIO | relay |
-| 35 | IO42 | Relay_2 | Quạt (header → IN2 của module relay) | GPIO | relay |
-| 38 | IO2 | IR_TX | LED IR 940 nm | RMT TX | hồng ngoại |
-| 39 | IO1 | IR_RX | VS1838B | RMT RX | hồng ngoại |
+| 9 | IO16 | SCL | SHT31 | I2C0 | cảm biến I2C |
+| 10 | IO17 | LED | Đèn nền LCD | LEDC | màn hình |
+| 11 | IO18 | T_IRQ | T_IRQ | GPIO vào | màn hình |
+| 12 | IO8 | T_CS | T_CS | SPI2 | màn hình |
+| 17 | IO9 | LCD_DC/RS | LCD DC | GPIO | màn hình |
+| 18 | IO10 | LCD_CS | LCD CS | SPI2 | màn hình |
+| 19 | IO11 | T_DIN | LCD SDI + T_DIN (MOSI) | SPI2 | màn hình |
+| 20 | IO12 | LCD_SCK | LCD SCK + T_CLK | SPI2 | màn hình |
+| 21 | IO13 | T_DO | T_DO (MISO duy nhất của bus) | SPI2 | màn hình |
+| 22 | IO14 | LCD_RESET | LCD RESET | GPIO | màn hình |
+| 23 | IO21 | IR_RX | VS1838B | RMT RX | hồng ngoại |
+| 24 | IO47 | IR_TX | LED IR 940 nm | RMT TX | hồng ngoại |
+| 32 | IO39 | SD_loa | MAX98357A SD | GPIO | âm thanh |
+| 33 | IO40 | DIN_loa | MAX98357A DIN | I2S0 | âm thanh |
+| 34 | IO41 | LRC_loa | MAX98357A LRC | I2S0 | âm thanh |
+| 35 | IO42 | BCLK_loa | MAX98357A BCLK | I2S0 | âm thanh |
+| 39 | IO1 | RELAY1 | Đèn (header → IN1 của module relay) | GPIO | relay |
+| 38 | IO2 | RELAY2 | Quạt (header → IN2 của module relay) | GPIO | relay |
 | 36 / 37 | IO44 / IO43 | RXD0 / TXD0 | UART0 (ra header) | — | — |
 | 27 | IO0 | GPIO0 | nút BOOT | — | — |
 
-Không dùng: IO19/IO20 (USB native — nạp + log), IO35–37 (PSRAM Octal), IO3/IO45/IO46 (strapping, để trống). Còn 4 GPIO trống dùng được cho việc khác: IO8, IO16, IO17, IO18. Cảm biến I2C mới (BH1750, AHT20…) nối chung SDA 15 / SCL 7.
+Không dùng: IO19/IO20 (USB native — nạp + log), IO35–37 (PSRAM Octal), IO3/IO45/IO46 (strapping, để trống). Còn 3 GPIO trống dùng được cho việc khác: IO7, IO38, IO48 (LED WS2812 nếu gắn thêm: mặc định IO48). Cảm biến I2C mới (BH1750, AHT20…) nối chung SDA 15 / SCL 16.
 
-Ngoại vi đã dùng: RMT TX 3/4 khối (LED IR 2 khối, WS2812 1 khối), RMT RX 1 kênh + DMA (VS1838B), I2S0 (loa, bật mặc định), I2S1 (mic, khi bật), SPI2, I2C0, LEDC timer 0 kênh 0, esp_timer (tick LVGL 2 ms).
+Ngoại vi đã dùng: RMT TX 2/4 khối (LED IR 2 khối; WS2812 thêm 1 khối nếu bật), RMT RX 1 kênh + DMA (VS1838B), I2S0 (loa, bật mặc định), I2S1 (mic, khi bật), SPI2, I2C0, LEDC timer 0 kênh 0, esp_timer (tick LVGL 2 ms).
 
 ## Ghi chú phần cứng
 
 | Thiết bị | Lưu ý |
 |---|---|
-| Module relay 2 kênh 12 V (SRD-12VDC-SL-C, 10 A) | Cấp 12 V vào DC+ / DC−, GND chung với PCB; header Relay_1 / Relay_2 nối IN1 / IN2; jumper S1, S2 = High (mức cao = đóng); NC1, NC2 để trống. GPIO xuất 3,3 V, hãng không công bố mức này đủ kích ở chế độ High và chưa có số đo: cần thử trên mạch (không đủ thì thêm NPN, mục [Đèn, quạt](#đèn-quạt)). Tải 220 V: cầu chì, khoảng cách an toàn giữa đường 220 V và mạch 3,3 V |
+| Module relay 2 kênh 12 V (SRD-12VDC-SL-C, 10 A) | Cấp 12 V vào DC+ / DC−, GND chung với PCB; header RELAY1 / RELAY2 nối IN1 / IN2; jumper S1, S2 = High (mức cao = đóng); NC1, NC2 để trống. GPIO xuất 3,3 V, hãng không công bố mức này đủ kích ở chế độ High và chưa có số đo: cần thử trên mạch (không đủ thì thêm NPN, mục [Đèn, quạt](#đèn-quạt)). Tải 220 V: cầu chì, khoảng cách an toàn giữa đường 220 V và mạch 3,3 V |
 | WS2812 | Trở 330 Ω nối tiếp DIN, tụ 100 nF–10 µF ở chân nguồn LED |
 | LED IR 940 nm | Xung ~100 mA để phát xa: kích qua transistor, điện trở hạn dòng theo nguồn (VD 5 V → 22–47 Ω) |
 | VS1838B | Cấp **3,3 V** (cấp 5 V thì ngõ ra lên 5 V, quá áp chân S3). RC 100 Ω + 4,7 µF ở chân nguồn |
 | INMP441 (chưa gắn) | 3,3 V; L/R nối GND → kênh trái (mặc định driver) |
-| MAX98357A | VIN 5 V; thêm tụ 220–470 µF + 100 nF sát VIN–GND. SD + GAIN để trống = ampli luôn bật, 9 dB; lúc im lặng firmware gửi mẫu 0. Loa 4–8 Ω nối 2 cọc, không nối cực loa xuống GND |
+| MAX98357A | VIN 5 V; thêm tụ 220–470 µF + 100 nF sát VIN–GND. SD nối GPIO39 (firmware bật ampli khi phát lần đầu), GAIN để trống = 9 dB; lúc im lặng firmware gửi mẫu 0. Loa 4–8 Ω nối 2 cọc, không nối cực loa xuống GND |
 | ILI9488 + XPT2046 | Không nối SDO của LCD vào bus; MISO chỉ nối T_DO. Đèn nền 60–100 mA: module thường có sẵn transistor ở chân LED, nếu không thì tự kích qua transistor |
 | I2C | Trở kéo lên 4,7 kΩ (module cảm biến thường có sẵn — nhiều module cùng bus thì trở song song, kiểm lại) |
 
@@ -519,7 +522,7 @@ Còn mở:
 ## Chạy thử trên mạch (sau khi nạp)
 
 1. `idf.py reconfigure build`, rồi `idf.py -p COM8 flash monitor`. Không cần nạp lại NVS (namespace `loads` tự tạo).
-2. Log khởi động có: `drv_ws2812: 1 LED(s) on GPIO 40`, `board_loads: relays: lamp GPIO 41, fan GPIO 42 (active high)`, `board_audio: speaker MAX98357A on I2S0: BCLK 10, LRC 11, DIN 9, SD not connected (amp always on)`, `node_audio: audio ready: speaker ok, mic off, 16000 Hz`. LED: xanh dương → vàng nháy → xanh lá. Khởi động xong nghe 3 nốt đi lên.
+2. Log khởi động có: `board_loads: relays: lamp GPIO 1, fan GPIO 2 (active high)`, `board_audio: speaker MAX98357A on I2S0: BCLK 42, LRC 41, DIN 40, SD GPIO 39`, `node_audio: audio ready: speaker ok, mic off, 16000 Hz`. Khởi động xong nghe 3 nốt đi lên.
 3. Cấp điện / nhấn reset: relay không "tách".
 4. Gạt công tắc **Đèn**: relay đóng, ô chuyển nền xanh, log `node_cmd: [2] lamp -> ON (relay switched)   [screen]`, trang Living Room của Gateway đổi theo trong ~1 s. Tương tự **Quạt**. Bật nghe 2 nốt đi lên, tắt nghe 2 nốt đi xuống; gạt lại trong 0,5 s nghe "bíp-bíp".
 5. Bật đèn → rút điện → cắm lại: đèn sáng lại, log `lamp restored ON`.

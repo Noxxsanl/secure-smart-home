@@ -192,17 +192,17 @@ Camera **chỉ** vào Local AP của Gateway (NVS `wifi/*` là thông tin Local 
 
 ### 4.3. Node phòng khách
 
-PCB nhóm tự thiết kế, ESP32-S3-WROOM-1 N16R8 (16 MB, PSRAM octal 8 MB), nạp và xem log qua USB native. Chân lấy từ Kconfig
+PCB nhóm tự thiết kế, ESP32-S3-WROOM-1 N16R8 (16 MB, PSRAM octal 8 MB), nạp và xem log qua USB native. Chân theo sơ đồ nguyên lý 2026-12-06, lấy từ Kconfig
 "Node S3: …" (`components/board/Kconfig.projbuild`); bảng đấu dây: [README của Node](../../firmware/esp32_s3_firmware_node/README.md).
 
 | Nhóm | Thiết bị | Chân ESP32-S3 | Firmware |
 |---|---|---|---|
-| Cảm biến | SHT31 nhiệt/ẩm (I2C, tự dò 0x44/0x45, CRC) | SDA 15, SCL 7 (kéo lên nội) | `board_sensors`, task `climate`; gửi `temperature`, `humidity` |
-| Màn hình | TFT 3.5" ILI9488 SPI 320×480 + cảm ứng XPT2046, LVGL 8.4 | SCK 21, MOSI 13, T_DO 12, LCD CS 39, RST 38, DC 48, BL 47, T_CS 14 | `board_display` + `node_ui` |
-| Điều hoà | LED IR 940 nm (RMT TX) + VS1838B (RMT RX) | TX 2, RX 1 | `node_ac`: học mã remote 10 s, phát lại sóng mang 38 kHz ([Học mã IR](../guides/HOC_MA_IR_DIEU_HOA.md)) |
-| Đèn, quạt | 2 net `Relay_1`, `Relay_2` ra header, nối IN1/IN2 của module relay rời 2 kênh 12 VDC, jumper H/L đặt High (mức cao = đóng); tiếp điểm tải nằm trên module, không nằm trên PCB (đấu dây: [README của Node](../../firmware/esp32_s3_firmware_node/README.md)) | Đèn 41, Quạt 42 | `node_switches`: chống đổi < 500 ms, khôi phục sau mất điện |
-| LED trạng thái | WS2812 1 bóng (RMT) | 40 | `node_status_led`: xanh dương khởi động · đỏ nháy chưa ghép · vàng nháy đang tìm Gateway · xanh lá đã liên kết |
-| Âm thanh | Loa qua ampli I2S MAX98357A + mic INMP441 (chưa gắn) | Loa DIN 9, BCLK 10, LRC 11 (SD, GAIN để trống); mic SCK 4, WS 5, SD 6 | `node_audio` — loa **bật** (âm báo bật/tắt/lỗi + âm khởi động, `NODE_SPK_ENABLE=y`), mic tắt (`NODE_MIC_ENABLE=n`) |
+| Cảm biến | SHT31 nhiệt/ẩm (I2C, tự dò 0x44/0x45, CRC) | SDA 15, SCL 16 (kéo lên nội) | `board_sensors`, task `climate`; gửi `temperature`, `humidity` |
+| Màn hình | TFT 3.5" ILI9488 SPI 320×480 + cảm ứng XPT2046, LVGL 8.4 | SCK 12, MOSI 11, T_DO 13, LCD CS 10, RST 14, DC 9, BL 17, T_CS 8, T_IRQ 18 | `board_display` + `node_ui` |
+| Điều hoà | LED IR 940 nm (RMT TX) + VS1838B (RMT RX) | TX 47, RX 21 | `node_ac`: học mã remote 10 s, phát lại sóng mang 38 kHz ([Học mã IR](../guides/HOC_MA_IR_DIEU_HOA.md)) |
+| Đèn, quạt | 2 net `RELAY1`, `RELAY2` ra header, nối IN1/IN2 của module relay rời 2 kênh 12 VDC, jumper H/L đặt High (mức cao = đóng); tiếp điểm tải nằm trên module, không nằm trên PCB (đấu dây: [README của Node](../../firmware/esp32_s3_firmware_node/README.md)) | Đèn 1, Quạt 2 | `node_switches`: chống đổi < 500 ms, khôi phục sau mất điện |
+| LED trạng thái | WS2812 1 bóng (RMT) — **PCB hiện tại không có chân, mặc định tắt** (`NODE_LED_ENABLE=n`) | — (gắn thêm: chân trống, mặc định 48) | `node_status_led` (chỉ chạy khi bật): xanh dương khởi động · đỏ nháy chưa ghép · vàng nháy đang tìm Gateway · xanh lá đã liên kết |
+| Âm thanh | Loa qua ampli I2S MAX98357A + mic INMP441 (chưa gắn) | Loa SD 39, DIN 40, LRC 41, BCLK 42 (GAIN để trống); mic SCK 4, WS 5, SD 6 | `node_audio` — loa **bật** (âm báo bật/tắt/lỗi + âm khởi động, `NODE_SPK_ENABLE=y`), mic tắt (`NODE_MIC_ENABLE=n`) |
 
 Nguồn điện lưới (module relay dùng 12 V, GND chung với PCB), không deep-sleep. Số đo gửi mỗi 10 s gồm cả trạng thái tải: `temperature`,
 `humidity`, `lamp`, `fan`, `ac` (bật/tắt), `ac_temp` (°C), `ac_codes` (bitmask mã IR đã học). Lệnh `action` và
@@ -471,7 +471,7 @@ server qua TLS (V-14).
 |---|---|---|---|
 | Gateway | `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting` (dựng trên ví dụ LVGL của Waveshare) | `esp32s3` | Wi-Fi AP+STA, ESP-NOW, esp-mqtt mTLS, HTTP server Local AP (nhận ảnh), HTTP client kéo MJPEG, `esp_new_jpeg`, HTTPS + WSS client, LVGL 8.4 + LCD RGB/GT911/RTC |
 | Camera | `firmware/esp32_cam` | `esp32` | `esp32-camera`, ESP-NOW, Wi-Fi STA (Local AP), HTTP client (gửi ảnh), HTTP server `/stream`, PIR, LED |
-| Node phòng khách | `firmware/esp32_s3_firmware_node` | `esp32s3` | ESP-NOW, SHT31, ILI9488 + XPT2046 + LVGL 8.4, IR (RMT), relay (qua module rời), WS2812 (RMT), I2S (tắt) |
+| Node phòng khách | `firmware/esp32_s3_firmware_node` | `esp32s3` | ESP-NOW, SHT31, ILI9488 + XPT2046 + LVGL 8.4, IR (RMT), relay (qua module rời), WS2812 (RMT, tắt), I2S (loa bật, mic tắt) |
 | Dùng chung | `firmware/common/{security_manager, espnow_proto}` | — | Chữ ký v2, `sm_counter`, khung ESP-NOW — kéo vào bằng `EXTRA_COMPONENT_DIRS` |
 
 - **Framework:** ESP-IDF 5.4 cho cả ba, build bằng `idf.py` ([ESP_IDF_BUILD](../guides/ESP_IDF_BUILD.md)); không còn PlatformIO.
@@ -494,7 +494,7 @@ server qua TLS (V-14).
 | 5 | Camera: ESP-NOW + Local AP + ảnh tới Gateway; backend endpoint ảnh | **Xong**, đã chạy trên board (2026-11-08) |
 | 5b | Luồng MJPEG Camera → LCD Gateway | **Xong**, đã chạy; tối ưu 3 task + `esp_new_jpeg` (2026-11-13) |
 | 5c | Xem từ xa web + mobile | **Đã viết** (web 2026-11-13, mobile 2026-11-16), chưa thử đầu-cuối |
-| 6 | Node phòng khách trên PCB thật (tải thật) | **Xong phần code**; màn hình, SHT31, ESP-NOW, IR đã chạy; relay, WS2812 build đạt; PCB mới (2 header sang module relay rời) đã chạy (2026-12-03, theo xác nhận của nhóm), đóng/cắt tải qua module chưa có kết quả thử được ghi lại |
+| 6 | Node phòng khách trên PCB thật (tải thật) | **Xong phần code**; màn hình, SHT31, ESP-NOW, IR đã chạy; relay build đạt; PCB mới (2 header sang module relay rời) đã chạy (2026-12-03, theo xác nhận của nhóm), đóng/cắt tải qua module chưa có kết quả thử được ghi lại. Chân đổi theo sơ đồ nguyên lý 2026-12-06 (relay 1/2, màn hình 8–14 + 17/18, SCL 16, IR 21/47, loa 39–42; bỏ WS2812): build đạt, **chưa nạp lên board** |
 | 6b | Bảo mật thiết bị: mTLS + ACL, chữ ký v2 + bộ đếm (2026-11-16) | **Build đạt**, chưa nạp lại board |
 | 7 | Ghép nối ECDH, provisioning BLE/SoftAP, OTA thật, đệm TF | **Chưa làm** — [WiFi Provisioning](SMART_HOME_WIFI_PROVISIONING.md), [Firmware](EMBEDDED_ARCHITECTURE_ESP_IDF.md) §12–14 |
 | 8 | Hardening production (Secure Boot, Flash Encryption, NVS Encryption) | **Chưa làm** — [Production Hardening](PRODUCTION_HARDENING.md) |

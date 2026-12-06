@@ -1,50 +1,51 @@
 # Màn hình TFT 3.5" ILI9488 SPI + cảm ứng điện trở XPT2046 — chân GPIO, hướng, hiệu chuẩn (README, mục Màn hình).
-# Mặc định = PCB Node phòng khách (module ESP32-S3-WROOM-1 N16R8): SCK 21, MOSI 13, CS 39, RESET 38, DC 48, LED 47,
-# T_CS 14, T_DO 12, T_IRQ không nối. LCD không có MISO (chân SDO để trống), MISO của bus chỉ là T_DO.
-# Không phải chân IOMUX của SPI2 → tín hiệu qua ma trận GPIO, tối đa 40 MHz.
+# Mặc định = PCB Node phòng khách (module ESP32-S3-WROOM-1 N16R8, sơ đồ 2026-12-06): LCD_SCK 12 (+ T_CLK),
+# T_DIN 11 (+ SDI của LCD), LCD_CS 10, LCD_DC/RS 9, LCD_RESET 14, LED (đèn nền) 17, T_CS 8, T_DO 13, T_IRQ 18.
+# LCD không có MISO (chân SDO để trống), MISO của bus chỉ là T_DO.
+# CS 10 / MOSI 11 / SCK 12 / MISO 13 trùng chân IOMUX của SPI2 (FSPICS0/D/CLK/Q).
 menu "Node S3: màn hình (ILI9488 + cảm ứng XPT2046)"
 
     menu "Chân GPIO"
         config NODE_LCD_PIN_SCLK
             int "SCK (LCD SCK + cảm ứng T_CLK)"
             range 0 48
-            default 21
+            default 12
 
         config NODE_LCD_PIN_MOSI
             int "MOSI (LCD SDI + cảm ứng T_DIN)"
             range 0 48
-            default 13
+            default 11
 
         config NODE_LCD_PIN_CS
             int "LCD CS"
             range 0 48
-            default 39
+            default 10
 
         config NODE_LCD_PIN_DC
             int "LCD DC/RS"
             range 0 48
-            default 48
+            default 9
 
         config NODE_LCD_PIN_RST
             int "LCD RESET (-1 = nối RESET lên 3V3, reset bằng lệnh)"
             range -1 48
-            default 38
+            default 14
 
         config NODE_LCD_PIN_BL
             int "LCD LED / đèn nền (-1 = nối thẳng 3V3, không chỉnh độ sáng)"
             range -1 48
-            default 47
+            default 17
 
         config NODE_TOUCH_PIN_CS
             int "Cảm ứng T_CS"
             range 0 48
-            default 14
+            default 8
 
         config NODE_TOUCH_PIN_DO
             int "Cảm ứng T_DO (MISO duy nhất của bus SPI)"
             depends on NODE_TOUCH_ENABLE
             range 0 48
-            default 12
+            default 13
             help
                 Chân này chỉ nối T_DO. Để trống chân SDO (MISO) của LCD: ILI9488 không thả SDO về trở kháng cao,
                 nối chung với T_DO thì số đọc cảm ứng ra toàn 0. LCD chỉ ghi nên không cần MISO; tắt cảm ứng thì
@@ -53,7 +54,7 @@ menu "Node S3: màn hình (ILI9488 + cảm ứng XPT2046)"
         config NODE_TOUCH_PIN_IRQ
             int "Cảm ứng T_IRQ (-1 = không nối)"
             range -1 48
-            default -1
+            default 18
             help
                 Nối T_IRQ thì khi không chạm, task LVGL không đọc cảm ứng qua SPI (bus rảnh cho LCD).
     endmenu
@@ -61,7 +62,11 @@ menu "Node S3: màn hình (ILI9488 + cảm ứng XPT2046)"
     menu "LCD"
         choice NODE_LCD_ROTATION
             prompt "Hướng màn hình"
-            default NODE_LCD_ROTATION_90
+            default NODE_LCD_ROTATION_270
+            help
+                Mặc định (270) = đúng chiều khi đặt mạch Node như đang dùng (header chân LCD ở bên trái). Hình bị
+                ngược thì đổi giữa 90 và 270 (hoặc giữa 0 và 180); số hiệu chuẩn cảm ứng mặc định tự đổi theo
+                (sdkconfig đã có giá trị thì phải đảo 4 số tay).
             config NODE_LCD_ROTATION_0
                 bool "Dọc 320x480"
             config NODE_LCD_ROTATION_90
@@ -78,7 +83,7 @@ menu "Node S3: màn hình (ILI9488 + cảm ứng XPT2046)"
             default 40
             help
                 Ảnh có sọc/nhiễu (dây dupont dài) thì hạ xuống 26 hoặc 20. Chân SPI đi qua ma trận GPIO (không
-                phải chân IOMUX 10–13) thì 40 MHz là mức tối đa.
+                phải chân IOMUX 10–13) thì 40 MHz là mức tối đa; PCB hiện dùng đúng 10–13 nên driver đi IOMUX.
 
         config NODE_LCD_BGR
             bool "Thứ tự màu BGR (đỏ và xanh dương bị đảo thì đổi)"
@@ -112,27 +117,32 @@ menu "Node S3: màn hình (ILI9488 + cảm ứng XPT2046)"
             int "Số đo thô ở mép TRÁI"
             depends on NODE_TOUCH_ENABLE
             range 0 4095
+            default 300 if NODE_LCD_ROTATION_270 || NODE_LCD_ROTATION_180
             default 3800
             help
                 Hiệu chuẩn: bật "Log số đo thô", chạm sát từng mép màn hình, ghi số "raw" của trục tương ứng.
-                Trái lớn hơn phải là bình thường (trục ngược).
+                Trái lớn hơn phải (hướng 90/0) hay trái nhỏ hơn phải (hướng 270/180) đều là bình thường (trục ngược);
+                lật 180° thì trái/phải và trên/dưới đổi chỗ cho nhau.
 
         config NODE_TOUCH_RAW_RIGHT
             int "Số đo thô ở mép PHẢI"
             depends on NODE_TOUCH_ENABLE
             range 0 4095
+            default 3800 if NODE_LCD_ROTATION_270 || NODE_LCD_ROTATION_180
             default 300
 
         config NODE_TOUCH_RAW_TOP
             int "Số đo thô ở mép TRÊN"
             depends on NODE_TOUCH_ENABLE
             range 0 4095
+            default 300 if NODE_LCD_ROTATION_270 || NODE_LCD_ROTATION_180
             default 3800
 
         config NODE_TOUCH_RAW_BOTTOM
             int "Số đo thô ở mép DƯỚI"
             depends on NODE_TOUCH_ENABLE
             range 0 4095
+            default 3800 if NODE_LCD_ROTATION_270 || NODE_LCD_ROTATION_180
             default 300
 
         config NODE_TOUCH_Z_THRESHOLD
@@ -161,7 +171,7 @@ menu "Node S3: màn hình (ILI9488 + cảm ứng XPT2046)"
 
 endmenu
 
-# Bus I2C cảm biến — hiện có SHT31 (nhiệt độ, độ ẩm). Chân mặc định = PCB Node phòng khách.
+# Bus I2C cảm biến — hiện có SHT31 (nhiệt độ, độ ẩm). Chân mặc định = PCB Node phòng khách: SDA 15, SCL 16.
 menu "Node S3: cảm biến I2C (SHT31)"
     config NODE_I2C_PIN_SDA
         int "SDA"
@@ -171,7 +181,7 @@ menu "Node S3: cảm biến I2C (SHT31)"
     config NODE_I2C_PIN_SCL
         int "SCL"
         range 0 48
-        default 7
+        default 16
 
     config NODE_I2C_INTERNAL_PULLUP
         bool "Bật trở kéo lên trong chip cho SDA/SCL"
@@ -181,7 +191,8 @@ menu "Node S3: cảm biến I2C (SHT31)"
             trở 4,7–10 kΩ; để bật cũng không sao.
 endmenu
 
-# Hồng ngoại: mắt thu VS1838B (học mã remote) + LED phát 940 nm (điều khiển điều hòa). Mặc định = cách nối của Node.
+# Hồng ngoại: mắt thu VS1838B (học mã remote) + LED phát 940 nm (điều khiển điều hòa). Mặc định = PCB: IR_RX GPIO21,
+# IR_TX GPIO47.
 menu "Node S3: hồng ngoại (điều hòa)"
     config NODE_IR_ENABLE
         bool "Bật thu/phát hồng ngoại"
@@ -191,7 +202,7 @@ menu "Node S3: hồng ngoại (điều hòa)"
         int "Chân OUT của mắt thu VS1838B"
         depends on NODE_IR_ENABLE
         range 0 48
-        default 1
+        default 21
         help
             VS1838B cấp 3V3 (cấp 5 V thì chân OUT lên 5 V, quá áp ESP32-S3). Ngõ ra mức THẤP khi có sóng 38 kHz.
 
@@ -199,7 +210,7 @@ menu "Node S3: hồng ngoại (điều hòa)"
         int "Chân kích LED phát IR 940 nm"
         depends on NODE_IR_ENABLE
         range 0 48
-        default 2
+        default 47
         help
             Tốt nhất kích qua transistor NPN (S8050/2N2222, trở nền 1 kΩ, trở LED 22–47 Ω từ 5V): phát xa vài mét.
             Nối thẳng GPIO qua trở 100 Ω chỉ ~15 mA, phát được khoảng 1 m — đủ thử khi đặt sát điều hòa.
@@ -213,8 +224,8 @@ menu "Node S3: hồng ngoại (điều hòa)"
 endmenu
 
 # Relay đèn và quạt: hai chân GPIO đưa ra header (Relay_1, Relay_2) nối thẳng sang module relay rời 2 kênh 12 V
-# (mỗi kênh có opto + transistor + jumper chọn mức kích). Mặc định = PCB Node phòng khách: Relay_1 GPIO41 = Đèn,
-# Relay_2 GPIO42 = Quạt, mức CAO = relay đóng (jumper S1, S2 của module đặt High). Trạng thái khi có điện lại: menu
+# (mỗi kênh có opto + transistor + jumper chọn mức kích). Mặc định = PCB Node phòng khách: RELAY1 GPIO1 = Đèn,
+# RELAY2 GPIO2 = Quạt, mức CAO = relay đóng (jumper S1, S2 của module đặt High). Trạng thái khi có điện lại: menu
 # "Node S3: ứng dụng".
 menu "Node S3: relay (đèn, quạt)"
     config NODE_RELAY_ENABLE
@@ -222,16 +233,16 @@ menu "Node S3: relay (đèn, quạt)"
         default y
 
     config NODE_RELAY_LAMP_GPIO
-        int "Chân relay ĐÈN (Relay_1)"
+        int "Chân relay ĐÈN (RELAY1)"
         depends on NODE_RELAY_ENABLE
         range 0 48
-        default 41
+        default 1
 
     config NODE_RELAY_FAN_GPIO
-        int "Chân relay QUẠT (Relay_2)"
+        int "Chân relay QUẠT (RELAY2)"
         depends on NODE_RELAY_ENABLE
         range 0 48
-        default 42
+        default 2
 
     config NODE_RELAY_ACTIVE_HIGH
         bool "Relay đóng khi chân ở mức CAO"
@@ -252,17 +263,18 @@ menu "Node S3: relay (đèn, quạt)"
             Bảo vệ tiếp điểm và tải (quạt) khỏi lệnh dồn dập. Lệnh tới sớm hơn bị từ chối: ack lỗi, màn hình báo.
 endmenu
 
-# LED RGB WS2812 1 bóng báo trạng thái (debug). Mặc định = PCB: DIN GPIO40. Bảng màu: README, mục LED debug.
+# LED RGB WS2812 1 bóng báo trạng thái (debug). PCB hiện tại (sơ đồ 2026-12-06) KHÔNG có chân cho WS2812 (GPIO40 cũ nay
+# là DIN_loa) → mặc định tắt. Gắn thêm thì chọn chân trống (mặc định 48). Bảng màu: README, mục LED debug.
 menu "Node S3: LED debug (WS2812)"
     config NODE_LED_ENABLE
         bool "Bật LED trạng thái WS2812"
-        default y
+        default n
 
     config NODE_LED_GPIO
         int "Chân DIN của LED"
         depends on NODE_LED_ENABLE
         range 0 48
-        default 40
+        default 48
 
     config NODE_LED_BRIGHTNESS
         int "Độ sáng (%)"
@@ -273,15 +285,15 @@ menu "Node S3: LED debug (WS2812)"
             WS2812 sáng hết cỡ rất chói và ăn ~60 mA; 10 % đủ nhìn trong nhà.
 endmenu
 
-# Loa qua ampli I2S MAX98357A (I2S0 TX) + mic INMP441 (I2S1 RX). Mặc định = PCB: loa DIN 9, BCLK 10, LRC 11, chân SD để
-# trống (module có trở kéo lên VIN → ampli luôn bật); mic SCK 4, WS 5, SD 6 (L/R nối GND) — mic CHƯA GẮN nên mặc định
+# Loa qua ampli I2S MAX98357A (I2S0 TX) + mic INMP441 (I2S1 RX). Mặc định = PCB (sơ đồ 2026-12-06): loa SD_loa 39,
+# DIN_loa 40, LRC_loa 41, BCLK_loa 42; mic MIC_SCK 4, MIC_SW (WS) 5, MIC_SD 6 (L/R nối GND) — mic CHƯA GẮN nên mặc định
 # tắt.
 menu "Node S3: âm thanh (loa MAX98357A + mic INMP441)"
     config NODE_SPK_ENABLE
         bool "Bật loa (ampli I2S MAX98357A)"
         default y
         help
-            Tắt: không khởi tạo I2S0, các chân 9/10/11 để trống, không phát âm báo (code vẫn được biên dịch).
+            Tắt: không khởi tạo I2S0, các chân 39–42 để trống, không phát âm báo (code vẫn được biên dịch).
             Từ 2026-11-29 tuỳ chọn này thay NODE_AUDIO_ENABLE (trước là công tắc chung của mic + loa, mặc định tắt):
             sdkconfig cũ nhận mặc định bật sau idf.py reconfigure.
 
@@ -289,25 +301,25 @@ menu "Node S3: âm thanh (loa MAX98357A + mic INMP441)"
         int "Loa MAX98357A BCLK"
         depends on NODE_SPK_ENABLE
         range 0 48
-        default 10
+        default 42
 
     config NODE_SPK_PIN_LRCLK
         int "Loa MAX98357A LRC (LRCLK)"
         depends on NODE_SPK_ENABLE
         range 0 48
-        default 11
+        default 41
 
     config NODE_SPK_PIN_DIN
         int "Loa MAX98357A DIN"
         depends on NODE_SPK_ENABLE
         range 0 48
-        default 9
+        default 40
 
     config NODE_SPK_PIN_SD
-        int "Loa MAX98357A SD (-1 = để trống, ampli luôn bật)"
+        int "Loa MAX98357A SD (-1 = để trống, ampli luôn bật; PCB nối GPIO39)"
         depends on NODE_SPK_ENABLE
         range -1 48
-        default -1
+        default 39
         help
             Để trống (-1): module MAX98357A có trở kéo lên VIN → ampli luôn bật, ra (L+R)/2; lúc im lặng firmware gửi
             mẫu 0. Nối GPIO: lúc khởi tạo kéo thấp (< 0,16 V = tắt), lần phát đầu kéo cao (3,3 V → kênh trái; firmware

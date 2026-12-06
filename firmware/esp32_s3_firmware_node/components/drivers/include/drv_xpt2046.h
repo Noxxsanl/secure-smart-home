@@ -5,8 +5,8 @@
  * MISO của bus CHỈ nối T_DO: SDO của ILI9488 không thả trở kháng cao, nối chung thì đọc cảm ứng sai.
  *
  * Toạ độ: đo ADC 12 bit (0..4095, lọc trung vị 5 lần đo) rồi quy đổi tuyến tính sang điểm ảnh theo 4 số hiệu chuẩn
- * = số đo thô tại 4 mép màn hình theo hướng đang dùng. Mép phải nhỏ hơn mép trái là bình thường (trục ngược), không
- * cần cờ mirror. swap_xy: trục X của màn hình lấy từ kênh Y của chip (màn hình xoay ngang thường cần).
+ * = số đo thô tại 4 mép màn hình theo hướng đang dùng. Mép phải nhỏ hơn mép trái (hoặc ngược lại, tuỳ hướng LCD) là
+ * bình thường, không cần cờ mirror. swap_xy: trục X của màn hình lấy từ kênh Y của chip (màn hình xoay ngang thường cần).
  * Lấy số hiệu chuẩn: bật log_raw, chạm sát 4 mép, đọc log (README của node, mục Màn hình).
  *
  * Không an toàn đa luồng: chỉ gọi từ một task (drv_display gọi trong task LVGL).

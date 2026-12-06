@@ -168,7 +168,7 @@ Hợp đồng đầy đủ: [API_DESIGN](../API_DESIGN.md).
 | 6 | Backend | Đăng ký chờ ack **trước**, rồi ký `HMAC(secret gw, "<command_id>:<device_id>:<action>:<ts>")` và publish | như trên + `control/domain/pending-acks.ts` |
 | 7 | Broker | Kiểm chứng chỉ backend (CN `iot-backend-commands`), ACL cho phép ghi topic lệnh | `infra/mosquitto/{mosquitto.conf,acl}` |
 | 8 | Gateway | Kiểm HMAC + `ts` ±300 s + `command_id` chưa gặp → ESP-NOW `CMD` (0x20) | `…/services/src/gw_mqtt.c`, `application/src/gw_app.c` |
-| 9 | Node | `command_id` mới → relay GPIO41 → `CMD_ACK` (0x21), lưu đệm ack | `esp32_s3_firmware_node/components/services/src/node_link.c`, `application/src/node_switches.c` |
+| 9 | Node | `command_id` mới → relay GPIO1 → `CMD_ACK` (0x21), lưu đệm ack | `esp32_s3_firmware_node/components/services/src/node_link.c`, `application/src/node_switches.c` |
 | 10 | Gateway | Ký ack `v2\|ack\|…`, publish `…/command/ack` | `…/services/src/gw_envelope.c` |
 | 11 | Backend | Ack đúng topic + chữ ký → resolve sổ chờ → cập nhật `power_state`, `device_commands = acked`, `user_behavior_logs`, audit, bus `device_state` | `control/features/command-ack/`, `control/features/record-behavior/` |
 | 12 | Client | Web nhận HTTP 200, làm mới SWR rồi bỏ giá trị tạm; Mobile nhận `device_state` qua WebSocket | `realtime/features/mobile-ws/`, `mobile/lib/app/realtime_controller.dart` |

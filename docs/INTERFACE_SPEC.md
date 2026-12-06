@@ -260,7 +260,7 @@ Code: `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting/compone
 ```
 
 - Chạm ô **Điều hòa** mở bảng: nhiệt độ đặt, học mã IR từ remote thật.
-- LED WS2812 báo trạng thái (đỏ nháy chậm = chưa ghép nối Gateway); loa MAX98357A bíp khi bật/tắt và phát âm báo khởi động.
+- LED WS2812 báo trạng thái (đỏ nháy chậm = chưa ghép nối Gateway) — chỉ khi gắn thêm, PCB hiện tại không có, mặc định tắt; loa MAX98357A bíp khi bật/tắt và phát âm báo khởi động.
 - Chưa cấp phát hoặc chưa ghép nối: màn hình, cảm biến, tải vẫn chạy (điều khiển tại chỗ), góc phải báo "Chưa ghép nối Gateway".
 
 Code: `firmware/esp32_s3_firmware_node/components/ui/{include/node_ui.h,src/node_ui.c}`, `components/application/src/node_app.c`; hướng dẫn: [MAN_HINH_NODE](guides/MAN_HINH_NODE.md), [HOC_MA_IR_DIEU_HOA](guides/HOC_MA_IR_DIEU_HOA.md).
@@ -775,17 +775,17 @@ Code: `firmware/ESP32-S3-Touch-LCD-4.3B-BOX-Demo/ESP-IDF/08_lvgl_Porting/compone
 
 | Khối | Linh kiện | Giao tiếp | Chân mặc định |
 |---|---|---|---|
-| Màn hình | TFT 3,5" ILI9488 480×320 | SPI 40 MHz | SCLK 21, MOSI 13, CS 39, DC 48, RST 38, BL 47 |
-| Cảm ứng | XPT2046 | SPI chung bus | T_CS 14, T_DO (MISO) 12, T_IRQ không nối |
-| Nhiệt độ, độ ẩm | SHT31 (đọc 2 s/lần) | I2C | SDA 15, SCL 7 (kéo lên trong chip) |
-| Đèn | Net Relay_1 ra header → IN1 của module relay rời 2 kênh 12 VDC (jumper H/L đặt High) | GPIO, mức cao = đóng | 41 (cách nhau ≥ 500 ms giữa 2 lần đóng/cắt) |
-| Quạt | Net Relay_2 ra header → IN2 của module relay rời (jumper High) | GPIO, mức cao = đóng | 42 |
-| Điều hoà | Mắt thu VS1838B + LED IR 940 nm | RMT, mã NEC | RX 1, TX 2 |
-| LED trạng thái | WS2812 | 1 dây | 40 (độ sáng 10 %) |
-| Loa | Ampli I2S MAX98357A | I2S | BCLK 10, LRC 11, DIN 9, SD không nối (âm lượng 60 %) |
+| Màn hình | TFT 3,5" ILI9488 480×320 | SPI 40 MHz (chân IOMUX SPI2) | SCLK 12, MOSI 11, CS 10, DC 9, RST 14, BL 17 |
+| Cảm ứng | XPT2046 | SPI chung bus | T_CS 8, T_DO (MISO) 13, T_IRQ 18 |
+| Nhiệt độ, độ ẩm | SHT31 (đọc 2 s/lần) | I2C | SDA 15, SCL 16 (kéo lên trong chip) |
+| Đèn | Net RELAY1 ra header → IN1 của module relay rời 2 kênh 12 VDC (jumper H/L đặt High) | GPIO, mức cao = đóng | 1 (cách nhau ≥ 500 ms giữa 2 lần đóng/cắt) |
+| Quạt | Net RELAY2 ra header → IN2 của module relay rời (jumper High) | GPIO, mức cao = đóng | 2 |
+| Điều hoà | Mắt thu VS1838B + LED IR 940 nm | RMT, mã NEC | RX 21, TX 47 |
+| LED trạng thái | WS2812 (PCB hiện tại không có, mặc định tắt) | 1 dây | — (gắn thêm: mặc định 48, độ sáng 10 %) |
+| Loa | Ampli I2S MAX98357A | I2S | BCLK 42, LRC 41, DIN 40, SD 39 (âm lượng 60 %) |
 | Micro (tắt mặc định) | INMP441 | I2S | SCK 4, WS 5, SD 6 |
 
-GPIO 8, 16, 17, 18 để trống. Tiếp điểm tải nằm trên module relay, không nằm trên PCB Node; GPIO 3,3 V có đủ kích module ở chế độ High hay không **cần thử trên mạch** (chưa có số đo). Driver có sẵn nhưng không dùng trong cấu hình hiện tại: AHT20, BH1750. Mã IR đã học và trạng thái tải lưu NVS (khôi phục đèn/quạt khi có điện lại).
+Theo sơ đồ nguyên lý 2026-12-06; GPIO 7, 38, 48 để trống. Tiếp điểm tải nằm trên module relay, không nằm trên PCB Node; GPIO 3,3 V có đủ kích module ở chế độ High hay không **cần thử trên mạch** (chưa có số đo). Driver có sẵn nhưng không dùng trong cấu hình hiện tại: AHT20, BH1750. Mã IR đã học và trạng thái tải lưu NVS (khôi phục đèn/quạt khi có điện lại).
 
 Code: `firmware/esp32_s3_firmware_node/components/board/Kconfig.projbuild`, `components/application/Kconfig.projbuild`, `components/drivers/`, `components/board/src/`.
 
