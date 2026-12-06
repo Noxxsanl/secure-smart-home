@@ -1,10 +1,10 @@
-# Web (3 app Next.js) — giải thích code chi tiết
+# Web (1 app Next.js, 3 cổng) — giải thích code chi tiết
 
 > `frontend/` — Next.js 16.2 (App Router), React 19 (React Compiler bật), Tailwind CSS v4, SWR, TypeScript, npm
 > workspaces. README (cổng, tài khoản demo, từng tính năng, việc còn lại): [`frontend/README.md`](../../frontend/README.md).
 
 Mục lục:
-[1. Tổng quan](#1-ba-app-một-bộ-module) ·
+[1. Tổng quan](#1-một-app-ba-cổng-một-bộ-module) ·
 [2. Thư mục](#2-cấu-trúc-monorepo) ·
 [3. App mỏng, module dày](#3-app-mỏng-module-dày-và-slot) ·
 [4. Bên trong một module](#4-bên-trong-một-module) ·
@@ -22,40 +22,57 @@ Mục lục:
 
 ---
 
-## 1. Ba app, một bộ module
+## 1. Một app, ba cổng, một bộ module
 
-| App | Thư mục | Cổng dev | Domain qua nginx | Ai dùng | Cookie | Kênh API |
-|---|---|---|---|---|---|---|
-| Admin console | `apps/admin/` | 3001 | `admin.localhost` | `ADMIN` | `sh_admin` | `/api/dashboard/**` |
-| Operator console | `apps/operator/` | 3002 | `operator.localhost` | `OPERATOR` | `sh_operator` | `/api/dashboard/**` |
-| Cổng khách hàng | `apps/user/` | 3003 | `user.localhost` | `USER` | `sh_user` | `/api/portal/**` + `/api/agent/**` |
+Từ 2026-12-05 chỉ có **một** app Next.js `frontend/apps/web` (`@shh/web`; dev `http://localhost:3000`; một container
+`frontend`). Ba "cổng" (portal) phân biệt bằng **tiền tố đường dẫn**:
 
-Vì sao **3 app riêng** thay vì 1 app ẩn/hiện menu theo role:
+| Cổng | Tiền tố | Host qua nginx | Ai dùng | Cookie | Kênh API |
+|---|---|---|---|---|---|
+| Khách hàng | gốc (`/login`, `/home`, `/devices`, `/schedules`…) | `localhost` (cũng `https://<IP>`, `user.localhost`) | `USER` | `sh_user` | `/api/portal/**` + `/api/agent/**` |
+| Admin console | `/admin/*` (`/admin/login`, `/admin/dashboard`…, `/admin/team`) | `admin.localhost` | `ADMIN` | `sh_admin` | `/api/dashboard/**` |
+| Operator console | `/operator/*` (không có team) | `operator.localhost` | `OPERATOR` | `sh_operator` | `/api/dashboard/**` |
 
-- Mỗi bản build chỉ chứa trang của role đó → code trang quản trị không bao giờ tải xuống trình duyệt khách hàng.
-- Mỗi app một **subdomain** → khác origin → cookie, localStorage của cổng khách không chạm tới console.
-- Deploy, scale, khoá riêng từng app được (VD chỉ cho IP công ty vào console).
+Mỗi cổng có `AuthProvider` + layout riêng trong **layout của segment** (`admin/`, `operator/`, phần còn lại là cổng khách);
+`api()` vẫn gắn `X-Portal: admin|operator|user` nên backend không đổi. Chuyển cổng = tải lại trang (mỗi cổng một cây
+provider). Module không import thẳng `next/link` / `useRouter` mà dùng `AppLink` / `useAppRouter` của `@shh/ui` — hai thứ
+này tự thêm tiền tố cổng qua `BasePathProvider` (luật R7, ngoại lệ `@shh/auth`).
 
-Nhưng logic nghiệp vụ không bị chép 3 lần: nó nằm trong **module dùng chung** `@shh/*`, app chỉ ghép lại.
+Vì sao nginx **vẫn tách host** dù đã gộp thành 1 app:
+
+- `https://localhost` (default server, cả IP LAN cho app Mobile/thiết bị) phục vụ cổng khách + `/api/*` + `/api/device/*` +
+  `/api/agent/*`; `https://admin.localhost` chỉ `/admin/*` (+ `/_next`, file tĩnh, `/api/`), `/` → `/admin/`;
+  `https://operator.localhost` chỉ `/operator/*`. Gõ sai host thì nginx 302 sang host đúng (vd `https://localhost/admin`
+  → `https://admin.localhost/admin`).
+- API cũng tách theo host: host khách trả 404 cho `/api/dashboard/**`; `admin.localhost`/`operator.localhost` trả 404 cho
+  `/api/portal|mobile|device/**` (console chỉ dùng `/api/dashboard/**`), nên XSS ở cổng khách không dùng được phiên console
+  qua `fetch` cùng origin (dev `:3000` chung origin `localhost` là ngoại lệ chỉ để phát triển).
+- Cookie **host-only** (không có `Domain`) → trình duyệt không bao giờ gửi cookie `sh_admin` kèm request từ origin cổng
+  khách; localStorage cũng theo origin. XSS ở cổng khách vì vậy không lấy được phiên console.
+- Chạy dev thẳng `next dev` `:3000` (không qua nginx) thì cả 3 cổng chung một origin — giống dev cũ (cookie vốn không tách
+  theo cổng mạng); cách ly origin chỉ có khi qua nginx, nên đây chỉ là chế độ phát triển.
+- Có thể khoá riêng host console (VD chỉ cho IP công ty vào `admin.<domain>`).
+
+Logic nghiệp vụ không bị chép 3 lần: nó nằm trong **module dùng chung** `@shh/*`, app chỉ ghép trang theo từng cổng.
 
 ## 2. Cấu trúc monorepo
 
 ```
 frontend/
 ├── package.json             workspaces: apps/*, packages/*, packages/modules/*
-├── Dockerfile               1 file cho cả 3 app (--build-arg APP=admin|operator|user), output standalone
+├── Dockerfile               build 1 app `apps/web` (1 container `frontend`), output standalone
 ├── eslint.config.mjs
 ├── scripts/
-│   ├── dev-all.mjs          chạy cả 3 app cùng lúc
-│   └── check-architecture.mjs   luật R1–R6 (npm run check:arch)
-├── apps/<app>/
+│   └── check-architecture.mjs   luật R1–R7 (npm run check:arch)
+├── apps/web/                MỘT app, 3 cổng theo tiền tố đường dẫn (khách ở gốc · admin/ · operator/)
 │   ├── next.config.ts       rewrites /api → backend, transpile @shh/*, output standalone
 │   └── src/
-│       ├── app/             App Router: (account)/login…  (private)/<trang>/page.tsx  layout.tsx
-│       ├── config/portal.ts role, tên cổng, trang chủ sau đăng nhập
-│       ├── config/nav.ts    menu sidebar, nhãn breadcrumb
-│       ├── widgets/PortalShell.tsx   khung trang: sidebar + header + chuông + (app user) nút Trợ lý
-│       └── proxy.ts         Next 16 "proxy" (middleware): chuyển hướng theo cookie
+│       ├── app/             App Router: (customer)/ · admin/ · operator/ — mỗi cổng một segment + layout riêng
+│       │                    (BasePathProvider + AuthProvider): (account)/login…  (private)/<trang>/page.tsx  layout.tsx
+│       ├── config/portals.ts   CUSTOMER / ADMIN / OPERATOR: role, tên cổng, basePath, trang chủ, trang đăng nhập
+│       ├── config/nav/      menu sidebar + nhãn breadcrumb: customer.ts · admin.ts · operator.ts
+│       ├── widgets/         CustomerShell (sidebar + header + chuông + HomeSwitcher + nút Trợ lý) · ConsoleShell
+│       └── proxy.ts         Next 16 "proxy" (middleware): createPortalProxy — chuyển hướng theo cookie của từng cổng
 └── packages/
     ├── config/              @shh/config     tsconfig.base.json
     ├── utils/               @shh/utils      cn(), định dạng ngày giờ/nhiệt độ, hook nhỏ (useDebouncedValue, useNow, useBeforeUnload), parseRouteId
@@ -66,26 +83,26 @@ frontend/
 
 Danh sách trang:
 
-| App | Trang (`src/app/(private)/…`) |
+| Cổng | Trang (đường dẫn sau tiền tố cổng; `(private)/…`) |
 |---|---|
-| Admin | `dashboard`, `customers` (+ `[id]`), `smart-homes` (+ `[id]`), `gateways` (+ `[id]`, `register`), `devices` (+ `[id]`), `ota`, `ai-usage`, `notifications`, `logs/[category]`, `team` (+ `access`) |
-| Operator | như Admin trừ `team` |
-| User | `home`, `rooms` (+ `[id]`), `devices` (+ `[id]`), `schedules`, `automation`, `notifications`, `members`, `claim`, `profile` |
-| Chung | `(account)/login`, `forgot-password`; app user thêm `register` |
+| Admin (`/admin/…`) | `dashboard`, `customers` (+ `[id]`), `smart-homes` (+ `[id]`), `gateways` (+ `[id]`, `register`), `devices` (+ `[id]`), `ota`, `ai-usage`, `notifications`, `logs/[category]`, `team` (+ `access`) |
+| Operator (`/operator/…`) | như Admin trừ `team` |
+| Khách (gốc) | `home`, `rooms` (+ `[id]`), `devices` (+ `[id]`), `schedules`, `automation`, `notifications`, `members`, `claim`, `profile` |
+| Chung | `(account)/login`, `forgot-password`; cổng khách thêm `register` |
 
 ## 3. App mỏng, module dày và "slot"
 
 Trang của app gần như không có code. Trang không cần ghép gì thì chỉ re-export:
 
 ```tsx
-// apps/user/src/app/(private)/schedules/page.tsx
+// apps/web/src/app/(customer)/(private)/schedules/page.tsx
 export { SchedulesPage as default } from "@shh/automation";
 ```
 
 Trang cần phần của **hai** module thì nối qua prop `render*` (gọi là **slot**):
 
 ```tsx
-// apps/admin/src/app/(private)/devices/[id]/page.tsx
+// apps/web/src/app/admin/(private)/devices/[id]/page.tsx
 "use client";
 import { DeviceDetailPage } from "@shh/devices";
 import { DeviceTelemetryPanel } from "@shh/telemetry";
@@ -108,14 +125,15 @@ sẽ dính chùm và không tách/thay được. Slot giữ module độc lập;
 | `renderDevices` | Tổng quan, Phòng của khách | `DeviceGrid` của `@shh/devices` |
 | `invitationsSlot`, `noHomeSlot` | Thành viên; màn hình "chưa có nhà" | lời mời của `@shh/homes` |
 
-Layout riêng tư của app user (`apps/user/src/app/(private)/layout.tsx`) cho thấy các lớp bọc:
+Layout riêng tư của cổng khách (`apps/web/src/app/(customer)/(private)/layout.tsx`, nằm trong `(customer)/layout.tsx` có
+`BasePathProvider` + `AuthProvider`; Admin/Operator có layout riêng trong `admin/`, `operator/`) cho thấy các lớp bọc:
 
 ```tsx
-<AuthGuard>                                   {/* chưa đăng nhập → /login */}
+<AuthGuard>                                   {/* chưa đăng nhập → /login (cổng console: /admin/login, /operator/login) */}
   <PortalSwrProvider>                          {/* cache SWR riêng theo phiên đăng nhập */}
     <ToastProvider>
       <CurrentHomeProvider noHomeSlot={<MyInvitations />}>   {/* nhà đang chọn */}
-        <PortalShell>{children}</PortalShell>
+        <CustomerShell>{children}</CustomerShell>
       </CurrentHomeProvider>
     </ToastProvider>
   </PortalSwrProvider>
@@ -156,6 +174,7 @@ Bảng luật đầy đủ (`npm run check:arch`):
 | R4 | Module không import module khác, trừ `@shh/auth` |
 | R5 | `@shh/ui` không import module; `@shh/api-client` chỉ dùng `@shh/utils`; `@shh/utils` không dùng `@shh/*` |
 | R6 | Sang package khác chỉ qua `"exports"`; import tương đối không thoát khỏi package |
+| R7 | Module không import thẳng `next/link` / `useRouter`; dùng `AppLink` / `useAppRouter` của `@shh/ui` (tự thêm tiền tố cổng), trừ `@shh/auth` |
 
 ## 5. Gọi API (`@shh/api-client`)
 
@@ -181,7 +200,7 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
 }
 ```
 
-- **Cùng origin**: trình duyệt chỉ gọi `/api/...` trên domain của chính app. Qua Docker thì nginx chuyển `/api/` tới
+- **Cùng origin**: trình duyệt chỉ gọi `/api/...` trên host của chính trang đang mở. Qua Docker thì nginx chuyển `/api/` tới
   backend; chạy `next dev` thẳng thì `next.config.ts` có rewrites:
 
   ```ts
@@ -205,14 +224,19 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
 ## 6. Phiên đăng nhập phía web
 
 - Token nằm trong **cookie HttpOnly** do backend đặt → JavaScript (kể cả mã độc chèn qua XSS) không đọc được.
-- `src/proxy.ts` của mỗi app (Next 16 gọi middleware là "proxy"):
+- `src/proxy.ts` của app (Next 16 gọi middleware là "proxy"; chọn cookie và trang đăng nhập theo tiền tố cổng):
 
   ```ts
-  export const proxy = createSessionProxy(PORTAL, { guestOnlyPaths: ["/register"], publicPaths: ["/forgot-password"] });
+  export const proxy = createPortalProxy([
+    { portal: CUSTOMER, guestOnlyPaths: ["/register"], publicPaths: ["/forgot-password"] },
+    { portal: ADMIN, publicPaths: ["/admin/forgot-password"] },
+    { portal: OPERATOR, publicPaths: ["/operator/forgot-password"] },
+  ]);
   export const config = { matcher: ["/((?!api/|_next/|.*\\..*).*)"] };
   ```
 
-  Chưa có cookie mà vào trang riêng tư → chuyển `/login`; đã có cookie mà vào `/login` → về trang chủ. Đây chỉ là **cổng
+  Chưa có cookie của cổng đó mà vào trang riêng tư → chuyển trang đăng nhập của cổng (`/login`, `/admin/login`,
+  `/operator/login`); đã có cookie mà vào trang đăng nhập → về trang chủ của cổng. Đây chỉ là **cổng
   UX**: proxy không kiểm chữ ký token. Cookie giả vẫn vào được trang, nhưng mọi request `/api/**` bị backend trả 401 →
   `AuthProvider` đưa về `/login?reauth=expired` (`?reauth=` chặn vòng lặp chuyển hướng).
 - `AuthProvider` (`@shh/auth`): giữ `user`, `login`, `logout`, `register`. Chi tiết đáng chú ý trong code:
@@ -355,23 +379,23 @@ quyết định** gì — chỉ hiển thị kết quả backend + agent trả.
 ```bash
 cd frontend
 npm install                       # cài chung cho mọi workspace
-npm run dev                       # cả 3 app (hoặc dev:admin / dev:operator / dev:user)
-npm run typecheck                 # tsc cho 3 app + 14 package
-npm run check:arch                # R1–R6
+npm run dev                       # 1 app, http://localhost:3000 (/, /admin, /operator)
+npm run typecheck                 # tsc cho app + 14 package
+npm run check:arch                # R1–R7
 npm run lint
-npm run build                     # next build cả 3 app
+npm run build                     # next build app web
 ```
 
 `next.config.ts` tự tìm mọi `@shh/*` mà app phụ thuộc (đi theo `dependencies` đệ quy) để transpile — package xuất mã
 nguồn TypeScript, không build sẵn. `output: "standalone"` gom app thành `server.js` + `.next` tối thiểu.
 
 `Dockerfile` (production) có 4 giai đoạn: gom `package.json` của mọi workspace (để layer `npm ci` chỉ chạy lại khi phụ
-thuộc đổi) → `npm ci` → `npm run build -w @shh/<app>` → image chạy chỉ chứa output standalone, user `node`. Build arg
+thuộc đổi) → `npm ci` → `npm run build -w @shh/web` → image chạy chỉ chứa output standalone, user `node`. Build arg
 `BACKEND_URL`, `AGENT_URL` được ghi vào bản build (rewrites). Trong compose, nginx route `/api/` trực tiếp nên rewrites chỉ
 là đường dự phòng.
 
 Chưa có: test tự động, responsive cho màn hẹp (sidebar chưa có chế độ hamburger), Web Push (popup thông báo chỉ khi tab còn
-mở), biểu đồ theo `sensor_type` (mới vẽ nhiệt độ/độ ẩm). App `user` nằm ngoài phạm vi PRD V2 (PRD nói khách chỉ dùng
+mở), biểu đồ theo `sensor_type` (mới vẽ nhiệt độ/độ ẩm). Cổng web khách hàng nằm ngoài phạm vi PRD V2 (PRD nói khách chỉ dùng
 Mobile) — làm theo yêu cầu trực tiếp.
 
 ## 15. Câu hỏi dễ gặp
@@ -381,5 +405,6 @@ Mobile) — làm theo yêu cầu trực tiếp.
 | Sao không lưu token trong localStorage? | localStorage đọc được bằng JS → XSS lấy được phiên; cookie HttpOnly thì không |
 | Sửa code web để hiện nút "Mời thành viên" cho MEMBER thì sao? | Nút hiện nhưng backend trả 403 — quyền thật ở backend |
 | `proxy.ts` có phải lớp bảo mật? | Không, chỉ chuyển hướng cho tiện; backend kiểm token ở mọi `/api/**` |
-| Vì sao 3 app mà không chép code? | Logic ở module `@shh/*`, app chỉ ghép trang qua slot |
+| Vì sao 3 cổng mà không chép code? | Logic ở module `@shh/*`, app chỉ ghép trang qua slot |
+| Gộp 1 app rồi sao cookie admin vẫn không lộ sang cổng khách? | nginx tách host (`localhost` / `admin.localhost` / `operator.localhost`), cookie host-only — chỉ khi qua nginx; dev `:3000` chung origin |
 | Web có realtime không? | Polling SWR 2–30 s; WebSocket chỉ dùng cho camera trực tiếp |

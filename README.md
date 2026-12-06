@@ -144,7 +144,7 @@ HMAC#1 (sensor)      + forwards enc. payload       HMAC#2 (gw)       HMAC#2 + HM
 ### Prerequisites
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop) ≥ 24.x (running)
-- Free ports: `80`, `443`, `3001`–`3003`, `5000`, `8883`, `5433`
+- Free ports: `80`, `443`, `3000`, `5000`, `8883`, `5433`
 - `openssl` (bundled with Git Bash on Windows) to generate the MQTT TLS certificates
 
 ### Step 1 — Environment file
@@ -231,9 +231,7 @@ All services should be `running` or `running (healthy)`:
 ```
 NAME                 STATUS                  PORTS
 iot-nginx              running                 0.0.0.0:80->80/tcp
-iot-frontend-admin     running                 0.0.0.0:3001->3000/tcp
-iot-frontend-operator  running                 0.0.0.0:3002->3000/tcp
-iot-frontend-user      running                 0.0.0.0:3003->3000/tcp
+iot-frontend           running                 0.0.0.0:3000->3000/tcp
 iot-backend            running                 0.0.0.0:5000->5000/tcp
 iot-mosquitto          running                 0.0.0.0:8883->8883/tcp
 iot-postgres           running (healthy)       127.0.0.1:5433->5432/tcp
@@ -243,10 +241,10 @@ iot-postgres           running (healthy)       127.0.0.1:5433->5432/tcp
 
 | Service | URL |
 |---------|-----|
-| **Admin console** (via Nginx) | http://localhost or http://admin.localhost |
-| **Operator console** (via Nginx) | http://operator.localhost |
-| **Customer portal** (via Nginx) | http://user.localhost |
-| **Apps** (direct, dev) | http://localhost:3001 · :3002 · :3003 |
+| **Customer portal** (via Nginx) | https://localhost (also `https://user.localhost`) |
+| **Admin console** (via Nginx) | https://admin.localhost (path prefix `/admin`) |
+| **Operator console** (via Nginx) | https://operator.localhost (path prefix `/operator`) |
+| **Web app** (direct, dev only — 3 portals share one origin) | http://localhost:3000 (`/`, `/admin`, `/operator`) |
 | **Backend API** | http://localhost:5000 |
 | **Health check** | http://localhost:5000/api/health |
 | **MQTT broker** | `mqtts://localhost:8883` (CA: `infra/mosquitto/certs/ca.crt`) |
@@ -272,7 +270,7 @@ docker compose restart backend          # Restart a service
 docker compose down                     # Stop (data preserved)
 docker compose down -v                  # Stop + wipe all data
 docker compose up -d --build backend    # Rebuild after code change
-docker compose up -d --build -V frontend-admin   # Rebuild after dependency change (fresh node_modules volume)
+docker compose up -d --build -V frontend   # Rebuild after dependency change (fresh node_modules volume)
 
 # Production build
 docker compose -f compose.prod.yaml up -d --build
@@ -570,7 +568,7 @@ secure-smart-home-iot/
 │   ├── datapoints.yaml        Shared datapoint model
 │   └── openapi.json           REST API (to be generated from the backend)
 ├── backend/                   Express 5 + TypeScript + PostgreSQL (pg)   → :5000
-├── frontend/                  Next.js 16 monorepo: admin / operator / user → :3001 / :3002 / :3003
+├── frontend/                  Next.js 16 monorepo: one app (apps/web) with 3 portals: / (customer), /admin, /operator → :3000
 ├── mobile/                    Flutter app for customers
 ├── agent/                     AI Agent (empty — proposal pending approval)
 ├── firmware/
@@ -620,7 +618,7 @@ Detailed technical documentation is in [`docs/`](docs/) (Vietnamese). `docs/` de
 |------|-------------|
 | [`BACKEND_REFACTOR_SMARTHOME.md`](docs/architecture/BACKEND_REFACTOR_SMARTHOME.md) | Backend as built (18 modules, API per channel §9, MQTT §10, security §17, AI §18) + remaining work §19 |
 | [`DATABASE_REFACTOR_SMARTHOME.md`](docs/architecture/DATABASE_REFACTOR_SMARTHOME.md) | PostgreSQL schema as built (31 tables + view, per-table detail §7), naming §6, tenant/index/retention, target tables |
-| [`FRONTEND_REFACTOR_SMARTHOME.md`](docs/architecture/FRONTEND_REFACTOR_SMARTHOME.md) | Web: 3 apps (Admin, Operator, customer portal), `@shh/*` modules, pages, design system |
+| [`FRONTEND_REFACTOR_SMARTHOME.md`](docs/architecture/FRONTEND_REFACTOR_SMARTHOME.md) | Web: 1 app with 3 portals (Admin, Operator, customer), `@shh/*` modules, pages, design system |
 | [`MOBILE_APP_ARCHITECTURE.md`](docs/architecture/MOBILE_APP_ARCHITECTURE.md) | Flutter customer app: modules, navigation, API/realtime, security, roadmap |
 
 **Firmware (`docs/firmware/`)**:

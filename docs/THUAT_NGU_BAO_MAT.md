@@ -122,7 +122,7 @@ Hai việc tách rời: có JWT hợp lệ (đã xác thực) **không có nghĩ
 
 **Trong project (bản production `compose.prod.yaml`).** Chỉ 3 cổng mở ra ngoài: `80` (chỉ chuyển hướng), `443` (nginx), `8883` (MQTT mTLS). Backend, AI Agent, PostgreSQL không publish cổng; `/api/service/**` bị nginx trả 404.
 
-**Tác dụng.** Càng ít điểm vào càng ít chỗ phải bảo vệ. **Giới hạn:** cấu hình dev (`compose.yaml`) còn mở thêm `5000`, `3001–3003` dạng HTTP; route Prototype `/api/auth`, `/api/devices`… vẫn mở (xem audit V-01, V-07).
+**Tác dụng.** Càng ít điểm vào càng ít chỗ phải bảo vệ. **Giới hạn:** cấu hình dev (`compose.yaml`) còn mở thêm `5000`, `3000` dạng HTTP; route Prototype `/api/auth`, `/api/devices`… vẫn mở (xem audit V-01, V-07).
 
 ### 1.7 Mô hình đe doạ — STRIDE
 
@@ -1035,7 +1035,7 @@ Set-Cookie: sh_user=<JWT>; Max-Age=604800; Path=/; HttpOnly; Secure; SameSite=St
 | `sh_operator` | Console Operator | 8 giờ |
 | `sh_user` | Web khách | 7 ngày |
 
-`Secure` bật khi `NODE_ENV=production` (`COOKIE_SECURE`). Mỗi app một tên cookie vì cookie không phân biệt cổng: chạy dev 3 app ở `localhost:3001/3002/3003` mà chung tên thì ghi đè phiên của nhau.
+`Secure` bật khi `NODE_ENV=production` (`COOKIE_SECURE`). Mỗi cổng một tên cookie vì cookie không phân biệt cổng mạng/đường dẫn: chạy dev 3 cổng chung origin `localhost:3000` (`/`, `/admin`, `/operator`) mà chung tên thì ghi đè phiên của nhau.
 
 **Tác dụng.**
 - HttpOnly: nếu trang có lỗi XSS, script độc **không** đọc được cookie để gửi đi.
@@ -1286,7 +1286,7 @@ flowchart TD
 **Ví dụ tấn công (bị chặn).**
 ```html
 <!-- trên evil.com -->
-<form action="https://user.localhost/api/portal/devices/42/commands" method="POST">
+<form action="https://localhost/api/portal/devices/42/commands" method="POST">
   <input name="action" value="turn_on">
 </form>
 <script>document.forms[0].submit()</script>
@@ -1301,7 +1301,7 @@ flowchart TD
 ### 11.2 CORS và Origin
 
 **Định nghĩa.**
-- **Origin** — "nguồn gốc" của trang: giao thức + tên miền + cổng (`https://user.localhost`).
+- **Origin** — "nguồn gốc" của trang: giao thức + tên miền + cổng (`https://localhost`).
 - **CORS (Cross-Origin Resource Sharing)** — cơ chế để server **cho phép** trang ở origin khác đọc phản hồi API. Mặc định trình duyệt cấm.
 
 **Trong project** (`be/app.ts`): chỉ origin trong biến `FRONTEND_URL` (danh sách phân tách dấu phẩy), `credentials: true`, **không bao giờ `*`**. Ba app web gọi API **cùng origin** (qua nginx hoặc rewrite của Next.js) nên không cần CORS khi chạy bình thường.
@@ -1310,7 +1310,7 @@ flowchart TD
 
 ### 11.3 CSWSH (chiếm WebSocket liên trang)
 
-**Định nghĩa.** **Cross-Site WebSocket Hijacking** — WebSocket **không** chịu CORS; trang độc mở `new WebSocket("wss://user.localhost/api/portal/cameras/7/live")`, trình duyệt gắn cookie → trang độc xem được camera của nạn nhân.
+**Định nghĩa.** **Cross-Site WebSocket Hijacking** — WebSocket **không** chịu CORS; trang độc mở `new WebSocket("wss://localhost/api/portal/cameras/7/live")`, trình duyệt gắn cookie → trang độc xem được camera của nạn nhân.
 
 **Trong project** (`be/modules/camera/features/live-relay/live-relay.dto.ts` `isAllowedViewerOrigin`): trước khi nâng cấp lên WebSocket, kiểm header `Origin` thuộc `FRONTEND_URL` hoặc trùng host của chính server; sai → 403 trước mọi xử lý. Kèm giới hạn: 60 lần mở / phút / IP, 10 lần mở / phút / người, 2 luồng đồng thời / người, 4 người xem / camera.
 
@@ -1344,7 +1344,7 @@ flowchart TD
 | `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy: same-origin` | Cô lập với trang khác origin |
 | `Strict-Transport-Security` | Có gửi, nhưng nginx đang **bỏ** header này (vì dev dùng `*.localhost`) |
 
-**Giới hạn.** Chỉ áp cho phản hồi API; trang HTML của 3 app Next.js chưa có các header này (mục 17).
+**Giới hạn.** Chỉ áp cho phản hồi API; trang HTML của app Next.js chưa có các header này (mục 17).
 
 ### 11.6 Kiểm đầu vào (Input validation) và Mass assignment
 
@@ -1433,7 +1433,7 @@ queryOne("SELECT … FROM users WHERE LOWER(email) = LOWER(?)", [email])   // ? 
 | Thuật ngữ | Là gì | Trong project | Tác dụng |
 |---|---|---|---|
 | **Xử lý lỗi an toàn** | Không trả chi tiết nội bộ ra ngoài | Error filter (`be/core/filters/error.filter.ts`): lỗi biết trước → `{error, detail}`; JSON hỏng → 400, quá lớn → 413; lỗi lạ → 500 chung + nhật ký `UNHANDLED_ERROR`. UI hiện hướng dẫn tiếng Việt (bất biến 10) | Không lộ SQL, stack trace, giá trị trong DB |
-| **Tách subdomain cho 3 app** | Mỗi app một origin | `admin.localhost`, `operator.localhost`, `user.localhost` | Cookie/bộ nhớ trình duyệt của cổng khách không chạm console quản trị |
+| **1 app, nginx tách host theo cổng** | Một app Next.js có 3 cổng theo tiền tố đường dẫn (khách `/`, `/admin`, `/operator`), nhưng mỗi cổng một origin nhờ nginx | `localhost` (cổng khách, cũng `user.localhost`, IP LAN) · `admin.localhost` (chỉ `/admin/*`) · `operator.localhost` (chỉ `/operator/*`); gõ sai host → 302 sang host đúng. Cookie **host-only** (không `Domain`) | Trình duyệt không gửi cookie `sh_admin`/`sh_operator` kèm request từ origin cổng khách, localStorage cũng tách → XSS ở cổng khách không lấy được phiên console. Vì backend cho origin cổng khách vào CORS (`FRONTEND_URL`, có `credentials`), nginx ở host console còn ẩn header CORS và trả 403 cho `/api/` có `Origin` khác chính host đó (kể cả preflight), nên trang khách không gọi chéo API console được. Ngoài ra nginx chặn theo đường dẫn API: host khách không phục vụ `/api/dashboard` (404), host console không phục vụ `/api/portal`, `/api/mobile`, `/api/device` (404). Dev chạy thẳng `next dev` `:3000` thì chung origin (chỉ để phát triển) |
 | **Clickjacking** | Nhúng trang thật vào iframe trong suốt để lừa bấm | SameSite=Strict (iframe từ site khác không mang cookie) + `X-Frame-Options` trên phản hồi API | Bấm nhầm qua iframe không thực hiện được thao tác |
 | **Không lộ thông tin qua lỗi** | Lỗi không cho biết thứ gì tồn tại | 404 cho tài nguyên nhà khác; đăng nhập sai luôn cùng một lỗi; Camera và Gateway trả cùng `AUTH_FAIL` cho "thiết bị lạ" và "sai chữ ký" | Không dò được id/tài khoản/thiết bị |
 
@@ -1453,12 +1453,14 @@ queryOne("SELECT … FROM users WHERE LOWER(email) = LOWER(?)", [email])   // ? 
 |---|---|---|
 | `:80` mọi đường dẫn | — | `301` sang HTTPS |
 | `/api/service/*` (không phân biệt hoa/thường) | — | `404` (kênh nội bộ) |
-| `/api/device/*` | backend | Body ≤ 512 KB |
-| `/api/agent/*` ở `user.localhost` | AI Agent | 30 req/phút/IP, body ≤ 2 MB |
-| `/api/agent/*` ở host mặc định (app Mobile qua IP) | AI Agent | Chỉ chuyển khi có `Authorization: Bearer`, **bỏ Cookie**; không có Bearer → 404 |
-| `/api/agent/*` ở `operator.localhost` | — | 404 (console không có Trợ lý) |
-| `/api/*` | backend | Thêm `X-Forwarded-For`, `X-Forwarded-Proto` |
-| `/` | app Next.js tương ứng subdomain | — |
+| `/api/dashboard/*` ở host khách (`localhost`, `user.localhost`, IP) | — | `404` (kênh Admin/Operator chỉ phục vụ ở host console; không phân biệt hoa/thường) |
+| `/api/portal/*`, `/api/mobile/*`, `/api/device/*` ở `admin.localhost`, `operator.localhost` | — | `404` (console chỉ dùng `/api/dashboard/**`) |
+| `/api/device/*` ở host khách | backend | Body ≤ 512 KB |
+| `/api/agent/*` ở host khách (`localhost`, `user.localhost`, IP) | AI Agent | 30 req/phút/IP, body ≤ 2 MB; có `Authorization: Bearer` (app Mobile) → **bỏ Cookie**; không Bearer (web khách) → chỉ chuyển cookie `sh_user` (cookie khác bị lọc) (agent kiểm `X-Portal: user` cho POST) |
+| `/api/agent/*` ở `admin.localhost`, `operator.localhost` | — | 404 (console không có Trợ lý) |
+| `/api/*` (còn lại) | backend | Thêm `X-Forwarded-For`, `X-Forwarded-Proto`; ở host console thêm: ẩn CORS, `Origin` khác host → 403 |
+| `/` ở host khách | app Next.js (cổng khách) | `/admin*`, `/operator*` → 302 sang host console |
+| `/admin/*` ở `admin.localhost` · `/operator/*` ở `operator.localhost` | app Next.js (cùng 1 container) | `/` → `/admin/` (hoặc `/operator/`); đường dẫn của cổng khác → 302 sang host đúng |
 
 **Tác dụng.** Một chỗ duy nhất cấu hình TLS, giới hạn kích thước, chặn route nội bộ; backend không giữ khoá TLS.
 
@@ -1474,12 +1476,12 @@ queryOne("SELECT … FROM users WHERE LOWER(email) = LOWER(?)", [email])   // ? 
 | Broker MQTT | `8883` (mTLS) | `8883` (mTLS) |
 | PostgreSQL | `127.0.0.1:5433` | không publish |
 | Backend | `5000` (mọi interface) | không publish |
-| 3 app web | `3001–3003` (mọi interface) | không publish |
+| Web (1 app, 3 cổng) | `3000` (mọi interface) | không publish |
 | AI Agent | `127.0.0.1:8000` | không publish |
 
 **Tác dụng.** Production chỉ lộ 3 cổng; database không bao giờ mở ra mạng.
 
-**Giới hạn.** Dev mở `5000`, `3001–3003` dạng HTTP ra cả LAN — không nên dùng cấu hình dev khi demo trên mạng lạ (audit V-07).
+**Giới hạn.** Dev mở `5000`, `3000` dạng HTTP ra cả LAN — không nên dùng cấu hình dev khi demo trên mạng lạ (audit V-07).
 
 ### 12.3 Cô lập mạng Docker và chạy không root
 
@@ -1781,7 +1783,7 @@ Các khái niệm dưới đây xuất hiện trong tài liệu thiết kế ho�
 ### 17.9 CSP và các header bảo mật cho trang web
 
 **Là gì.** **CSP (Content Security Policy)** — header quy định trang được tải script/style/frame từ đâu; script chèn vào không chạy. **HSTS** — header buộc trình duyệt luôn dùng HTTPS cho tên miền.
-**Hiện trạng.** Helmet đặt cho phản hồi API, nhưng trang HTML của 3 app Next.js chưa có CSP/`X-Frame-Options`; HSTS bị nginx bỏ vì dev dùng `*.localhost`.
+**Hiện trạng.** Helmet đặt cho phản hồi API, nhưng trang HTML của app Next.js chưa có CSP/`X-Frame-Options`; HSTS bị nginx bỏ vì dev dùng `*.localhost`.
 **Nếu làm.** Lớp chặn thứ hai khi có XSS; chặn SSL-strip ở lần truy cập đầu (khi có tên miền thật).
 
 ### 17.10 Certificate pinning

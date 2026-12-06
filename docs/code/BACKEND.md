@@ -346,8 +346,8 @@ Hai lớp:
 2. Request ghi (POST/PUT/PATCH/DELETE) **bắt buộc** header `X-Portal` đúng kênh (`checkPortalHeader`). Form HTML hay
    thẻ `<img>` của trang lạ không gắn được header tuỳ biến. Thiếu → 403 `CSRF_CHECK_FAILED`.
 
-Header `X-Portal` còn dùng để **chọn cookie**: 3 app dev chạy chung `localhost` khác cổng nên trình duyệt gửi kèm cả
-`sh_admin` lẫn `sh_operator`; backend đọc đúng cookie theo `X-Portal`.
+Header `X-Portal` còn dùng để **chọn cookie**: khi dev chạy thẳng `next dev` `localhost:3000` thì 3 cổng chung một origin nên trình duyệt gửi kèm cả
+`sh_admin`, `sh_operator` lẫn `sh_user` (qua nginx thì mỗi host một cookie host-only, nhưng header vẫn là chốt chọn cookie); backend đọc đúng cookie theo `X-Portal`.
 
 ### 6.6 Kênh dịch vụ `/api/service` và "thay mặt người dùng"
 

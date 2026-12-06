@@ -2,7 +2,7 @@
 
 Hướng dẫn nối bộ demo thật (Gateway Waveshare ESP32-S3 `gw-s3-demo-01`, Node phòng khách `node-living-01`, ESP32-CAM
 `camera-01`) với backend, để **nhiệt độ/độ ẩm** và **ảnh camera khi có chuyển động** hiện trên cổng web khách
-(`apps/user`, https://user.localhost — hoặc http://localhost:3003 khi chạy dev trực tiếp) và app Mobile.
+(cổng khách của `apps/web`, https://localhost — hoặc http://localhost:3000 khi chạy dev trực tiếp) và app Mobile.
 
 Điều kiện trước: Node → Gateway và Camera → Gateway đã chạy (Gateway log `TELEMETRY node-living-01 verified`, nhận ảnh
 `snapshot from camera-01`) — xem [NAP_CAMERA_GATEWAY](NAP_CAMERA_GATEWAY.md). **Từ 2026-11-16 phải nạp lại firmware Node,
@@ -95,8 +95,8 @@ Backend tự tạo bảng mới `camera_snapshots` khi khởi động (migration
 Node lấy từ `nvs_dev.csv` của chính Node** (`firmware/esp32_s3_firmware_node/nvs_dev.csv`; Gateway không còn giữ secret Node) — các file gitignore.
 Có 2 cách, cùng kết quả (nhà + phòng Phòng khách/Camera + gateway, node, camera, đèn/quạt/điều hoà — đều là thiết bị thật do node điều khiển):
 
-**Cách 1 — trên console (Admin hoặc Operator), gắn được cho bất kỳ tài khoản khách nào.** Đăng nhập https://localhost
-(`admin`; dev trực tiếp: http://localhost:3001) hoặc https://operator.localhost (`operator01`; :3002) → **Đăng ký Gateway** → chọn khách hàng (tài khoản khách tự tạo ở cổng
+**Cách 1 — trên console (Admin hoặc Operator), gắn được cho bất kỳ tài khoản khách nào.** (Console chỉ mở ở `admin.localhost`/`operator.localhost`, tên chỉ phân giải trên máy chạy Docker: mở trên máy đó, hoặc trên máy khác thêm `<IP LAN> admin.localhost operator.localhost` vào file hosts và tin CA nội bộ — `https://<IP LAN>/admin` sẽ bị 302 sang `admin.localhost` và không mở được; xem [Chạy local](CHAY_LOCAL.md).) Đăng nhập https://admin.localhost
+(`admin`; dev trực tiếp: http://localhost:3000/admin) hoặc https://operator.localhost (`operator01`; dev: http://localhost:3000/operator) → **Đăng ký Gateway** → chọn khách hàng (tài khoản khách tự tạo ở cổng
 khách hàng `/register`, hoặc `user01@smarthome.local`) → đặt tên nhà → bấm **Điền từ file NVS (.csv)** chọn `nvs_dev.csv` của Gateway
 (đọc ngay trên trình duyệt, chỉ lấy `identity`/`nodes`), rồi **gõ secret của Node** (`identity/device_secret` trong `nvs_dev.csv` của chính Node) vào ô Secret của dòng Node
 (file Gateway không còn chứa secret này), hoặc gõ tay Device ID + Secret → **Đăng ký**. Trang hiện `home_id`
@@ -235,7 +235,7 @@ Xong: tab **Thiết bị** trên màn hình Gateway hiện `node-living-01` và 
 | 3 | Heartbeat | Sau ≤ 30 s, gateway/node/camera hiện **online** trên web (Thiết bị) |
 | 4 | Ảnh camera | Vẫy tay trước PIR: gateway log `snapshot uploaded (… bytes) id=…` + `snapshot from camera-01 uploaded to server` |
 | 5 | Thông báo chuyển động | Chuông thông báo của user01: "Phát hiện chuyển động" (chống lặp 60 s / camera) |
-| 6 | Web khách | https://user.localhost (dev trực tiếp: http://localhost:3003; cần tin CA ở mục 3), đăng nhập `user01@smarthome.local` / `user123`, nhà **Nhà demo phần cứng** → Tổng quan/Phòng khách: nhiệt độ, độ ẩm, công tắc Đèn/Quạt/Điều hòa; phòng **Camera** → **Camera** → khối "Ảnh camera" (tự làm mới 15 s) |
+| 6 | Web khách | https://localhost (dev trực tiếp: http://localhost:3000; cần tin CA ở mục 3), đăng nhập `user01@smarthome.local` / `user123`, nhà **Nhà demo phần cứng** → Tổng quan/Phòng khách: nhiệt độ, độ ẩm, công tắc Đèn/Quạt/Điều hòa; phòng **Camera** → **Camera** → khối "Ảnh camera" (tự làm mới 15 s) |
 | 7 | Mobile | Chạy app với `--dart-define=API_BASE_URL=https://<IP>` (qua nginx :443) **kèm** `--dart-define=API_CA_PEM_BASE64=<base64 của infra/mosquitto/certs/ca.crt>` (app tự tin CA nội bộ, `mobile/lib/core/config/trusted_ca_io.dart`; không tắt kiểm chứng TLS); bản dev cũ vẫn chạy được với `http://<IP>:5000`; đăng nhập user01 (email hoặc mã người dùng), chọn nhà, Phòng khách: điều khiển đèn/quạt/điều hòa (16–30 °C, học mã IR); mở **Camera**: khung "Xem trực tiếp" (WebSocket `/api/mobile/cameras/:id/live` đã có từ 2026-11-15, chưa thử với phần cứng thật) + ảnh mới tự hiện khi có tin WebSocket `camera_snapshot`. Muốn dùng **Trợ lý AI** (nút mic) phải chạy qua nginx `https://<IP>` (cổng 443 chuyển `/api/agent/` sang agent khi có Bearer; cổng 80 chỉ 301 sang https) và cho app quyền micro; gọi thẳng `:5000` thì Trợ lý báo chưa sẵn sàng |
 
 Ảnh lưu trên đĩa ở `backend/storage/snapshots/` (dev, gitignore; prod: volume `snapshot_data`), giữ 7 ngày và tối đa 500 ảnh
@@ -251,9 +251,9 @@ Hiện trạng (2026-11-13): backend + web user + firmware đã viết, **chưa 
 - Camera đã **gán vào nhà** (`hw:register`, mục 4) và không phải camera mô phỏng; tài khoản là OWNER/MEMBER của nhà (Admin/Operator không xem được).
 - Mở web khách → nhà → phòng **Camera** → **Camera** → khối xem trực tiếp (bấm nút bắt đầu xem). Backend gửi lệnh MQTT `live_start`, Gateway kéo luồng từ camera rồi đẩy khung lên; trên LCD Gateway hiện nhãn **"Đang được xem từ xa"**.
 
-**Dev (web chạy `npm run dev` ở :3003):** Next rewrites có thể không chuyển tiếp WebSocket, nên cho web nối thẳng backend:
-- Đặt `NEXT_PUBLIC_LIVE_WS_ORIGIN=ws://localhost:5000` cho app user rồi khởi động lại dev server (biến `NEXT_PUBLIC_*` nạp lúc khởi động).
-- `compose.yaml` (dev) đã cho sẵn `FRONTEND_URL=http://localhost,http://localhost:3001,http://localhost:3002,http://localhost:3003` — Next dev ở :3003 tự chuyển tiếp WebSocket `/api/*` sang backend (đổi Host thành `backend:5000`), nên không cần `NEXT_PUBLIC_LIVE_WS_ORIGIN` khi chạy bằng Docker. Chạy backend ngoài Docker thì thêm origin của web vào `FRONTEND_URL` của backend (danh sách phân tách dấu phẩy), VD `FRONTEND_URL=http://localhost,http://localhost:3003`, rồi khởi động lại backend — backend kiểm `Origin` chống CSWSH và từ chối origin không có trong danh sách (403 trước upgrade, trình duyệt chỉ thấy lỗi kết nối chung). Qua nginx (cùng origin) thì không cần cả hai.
+**Dev (web chạy `npm run dev` ở :3000):** Next rewrites có thể không chuyển tiếp WebSocket, nên cho web nối thẳng backend:
+- Đặt `NEXT_PUBLIC_LIVE_WS_ORIGIN=ws://localhost:5000` cho app web rồi khởi động lại dev server (biến `NEXT_PUBLIC_*` nạp lúc khởi động).
+- `compose.yaml` (dev) đã cho sẵn `FRONTEND_URL=https://localhost,http://localhost:3000` — Next dev ở :3000 tự chuyển tiếp WebSocket `/api/*` sang backend (đổi Host thành `backend:5000`), nên không cần `NEXT_PUBLIC_LIVE_WS_ORIGIN` khi chạy bằng Docker. Chạy backend ngoài Docker thì thêm origin của web vào `FRONTEND_URL` của backend (danh sách phân tách dấu phẩy), VD `FRONTEND_URL=https://localhost,http://localhost:3000`, rồi khởi động lại backend — backend kiểm `Origin` chống CSWSH và từ chối origin không có trong danh sách (403 trước upgrade, trình duyệt chỉ thấy lỗi kết nối chung). Qua nginx (cùng origin) thì không cần cả hai.
 
 **Sự cố theo thông báo / mã đóng** (web hiện câu tiếng Việt tương ứng):
 
@@ -299,7 +299,7 @@ Hiện trạng (2026-11-13): backend + web user + firmware đã viết, **chưa 
 | Thiết bị bị khoá (`DEVICE_BLOCKED`) sau nhiều lần sai | Secret trên backend khác NVS (chỉ lỗi `HMAC_MISMATCH` tới qua MQTT mới đếm; lỗi qua HTTP không khoá thiết bị) | Sửa NVS hoặc chạy lại `hw:register` (đặt lại secret + mở khoá) |
 | Backend không khởi động: `DEVICE_SECRET_KEY must be exactly 64 hex characters` / thiếu khoá ở prod | `.env` gốc thiếu hoặc sai khoá mã hoá secret | `openssl rand -hex 32` vào `DEVICE_SECRET_KEY` (khoá cũ đã mã hoá dữ liệu thì phải giữ đúng khoá đó) |
 | Backend chạy ngoài Docker: `[startup] Cannot read … at …/clients/…` / broker từ chối | Thiếu `MQTT_CLIENT_CERT_DIR` hoặc chưa chạy bước 3 | Đặt `MQTT_CLIENT_CERT_DIR=../infra/mosquitto/certs/clients` trong `backend/.env` ([CHAY_LOCAL](CHAY_LOCAL.md)) |
-| Trình duyệt cảnh báo chứng chỉ khi mở `https://user.localhost` | Chưa tin `ca.crt` | Mục 3, `certutil -addstore -user Root …` rồi mở lại trình duyệt |
+| Trình duyệt cảnh báo chứng chỉ khi mở `https://localhost` | Chưa tin `ca.crt` | Mục 3, `certutil -addstore -user Root …` rồi mở lại trình duyệt |
 | Gateway `POST /api/device/camera/snapshot failed: HTTP 413` | Ảnh > 200 KB | Giảm độ phân giải/chất lượng ảnh chụp trên camera |
 | `camera/event not sent: home_id unknown` | NVS thiếu `cloud/home_id` | Mục 5 |
 | Ảnh bị từ chối HTTP 409 | Camera chưa gán vào nhà nào | Chạy lại `hw:register` |

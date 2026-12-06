@@ -1,10 +1,8 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { KeyRound, LifeBuoy, Smartphone } from "lucide-react";
-import { useToast } from "@shh/ui";
+import { useToast, AppLink, useAppRouter } from "@shh/ui";
 import { apiErrorCode, FetchError } from "@shh/api-client";
 import { claimHome } from "../../api/claim.api";
 import { isCompleteActivationCode, isValidActivationCode, normalizeActivationCode } from "../../model/activation";
@@ -17,7 +15,7 @@ import { useCurrentHome } from "@shh/auth";
 const INVALID_CODE_ERROR = new FetchError(404, { error: "NOT_FOUND" });
 
 export default function ClaimHomePage() {
-  const router = useRouter();
+  const router = useAppRouter();
   const { refresh, selectHome } = useCurrentHome();
   const { showToast } = useToast();
   const [code, setCode] = useState("");
@@ -107,7 +105,7 @@ export default function ClaimHomePage() {
         <LifeBuoy className="mt-0.5 h-4 w-4 shrink-0 text-info" />
         <p>
           Mất tem hoặc không kích hoạt được? Liên hệ bộ phận hỗ trợ kèm <strong>mã người dùng</strong> của bạn (xem ở trang{" "}
-          <Link href="/profile" className="font-semibold text-brand hover:brightness-90">Hồ sơ</Link>) để nhân viên gán nhà
+          <AppLink href="/profile" className="font-semibold text-brand hover:brightness-90">Hồ sơ</AppLink>) để nhân viên gán nhà
           trực tiếp cho tài khoản.
         </p>
       </div>

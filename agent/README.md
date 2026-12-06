@@ -1,4 +1,4 @@
-# agent/ — Trợ lý AI (giọng nói + chữ) cho web app user và app Mobile
+# agent/ — Trợ lý AI (giọng nói + chữ) cho cổng web khách hàng và app Mobile
 
 Dịch vụ Python (FastAPI) nhận câu nói tiếng Việt của khách hàng (ghi âm hoặc gõ chữ), dùng STT + LLM (OpenAI)
 để hiểu ý, rồi để **backend** quyết định và thực thi (lệnh rõ → làm ngay hoặc tự hẹn giờ; lệnh chưa rõ → chờ xác nhận). Đề xuất gốc:
@@ -30,10 +30,11 @@ Trình duyệt / app Mobile ──/api/agent/*──► (Next rewrite / nginx) �
                                                  reply, executed[], scheduled[], pending, … }
 ```
 
-- Đường vào qua nginx: web khách qua `user.localhost/api/agent/` (cookie `sh_user`); app Mobile (từ 2026-11-15) qua
-  server mặc định cổng 80 `http://<IP>/api/agent/`, nginx **chỉ chuyển khi có `Authorization: Bearer …`** (không có →
-  404), bỏ header `Cookie`, giới hạn 30 req/phút/IP, thân ≤ 2 MB. Trên máy ảo Android dev có thể gọi thẳng
-  `http://10.0.2.2:8000/v1`. admin/operator vẫn không có Trợ lý.
+- Đường vào qua nginx (host khách): web khách qua `https://localhost/api/agent/` (không Bearer → nginx chỉ chuyển cookie
+  `sh_user`, các cookie khác bị lọc; POST cần `X-Portal: user`; thiếu cookie → agent trả 401 `NO_TOKEN`); app Mobile (từ 2026-11-15) qua `https://<IP>/api/agent/` — có
+  `Authorization: Bearer …` thì nginx **bỏ** header `Cookie`; giới hạn 30 req/phút/IP, thân ≤ 2 MB. Trên máy ảo Android
+  dev có thể gọi thẳng `http://10.0.2.2:8000/v1`. `admin.localhost`/`operator.localhost` trả 404 (console không có Trợ lý).
+  `AGENT_CORS_ORIGINS` mặc định `http://localhost:3000` (dev chạy thẳng `next dev`).
 - Credential của người dùng được chuyển **nguyên trạng** cho backend: cookie → header `Cookie: sh_user=<giá trị>`
   (chỉ cookie `sh_user`, không cookie nào khác); Bearer → `X-User-Authorization`. Mọi lời gọi kèm
   `Authorization: Bearer <BACKEND_SERVICE_TOKEN>` (= `SERVICE_API_TOKEN` của backend). Credential giữ bằng `SecretStr`,

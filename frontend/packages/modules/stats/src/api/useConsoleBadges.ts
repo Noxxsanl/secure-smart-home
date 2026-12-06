@@ -4,7 +4,7 @@ import { useDashboardSWR } from "@shh/api-client/dashboard";
 import type { ConsoleBadges } from "@shh/api-client/dashboard";
 import { badgesKey } from "./stats.api";
 
-/** Khoá huy hiệu dùng trong nav config của app admin/operator. */
+/** Khoá huy hiệu dùng trong nav config của cổng admin/operator (apps/web). */
 export type ConsoleBadgeKey = "unclaimedHomes" | "offlineGateways" | "otaInProgress" | "unreadNotifications";
 
 /**

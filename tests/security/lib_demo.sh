@@ -28,10 +28,13 @@ header() {
 
 # demo_init <BACKEND_URL> — BACKEND (không có / cuối), CURL_TLS (--cacert CA nội bộ khi https), thời điểm + commit để
 # output dùng được làm bằng chứng (SECURITY_ARCHITECTURE P0: "ngày giờ, commit").
+# DASH_URL (tuỳ chọn, mặc định = BACKEND): gốc URL cho /api/dashboard. Qua nginx, host khách (https://localhost, https://<IP>)
+# KHÔNG phục vụ /api/dashboard (404) → đặt DASH_URL=https://admin.localhost (hoặc https://operator.localhost) khi BACKEND là nginx.
 demo_init() {
     BACKEND="${1%/}"
+    DASH_URL="${DASH_URL:-$BACKEND}"; DASH_URL="${DASH_URL%/}"
     CURL_TLS=()
-    if [[ "$BACKEND" == https://* ]]; then
+    if [[ "$BACKEND" == https://* || "$DASH_URL" == https://* ]]; then
         local ca="${CURL_CA_FILE:-$DEMO_ROOT/infra/mosquitto/certs/ca.crt}"
         if [[ -f "$ca" ]]; then
             CURL_TLS=(--cacert "$ca")
@@ -166,14 +169,14 @@ demo_exit_code() { if (( DEMO_FAIL > 0 )); then echo 1; else echo 0; fi; }
 # ── Dashboard (ADMIN/OPERATOR) và Portal (khách) — API V2 ─────────────────────────────────────────────────────────
 # dash_login <file cookie> <admin|operator> <username/email> <mật khẩu> → 200 = cookie sh_<portal> trong file
 dash_login() {
-    http_req POST "$BACKEND/api/dashboard/auth/login" -c "$1" -H "Content-Type: application/json" -H "X-Portal: $2" \
+    http_req POST "$DASH_URL/api/dashboard/auth/login" -c "$1" -H "Content-Type: application/json" -H "X-Portal: $2" \
         --data-binary @- <<<"{\"username\":\"$(json_escape "$3")\",\"password\":\"$(json_escape "$4")\",\"portal\":\"$2\"}"
 }
 # dash_req <file cookie> <admin|operator> <METHOD> <đường dẫn sau /api/dashboard> [tham số curl…]
 dash_req() {
     local jar="$1" portal="$2" method="$3" path="$4"
     shift 4
-    http_req "$method" "$BACKEND/api/dashboard$path" -b "$jar" -H "X-Portal: $portal" "$@"
+    http_req "$method" "$DASH_URL/api/dashboard$path" -b "$jar" -H "X-Portal: $portal" "$@"
 }
 # portal_login <file cookie> <email> <mật khẩu> / portal_register <file cookie> <email> <mật khẩu> <họ tên>
 portal_login() {

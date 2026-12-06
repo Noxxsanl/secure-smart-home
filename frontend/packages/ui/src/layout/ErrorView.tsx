@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
+import { AppLink } from "./BasePath";
 
 type ErrorViewProps = {
   error: Error & { digest?: string };
@@ -56,12 +56,12 @@ export default function ErrorView({ error, reset, homeHref }: ErrorViewProps) {
           >
             Thử lại
           </button>
-          <Link
+          <AppLink
             href={homeHref}
             className="inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
           >
             Về trang chủ
-          </Link>
+          </AppLink>
         </div>
       </div>
     </main>

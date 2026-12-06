@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Cpu, Droplets, PauseCircle, Thermometer } from "lucide-react";
-import { EmptyState, InlineEdit, Skeleton, ErrorPanel } from "@shh/ui";
+import { EmptyState, InlineEdit, Skeleton, ErrorPanel, AppLink } from "@shh/ui";
 import { FetchError } from "@shh/api-client";
 import { relativeTime, formatHumidity, formatTemperature, parseRouteId } from "@shh/utils";
 import { useRevalidate, overviewKey, roomKey, portalErrorMessage } from "@shh/api-client/portal";
@@ -14,12 +13,12 @@ import type { RenderDevices } from "../../model/slots";
 const NOT_FOUND = new FetchError(404, { error: "NOT_FOUND" });
 
 const BackLink = () => (
-  <Link
+  <AppLink
     href="/rooms"
     className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"
   >
     <ArrowLeft className="h-4 w-4" /> Tất cả phòng
-  </Link>
+  </AppLink>
 );
 
 // GET /rooms/:id — phòng + thiết bị + vai trò của tôi trong nhà chứa phòng; polling 5 s.

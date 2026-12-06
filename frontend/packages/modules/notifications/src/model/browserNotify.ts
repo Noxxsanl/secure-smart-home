@@ -19,7 +19,7 @@ export function readBrowserNotificationState(): BrowserNotificationState {
   return Notification.permission;
 }
 
-// Id đã xử lý trong tab này — chuông (PortalShell) và trang Thông báo cùng gọi useHomeNotifications nên mỗi nơi
+// Id đã xử lý trong tab này — chuông (CustomerShell) và trang Thông báo cùng gọi useHomeNotifications nên mỗi nơi
 // tự phát hiện thông báo mới; tập dùng chung này giữ cho mỗi thông báo chỉ báo một lần.
 const announced = new Set<number>();
 

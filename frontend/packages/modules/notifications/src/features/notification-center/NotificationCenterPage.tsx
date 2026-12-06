@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Bell, CheckCheck, RefreshCw, Search } from "lucide-react";
 import { useNotifications } from "../../api/useNotifications";
 import {
-  SeverityBadge, EmptyState, useToast, LoadErrorBar, BTN_PRIMARY, BTN_SECONDARY, CARD, SEARCH_INPUT,
+  SeverityBadge, EmptyState, useToast, LoadErrorBar, BTN_PRIMARY, BTN_SECONDARY, CARD, SEARCH_INPUT, AppLink,
 } from "@shh/ui";
 import { formatDateTime, formatRelative } from "@shh/utils";
 import type { Severity } from "@shh/api-client/dashboard";
@@ -122,10 +121,10 @@ export default function NotificationCenterPage() {
                     <span title={formatDateTime(n.created_at)}>{formatRelative(n.created_at, "—")}</span>
                     {n.actor_username && <span>bởi {n.actor_username}{n.actor_role ? ` (${n.actor_role})` : ""}</span>}
                     {n.home_id && (
-                      <Link href={`/smart-homes/${n.home_id}`} className="font-medium text-brand hover:brightness-90">Xem Smart Home →</Link>
+                      <AppLink href={`/smart-homes/${n.home_id}`} className="font-medium text-brand hover:brightness-90">Xem Smart Home →</AppLink>
                     )}
                     {n.related_device_id && (
-                      <Link href={`/devices/${n.related_device_id}`} className="font-medium text-brand hover:brightness-90">Xem thiết bị →</Link>
+                      <AppLink href={`/devices/${n.related_device_id}`} className="font-medium text-brand hover:brightness-90">Xem thiết bị →</AppLink>
                     )}
                   </div>
                 </div>

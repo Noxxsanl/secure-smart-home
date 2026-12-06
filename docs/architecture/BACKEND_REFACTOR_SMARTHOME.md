@@ -188,7 +188,7 @@ nginx (TLS) ─► helmet ─► cors(FRONTEND_URL, credentials) ─► express.
 | `DEVICE_SECRET_KEY` | bắt buộc ở production (64 hex = 32 byte) | Khoá AES-256-GCM mã hoá `devices.secret_key` |
 | `DEVICE_HMAC_V1` | `false` | Nhận gói chữ ký v1 (chỉ để chuyển tiếp firmware cũ) |
 | `SERVICE_API_TOKEN` | trống = kênh `/api/service` tắt (503) | Token dịch vụ của AI Agent |
-| `FRONTEND_URL` | — | Danh sách origin CORS (phân cách dấu phẩy) |
+| `FRONTEND_URL` | — | Danh sách origin CORS + kiểm Origin WebSocket camera (phân cách dấu phẩy; mặc định dev trong compose: `https://localhost,http://localhost:3000`) |
 | `TRUST_PROXY` | không đặt | Số hop hoặc subnet tin `X-Forwarded-For`; **không** nhận `true` (chống giả IP né rate limit) |
 | `COOKIE_SECURE` | = production | Cờ `Secure` của cookie phiên |
 | `MQTT_HOST`, `MQTT_PORT`, `MQTT_CA_FILE`, `MQTT_CLIENT_CERT_DIR` | — | Broker + CA + thư mục 4 chứng chỉ client của backend |
@@ -398,7 +398,7 @@ Phản ứng không đồng bộ (event bus): `telemetry` → `automation` (lu�
 | `postgres` | PostgreSQL 16, host 5433 | Dữ liệu |
 | `mqtt-broker` | Mosquitto, 8883 | Broker mTLS + ACL |
 | `agent` | FastAPI `:8000` nội bộ | Trợ lý AI (STT + LLM) |
-| `frontend-admin`, `frontend-operator`, `frontend-user` | Next.js `:3000` nội bộ (dev 3001–3003) | 3 cổng web |
+| `frontend` | Next.js `:3000` (dev publish 3000) | MỘT app web, 3 cổng theo tiền tố (`/`, `/admin`, `/operator`); nginx tách host `localhost` / `admin.localhost` / `operator.localhost` |
 
 Dev: `compose.yaml` (bind-mount, hot reload). Prod: `compose.prod.yaml` (không publish cổng nội bộ, volume `firmware_data`,
 `snapshot_data`). Phương án VPS: [DEPLOY_VPS](../guides/DEPLOY_VPS.md).
@@ -555,7 +555,7 @@ flowchart LR
 4. **Chống dò tài khoản**: luôn chạy bcrypt (so với `DUMMY_HASH` cost 12 khi không có user); kiểm mật khẩu trước khi tiết
    lộ khoá/vai trò; audit lần sai không chứa chuỗi người dùng gõ.
 5. **Chống CSRF kênh cookie**: SameSite=Strict + header `X-Portal` bắt buộc cho request ghi (thiếu → 403
-   `CSRF_CHECK_FAILED`). `X-Portal` còn chọn đúng cookie khi 3 app dev chạy chung `localhost`.
+   `CSRF_CHECK_FAILED`). `X-Portal` còn chọn đúng cookie khi dev chạy thẳng `next dev` (`localhost:3000`, 3 cổng chung origin).
 6. **Chặn nhầm cổng**: khách cầm phiên dashboard → 403 `USE_MOBILE_APP`; nhân viên vào portal/mobile → 403
    `USE_DASHBOARD`; Admin đăng nhập cổng Operator → 403 `WRONG_PORTAL`.
 7. **Refresh đơn luồng**: quyết định thu hồi cả họ nằm trong transaction nhưng `throw` sau commit (nếu ném trong
@@ -1222,7 +1222,7 @@ sequenceDiagram
 | V-04 | Medium | Log Center và danh sách gateway lộ dữ liệu chéo nhà cho Operator | Lọc `home_id` theo grant; che trường khách |
 | V-05 | Medium | Audit xoá được (admin, route legacy), role DB là owner | Bỏ xoá thủ công, tách role DB, hash chain |
 | V-06 | Medium (tiềm ẩn) | Hợp đồng OTA chỉ ký `job:version:ts` | §11.3 |
-| V-07 | Medium (demo) | Dev compose publish 5000/3001–3003 ra LAN | Bind `127.0.0.1` hoặc demo bằng `compose.prod.yaml` |
+| V-07 | Medium (demo) | Dev compose publish 5000/3000 ra LAN | Bind `127.0.0.1` hoặc demo bằng `compose.prod.yaml` |
 | V-11 | Low | Khoá gateway không thu hồi cert; CRL chỉ nạp lúc khởi động | Khoá → `--revoke` + SIGHUP broker |
 | V-12 | Low | Ack, sự kiện camera, ảnh không có bộ đếm | Thêm `ctr` vào `v2|evt` và chuỗi ảnh |
 | V-13 | Low | Luật của thành viên đã rời vẫn chạy | Engine kiểm thành viên như lịch hẹn |
@@ -1355,7 +1355,7 @@ tab AI Usage.
 | Ưu tiên | Việc | Lý do / tham chiếu |
 |---|---|---|
 | P0 | Chỉ mount `legacyModule` khi bật cờ dev; chuyển `tests/security/attack_demo*.sh` sang route V2 rồi gỡ | V-01 (High) |
-| P0 (demo) | Bind cổng dev `5000`, `3001–3003` vào `127.0.0.1`, demo qua nginx HTTPS | V-07 |
+| P0 (demo) | Bind cổng dev `5000`, `3000` vào `127.0.0.1`, demo qua nginx HTTPS | V-07 |
 | P1 | Lọc Log Center/danh sách gateway theo grant Operator; grant tự xin cần duyệt; chỉ ADMIN đặt lại secret | V-03, V-04 |
 | P1 | Audit chống chối bỏ: bỏ xoá thủ công, tách role DB, retention theo category | V-05, §14.3 |
 | P1 | Lưu `fw_version` từ heartbeat; cảnh báo gateway offline cho chủ nhà | §15 |

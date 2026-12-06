@@ -159,7 +159,7 @@ bằng buffer pool "khung mới nhất" (§6.1).
 
 | Pattern | Vấn đề | Ở đâu |
 |---|---|---|
-| **Micro-frontend trong monorepo** | 3 app (admin, operator, user) trùng nhiều màn hình; một app phình to thì khó tách việc | npm workspaces; app mỏng `apps/*`; mỗi domain một package `@shh/<x>`; nền `@shh/ui`, `@shh/api-client`, `@shh/utils` |
+| **Micro-frontend trong monorepo** | 3 cổng (admin, operator, khách) trong một app `apps/web` trùng nhiều màn hình; một app phình to thì khó tách việc | npm workspaces; app mỏng `apps/web`; mỗi domain một package `@shh/<x>`; nền `@shh/ui`, `@shh/api-client`, `@shh/utils` |
 | **Vertical slice theo ca sử dụng** | Code theo domain + ca sử dụng dễ tìm, dễ xoá | `packages/modules/<x>/src/{api,model,ui,features/<ca>}`; luật R1–R6 bằng `npm run check:arch` |
 | **Slot composition (render prop)** | Module không được import nhau mà trang cần phần của module khác | `renderTelemetry`, `renderCamera`, `renderSchedule`, `renderLogs`, `renderDevices`, `noHomeSlot` — trang của app nối hai module |
 | **Hook bọc SWR** | Mỗi trang tự fetch, tự cache, tự poll sẽ lệch nhau | Hook trong `api/` của module; chu kỳ cổng khách đặt một chỗ (`api-client/src/portal/client.ts`: tổng quan + chi tiết 2 s, thông báo + ảnh 15 s, số đo 60 s), lịch 10 s (sắp tới) / 30 s (lịch sử); console 5–10 s |

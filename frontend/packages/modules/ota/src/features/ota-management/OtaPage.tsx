@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { UploadCloud, RotateCcw, Plus, Star, StarOff, History, RefreshCw } from "lucide-react";
 import { useOta } from "../../api/useOta";
 import UploadFirmwareModal from "./UploadFirmwareModal";
 import DeployFirmwareDialog from "./DeployFirmwareDialog";
 import {
-  ConfirmModal, Panel, PanelEmpty, LoadErrorBar, StatusBadge, ProgressBar, useToast, BTN_PRIMARY, BTN_SM, BTN_SM_BRAND, BTN_SM_DANGER, MUTED_DASH, SEGMENTED, TABLE_HEAD_ROW, TH, TR, segmentButton,
+  ConfirmModal, Panel, PanelEmpty, LoadErrorBar, StatusBadge, ProgressBar, useToast, BTN_PRIMARY, BTN_SM, BTN_SM_BRAND, BTN_SM_DANGER, MUTED_DASH, SEGMENTED, TABLE_HEAD_ROW, TH, TR, segmentButton, AppLink,
 } from "@shh/ui";
 import { usePermissions } from "@shh/auth";
 import { revalidateOtaData, rollbackDeployment, setFirmwareStable } from "../../api/ota.api";
@@ -211,7 +210,7 @@ export default function OtaPage() {
                       {d.scope === "fleet"
                         ? "Toàn bộ fleet"
                         : d.target_home_id && d.target_home_name
-                          ? <Link href={`/smart-homes/${d.target_home_id}`} className="text-brand hover:brightness-90">{d.target_home_name}</Link>
+                          ? <AppLink href={`/smart-homes/${d.target_home_id}`} className="text-brand hover:brightness-90">{d.target_home_name}</AppLink>
                           : "Một Smart Home"}
                     </td>
                     <td className="px-4 py-3">

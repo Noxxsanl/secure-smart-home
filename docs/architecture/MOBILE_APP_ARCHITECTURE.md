@@ -46,7 +46,7 @@
 
 | Khía cạnh | Hiện trạng |
 |---|---|
-| Đối tượng | Khách hàng (role `USER`), cùng tính năng với cổng web `apps/user` |
+| Đối tượng | Khách hàng (role `USER`), cùng tính năng với cổng web khách hàng (`apps/web`, gốc `/`) |
 | Stack | Flutter (Dart SDK ^3.12), `flutter_riverpod` 3 (state + DI), `http`, `flutter_secure_storage`, `web_socket_channel`, `mobile_scanner` (QR), `record` (ghi âm) |
 | Tổ chức mã | `lib/{app, core, mock, modules}`; **7 module** `auth, homes, devices, automation, notifications, ai, realtime` mỗi module `{domain, data, application, ui, features}` + barrel `<m>.dart`; luật A1–A6 kiểm bằng `dart run tool/check_architecture.dart` |
 | Kênh backend | REST `/api/mobile/**` (Bearer access 15 phút + refresh 30 ngày xoay vòng, single-flight), WebSocket `/api/mobile/ws` (sự kiện) và `/api/mobile/cameras/:id/live` (camera), Trợ lý `/api/agent/**` qua nginx |

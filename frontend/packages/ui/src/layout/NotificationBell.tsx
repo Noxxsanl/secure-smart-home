@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { AppLink } from "./BasePath";
 import { Bell, CheckCheck } from "lucide-react";
 import SeverityBadge, { type Severity } from "../components/SeverityBadge";
 import { relativeTime } from "@shh/utils";
@@ -118,13 +118,13 @@ export default function NotificationBell({
             )}
           </div>
 
-          <Link
+          <AppLink
             href={viewAllHref}
             onClick={() => setOpen(false)}
             className="block border-t border-gray-100 dark:border-slate-700 bg-[#F4F5F7] dark:bg-slate-900 px-4 py-2.5 text-center text-xs font-semibold text-brand transition hover:brightness-90"
           >
             Xem tất cả thông báo
-          </Link>
+          </AppLink>
         </div>
       )}
     </div>

@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { AlertTriangle, ArrowLeft, Lock, RefreshCw, SearchX } from "lucide-react";
 import { errorMessage, isAccessGrantRequired, isNotFound, type ErrorOverrides } from "@shh/api-client/dashboard";
 import { BTN_SECONDARY } from "../classes";
+import { AppLink } from "../layout/BasePath";
 
 export function PageLoading({ label = "Đang tải…" }: { label?: string }) {
   return (
@@ -46,9 +46,9 @@ export function PageError({ error, backHref, backLabel, notFoundText, onRetry, o
             <RefreshCw className="h-3.5 w-3.5" /> Thử lại
           </button>
         )}
-        <Link href={backHref} className={BTN_SECONDARY}>
+        <AppLink href={backHref} className={BTN_SECONDARY}>
           <ArrowLeft className="h-3.5 w-3.5" /> {backLabel}
-        </Link>
+        </AppLink>
       </div>
     </div>
   );

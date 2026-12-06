@@ -78,7 +78,7 @@ Code: `backend/src/app.module.ts` (bản đồ route), `backend/src/main.ts` (g�
 | Tiền tố | Ai gọi | Xác thực | Hạn |
 |---|---|---|---|
 | `/api/dashboard/**` | Web Admin, Operator | Cookie HttpOnly `sh_admin` / `sh_operator` (JWT `typ=dashboard`) + `X-Portal: admin\|operator` | 8 giờ |
-| `/api/portal/**` | Web khách (app `user`) | Cookie `sh_user` (JWT `typ=portal`) + `X-Portal: user` | 7 ngày |
+| `/api/portal/**` | Web khách (cổng khách của `apps/web`) | Cookie `sh_user` (JWT `typ=portal`) + `X-Portal: user` | 7 ngày |
 | `/api/mobile/**` | App Flutter | `Authorization: Bearer <access>` (JWT `typ=access`, khoá `MOBILE_JWT_SECRET`) + refresh token | access 15 phút, refresh 30 ngày |
 | `/api/device/**` | Gateway | HMAC-SHA256 bằng secret gateway (+ secret Node trong số đo) | — |
 | `/api/service/**` | AI Agent | `Authorization: Bearer <SERVICE_API_TOKEN>` (≥ 32 ký tự; chưa đặt → 503 `SERVICE_CHANNEL_DISABLED`) | — |
@@ -87,7 +87,7 @@ Code: `backend/src/app.module.ts` (bản đồ route), `backend/src/main.ts` (g�
 
 - JWT ký HS256, payload `{sub, role, typ, tv}`. `typ` khác kênh → bị từ chối, nên token kênh này không dùng được ở kênh khác. `tv` = `users.token_version`: đổi mật khẩu làm phiên cũ hết hiệu lực (401 `INVALID_TOKEN`); tài khoản bị khoá → 403 `ACCOUNT_LOCKED` ngay ở request kế tiếp.
 - Refresh token **không** phải JWT: chuỗi ngẫu nhiên, DB chỉ lưu sha256, xoay vòng theo họ (`family_id`).
-- `X-Portal` vừa cho Backend biết đọc cookie của cổng nào (3 app dev chạy chung host `localhost`), vừa là lớp chống CSRF cho request ghi (trang khác origin không tự gắn được custom header). Kênh Mobile dùng Bearer nên không cần.
+- `X-Portal` vừa cho Backend biết đọc cookie của cổng nào (khi dev chạy thẳng `next dev` `localhost:3000`, 3 cổng chung origin; qua nginx mỗi cổng một host nhưng header vẫn là chốt chọn cookie), vừa là lớp chống CSRF cho request ghi (trang khác origin không tự gắn được custom header). Kênh Mobile dùng Bearer nên không cần.
 - Router `/auth` của mỗi kênh gắn **trước** guard của kênh (chưa đăng nhập vẫn gọi được `login`).
 - Cookie có cờ `Secure` khi `COOKIE_SECURE` bật (mặc định bật ở production).
 
@@ -154,9 +154,9 @@ Code: `backend/src/modules/homes/domain/permissions.ts`, `backend/src/modules/ho
 
 Mọi chữ hiển thị bằng tiếng Việt; lỗi hiện câu hướng dẫn, không hiện mã thô (bất biến 10). Màn hình không bao giờ hiển thị secret, mật khẩu Wi-Fi hay token (bất biến 1, 2).
 
-### 3.1. Web console — Admin (:3001) và Operator (:3002)
+### 3.1. Web console — cổng Admin (`/admin/*`) và Operator (`/operator/*`)
 
-Next.js 16 + React 19 + SWR, mỗi vai trò một app; trang chỉ ghép tính năng từ các module `@shh/*`. Mọi đường API dưới đây có tiền tố `/api/dashboard`.
+Next.js 16 + React 19 + SWR, một app `apps/web` chứa cả 3 cổng (mỗi vai trò một cổng, nginx tách host `admin.localhost` / `operator.localhost`); trang chỉ ghép tính năng từ các module `@shh/*`. Đường dẫn trang trong bảng là **sau tiền tố cổng** (vd `/admin/dashboard`, `/operator/dashboard`). Mọi đường API dưới đây có tiền tố `/api/dashboard`.
 
 | Trang | Mục trên sidebar | Nội dung | API chính | Ai dùng |
 |---|---|---|---|---|
@@ -177,11 +177,11 @@ Next.js 16 + React 19 + SWR, mỗi vai trò một app; trang chỉ ghép tính n
 
 Đăng ký Gateway nhận secret do người nạp board nhập vào; response **không bao giờ** trả lại secret (bất biến 1).
 
-Code: `frontend/apps/{admin,operator}/src/app/**/page.tsx`, `frontend/apps/{admin,operator}/src/config/nav.ts`, `frontend/packages/api-client/src/dashboard/`, `frontend/packages/modules/*/src/features/`.
+Code: `frontend/apps/web/src/app/{admin,operator}/**/page.tsx`, `frontend/apps/web/src/config/nav/{admin,operator}.ts`, `frontend/packages/api-client/src/dashboard/`, `frontend/packages/modules/*/src/features/`.
 
-### 3.2. Web khách hàng — app `user` (:3003)
+### 3.2. Web khách hàng — cổng khách (gốc `/`)
 
-Cổng web cho chủ nhà và người nhà; mọi đường API có tiền tố `/api/portal` trừ khi ghi khác.
+Cổng web cho chủ nhà và người nhà (host `localhost` qua nginx; dev `http://localhost:3000`); mọi đường API có tiền tố `/api/portal` trừ khi ghi khác.
 
 | Trang | Mục trên sidebar | Nội dung | API chính |
 |---|---|---|---|
@@ -203,7 +203,7 @@ Cổng web cho chủ nhà và người nhà; mọi đường API có tiền tố
 - Chưa có nhà nào → trang chặn hiện lời mời đang chờ + hướng dẫn thêm nhà.
 - Ảnh camera dùng thẳng `<img src="/api/portal/snapshots/<id>/image">` (GET không cần `X-Portal`, cookie tự gửi).
 
-Code: `frontend/apps/user/src/app/**`, `frontend/apps/user/src/config/nav.ts`, `frontend/packages/api-client/src/portal/{client,keys,types}.ts`, `frontend/packages/modules/ai/src/api/{assistant.api,useVoiceRecorder}.ts`.
+Code: `frontend/apps/web/src/app/(customer)/**`, `frontend/apps/web/src/config/nav/customer.ts`, `frontend/packages/api-client/src/portal/{client,keys,types}.ts`, `frontend/packages/modules/ai/src/api/{assistant.api,useVoiceRecorder}.ts`.
 
 ### 3.3. App Mobile (Flutter, khách hàng)
 
@@ -541,7 +541,7 @@ flowchart LR
 
 ### 6.1. Client → Agent
 
-nginx chuyển `/api/agent/<x>` → `agent:8000/v1/<x>` (web dev: rewrite của Next.js, biến `AGENT_URL`). Admin/Operator: 404.
+nginx (host khách) chuyển `/api/agent/<x>` → `agent:8000/v1/<x>` (web dev: rewrite của Next.js, biến `AGENT_URL`). `admin.localhost` / `operator.localhost`: 404.
 
 | Method + đường | Thân | Giới hạn | Phản hồi |
 |---|---|---|---|
@@ -550,7 +550,7 @@ nginx chuyển `/api/agent/<x>` → `agent:8000/v1/<x>` (web dev: rewrite của 
 | `GET /health` (chỉ trong mạng nội bộ / cổng dev `127.0.0.1:8000`) | — | — | `{status, llm_configured, stt_ready, backend_configured}` |
 
 - **Xác thực:** `Authorization: Bearer <access>` (Mobile) hoặc cookie `sh_user` (Web); POST bằng cookie bắt buộc `X-Portal: user` (thiếu → 403 `CSRF_CHECK_FAILED`). Không có credential → 401 `NO_TOKEN`. Agent **không** tự kiểm JWT — chuyển credential cho Backend kiểm (mục 4.4).
-- **nginx:** server mặc định (`https://<IP>`, dùng cho Mobile) chỉ chuyển khi có `Authorization: Bearer` (không có → 404), bỏ header `Cookie`, thân ≤ 2 MB, 30 request / phút / IP. Server `user.localhost` chuyển cả cookie.
+- **nginx:** chỉ host khách (`localhost`, `user.localhost`, `https://<IP>` dùng cho Mobile) chuyển, thân ≤ 2 MB, 30 request / phút / IP: có `Authorization: Bearer` (Mobile) thì bỏ header `Cookie`; không có Bearer (web khách) thì chỉ chuyển cookie `sh_user`, cookie khác bị lọc (agent kiểm `X-Portal: user` cho POST). `admin.localhost` / `operator.localhost` → 404.
 - **`AgentReply`** = `{conversation_id, type: "answer"|"done"|"scheduled"|"confirm"|"mixed"|"clarify"|"refuse", reply, transcript, clarification{question, options[]}|null, executed: Schedule[], scheduled: Schedule[], pending: {request_id, request_hash, expires_at, steps[]}|null, rejected[{index, code, message?}]}`.
 - **Lỗi:** 401 `NO_TOKEN` / `SESSION_EXPIRED` (Backend từ chối phiên người dùng — app refresh rồi gọi lại 1 lần), 413 `AUDIO_TOO_LARGE` / `MESSAGE_TOO_LARGE`, 415 `UNSUPPORTED_AUDIO`, 400 `EMPTY_AUDIO` / `INVALID_INPUT`, 429 vượt hạn mức, 503 `AGENT_UNAVAILABLE`. Thân lỗi: `{error, message}` (câu tiếng Việt).
 - Xác nhận/từ chối bước chờ **không** đi qua Agent mà gọi thẳng Backend: `POST /api/{portal|mobile}/agent/requests/:id/{confirm, reject}` (mục 4.2).
@@ -860,14 +860,16 @@ Không đọc/in/commit file chứa giá trị thật (`backend/.env`, `agent/.e
 | `backend` | 5000 (dev publish) | Express + WebSocket |
 | `mqtt-broker` | **8883** | TLS + mTLS, không có cổng 1883 |
 | `postgres` | `127.0.0.1:5433` → 5432 | Không mở ra LAN |
-| `frontend-admin` / `-operator` / `-user` | 3001 / 3002 / 3003 (dev) | Next.js standalone |
+| `frontend` | 3000 (dev) | Next.js standalone — 1 app, 3 cổng (`/`, `/admin`, `/operator`) |
 | `agent` | `127.0.0.1:8000` (dev); prod không publish | Chỉ vào qua nginx |
 
 | Server nginx (443) | Route |
 |---|---|
-| `localhost`, `admin.localhost` (mặc định — cũng là `https://<IP>` cho Mobile và Gateway) | `/api/service` → 404 · `/api/device/` → backend (thân ≤ 512 KB) · `/api/` → backend · `/api/agent/` → agent **chỉ khi** có `Authorization: Bearer` (bỏ `Cookie`, ≤ 2 MB, 30 req/phút/IP) · `/` → web Admin |
-| `operator.localhost` | `/api/service` → 404 · `/api/` → backend · `/api/agent/` → 404 · `/` → web Operator |
-| `user.localhost` | `/api/service` → 404 · `/api/` → backend · `/api/agent/` → agent (cookie `sh_user` giữ nguyên, ≤ 2 MB, 30 req/phút/IP) · `/` → web user |
+| `localhost`, `user.localhost` (mặc định — cũng là `https://<IP>` cho Mobile và Gateway) | `/api/service` → 404 · `/api/dashboard` → 404 (host khách không phục vụ kênh Admin/Operator) · `/api/device/` → backend (thân ≤ 512 KB) · `/api/` → backend · `/api/agent/` → agent (≤ 2 MB, 30 req/phút/IP; có Bearer → bỏ `Cookie`, không Bearer → chỉ chuyển cookie `sh_user`) · `/admin*`, `/operator*` → 302 sang host console · `/` → web cổng khách |
+| `admin.localhost` | `/api/service` → 404 · `/api/portal`, `/api/mobile`, `/api/device` → 404 (chỉ `/api/dashboard/**`) · `/api/` → backend (ẩn CORS; `Origin` khác host → 403) · `/api/agent/` → 404 · `/` → 302 `/admin/` · `/admin/*`, `/_next`, file tĩnh → web (cổng Admin) · đường dẫn của cổng khác → 302 sang host đúng |
+| `operator.localhost` | như `admin.localhost` nhưng `/operator/*` → web (cổng Operator) |
+
+Cả 3 host cùng một upstream `frontend` (1 container); tách host để mỗi cổng một origin (cookie host-only).
 
 nginx phân giải tên `agent` khi có request (không `depends_on`), nên Agent lỗi chỉ làm `/api/agent/` trả 502.
 

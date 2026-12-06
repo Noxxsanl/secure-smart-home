@@ -1,9 +1,8 @@
 "use client";
 
 import { logCategoryLabel } from "@shh/api-client/dashboard";
-import Link from "next/link";
 import { KeyRound, Ticket, AlertTriangle, Server, CirclePlus } from "lucide-react";
-import { StatsCard, StatusBadge, SeverityBadge, Panel, PanelEmpty, LoadErrorBar, BTN_PRIMARY } from "@shh/ui";
+import { StatsCard, StatusBadge, SeverityBadge, Panel, PanelEmpty, LoadErrorBar, BTN_PRIMARY, AppLink } from "@shh/ui";
 import { useAuth } from "@shh/auth";
 import { useNow, formatDateTime, formatRelative, formatRemaining } from "@shh/utils";
 import { useOperatorDashboard } from "../../api/useOperatorDashboard";
@@ -25,9 +24,9 @@ export default function OperatorDashboardPage() {
             Các nhà đang hỗ trợ, gateway mất kết nối và cảnh báo vận hành cần xử lý.
           </p>
         </div>
-        <Link href="/gateways/register" className={BTN_PRIMARY}>
+        <AppLink href="/gateways/register" className={BTN_PRIMARY}>
           <CirclePlus className="h-3.5 w-3.5" /> Đăng ký Gateway
-        </Link>
+        </AppLink>
       </div>
 
       {!!error && <LoadErrorBar error={error} onRetry={() => void refresh()} />}
@@ -64,9 +63,9 @@ export default function OperatorDashboardPage() {
                 return (
                   <div key={g.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                     <div className="min-w-0">
-                      <Link href={`/smart-homes/${g.home_id}`} className="truncate text-sm font-medium text-gray-900 dark:text-slate-100 hover:text-brand">
+                      <AppLink href={`/smart-homes/${g.home_id}`} className="truncate text-sm font-medium text-gray-900 dark:text-slate-100 hover:text-brand">
                         {g.home_name}
-                      </Link>
+                      </AppLink>
                       <p className="truncate text-xs text-gray-500 dark:text-slate-400">
                         Lý do: {g.reason}
                       </p>
@@ -94,7 +93,7 @@ export default function OperatorDashboardPage() {
                 <div className="min-w-0">
                   <p className="text-sm text-gray-700 dark:text-slate-300">{l.message}</p>
                   <p className="mt-0.5 text-[11px] text-gray-400 dark:text-slate-500">
-                    <Link href={`/logs/${l.category}`} className="font-medium hover:text-brand">{logCategoryLabel(l.category)}</Link>
+                    <AppLink href={`/logs/${l.category}`} className="font-medium hover:text-brand">{logCategoryLabel(l.category)}</AppLink>
                     {l.home_name ? ` · ${l.home_name}` : ""}
                     {" · "}<span title={formatDateTime(l.timestamp)}>{formatRelative(l.timestamp, "—")}</span>
                   </p>

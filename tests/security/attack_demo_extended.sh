@@ -15,6 +15,8 @@
 #    bash tests/security/attack_demo_extended.sh <BACKEND_URL> <GW_ID> <GW_SECRET> <SN_ID> <SN_SECRET> [ADMIN_USER] [ADMIN_PASS]
 #    # hoặc GW_ID / GW_SECRET / SN_ID / SN_SECRET / ADMIN_USER / ADMIN_PASS qua biến môi trường
 #  Biến môi trường tuỳ chọn:
+#    DASH_URL                        Gốc URL của /api/dashboard (mặc định = BACKEND_URL). Qua nginx đặt https://admin.localhost —
+#                                    host khách (https://localhost, https://<IP>) trả 404 cho /api/dashboard
 #    OPERATOR_USER / OPERATOR_PASS   Operator cho S9 (mặc định operator01 / operator123 của seed dev)
 #    ATTACKER_EMAIL / ATTACKER_PASS  Khách hàng "B" KHÔNG thuộc nhà của GW_ID, dùng cho S9–S10. Mặc định
 #                                    attacker.demo@example.com — chưa có thì script ĐĂNG KÝ tài khoản này qua

@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { DoorClosed, DoorOpen, Droplets, Thermometer } from "lucide-react";
-import { AccessGrantNotice, BTN_SECONDARY, MUTED_DASH, Panel, PanelEmpty, TABLE_HEAD_ROW, TH, TR } from "@shh/ui";
+import { AccessGrantNotice, BTN_SECONDARY, MUTED_DASH, Panel, PanelEmpty, TABLE_HEAD_ROW, TH, TR, AppLink } from "@shh/ui";
 import { errorMessage, isAccessGrantRequired } from "@shh/api-client/dashboard";
 import type { DeviceCategory, TelemetryRange } from "@shh/api-client/dashboard";
 import { formatDateTime, formatRelative } from "@shh/utils";
@@ -38,7 +37,7 @@ export default function DeviceTelemetryPanel({ deviceId, deviceName, category, h
       {(isSensor || isDoor) && grantRequired && (
         <AccessGrantNotice
           action={homeId ? (
-            <Link href={`/smart-homes/${homeId}`} className={BTN_SECONDARY}>Mở trang Smart Home</Link>
+            <AppLink href={`/smart-homes/${homeId}`} className={BTN_SECONDARY}>Mở trang Smart Home</AppLink>
           ) : undefined}
         >
           Thiết bị thuộc nhà đã được khách hàng kích hoạt — xem số đo cần quyền truy cập có thời hạn. Mở trang Smart Home của nhà

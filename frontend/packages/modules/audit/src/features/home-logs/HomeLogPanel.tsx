@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { Panel, LoadErrorBar, SELECT_SM } from "@shh/ui";
+import { Panel, LoadErrorBar, SELECT_SM, AppLink } from "@shh/ui";
 import LogTable from "../../ui/LogTable";
 import { useStaffRole } from "@shh/auth";
 import { useLogEntries } from "../../api/useLogEntries";
@@ -56,9 +55,9 @@ export default function HomeLogPanel({ homeId, defaultCategory = "device" }: Hom
       {total > logs.length && (
         <div className="border-t border-gray-100 dark:border-slate-700 px-4 py-2.5 text-xs text-gray-500 dark:text-slate-400">
           Đang hiển thị {logs.length}/{total} dòng mới nhất.{" "}
-          <Link href={`/logs/${category}`} className="font-semibold text-brand hover:brightness-90">
+          <AppLink href={`/logs/${category}`} className="font-semibold text-brand hover:brightness-90">
             Mở Log Center để lọc và xem tiếp →
-          </Link>
+          </AppLink>
         </div>
       )}
     </Panel>

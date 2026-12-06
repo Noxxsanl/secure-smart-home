@@ -3,7 +3,6 @@
 import { CATEGORY_LABELS, MEMBER_ROLE_LABELS, PACKAGE_LABELS, ROOM_TYPE_LABELS, describeAction, describeTrigger } from "@shh/api-client/dashboard";
 import { useState } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
 import {
   ArrowLeft, Ban, Camera as CameraIcon, Eye, KeyRound, PauseCircle, Pencil, PlayCircle, Server, ShieldCheck,
 } from "lucide-react";
@@ -14,7 +13,7 @@ import HomeActivationPanel from "./HomeActivationPanel";
 import RenameHomeDialog from "./RenameHomeDialog";
 import AccessRequestDialog from "./AccessRequestDialog";
 import {
-  OnlineIndicator, AccessGrantNotice, ConfirmModal, Panel, PanelEmpty, LoadErrorBar, PageError, PageLoading, StatusBadge, Timeline, useToast, BTN_PRIMARY, BTN_SECONDARY, BTN_SM, BTN_SUCCESS_SOFT, BTN_WARNING_SOFT, COUNT_PILL, MUTED_DASH, TABLE_HEAD_ROW, TH, TR,
+  OnlineIndicator, AccessGrantNotice, ConfirmModal, Panel, PanelEmpty, LoadErrorBar, PageError, PageLoading, StatusBadge, Timeline, useToast, BTN_PRIMARY, BTN_SECONDARY, BTN_SM, BTN_SUCCESS_SOFT, BTN_WARNING_SOFT, COUNT_PILL, MUTED_DASH, TABLE_HEAD_ROW, TH, TR, AppLink,
 } from "@shh/ui";
 import { usePermissions } from "@shh/auth";
 import { endOperatorAccess, updateSmartHome } from "../../api/smartHomes.api";
@@ -99,9 +98,9 @@ function SmartHomeDetailView({
     <div className="w-full space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href="/smart-homes" className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200">
+          <AppLink href="/smart-homes" className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200">
             <ArrowLeft className="h-3.5 w-3.5" /> Smart Homes
-          </Link>
+          </AppLink>
           <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
             <h1 className="text-lg font-semibold text-gray-900 dark:text-slate-100">{home.name}</h1>
             <StatusBadge status={home.status} />
@@ -359,7 +358,7 @@ function OverviewTab({
             <InfoRow label="Chủ nhà">
               {owner ? (
                 <>
-                  <Link href={`/customers/${owner.id}`} className="font-medium text-brand hover:brightness-90">{owner.name}</Link>{" "}
+                  <AppLink href={`/customers/${owner.id}`} className="font-medium text-brand hover:brightness-90">{owner.name}</AppLink>{" "}
                   <span className="font-mono text-xs text-gray-400 dark:text-slate-500">({owner.user_tag})</span>
                 </>
               ) : home.owner_name ?? <span className="text-gray-400 dark:text-slate-500">Chưa có chủ sở hữu</span>}
@@ -397,9 +396,9 @@ function OverviewTab({
                 {" · "}Nodes: {gateway.paired_count}/{gateway.node_count}
               </p>
               <p className="text-gray-500 dark:text-slate-400">Thấy lần cuối: {formatRelative(gateway.last_seen)}</p>
-              <Link href={`/gateways/${gateway.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:brightness-90">
+              <AppLink href={`/gateways/${gateway.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:brightness-90">
                 Xem chi tiết Gateway →
-              </Link>
+              </AppLink>
             </div>
           ) : (
             <PanelEmpty>Chưa gán Gateway.</PanelEmpty>
@@ -456,9 +455,9 @@ function RoomsTab({ rooms, devices, restricted }: { rooms: ConsoleRoom[]; device
                   <div className="flex items-center gap-3">
                     <OnlineIndicator online={d.online} />
                     <StatusBadge status={d.status} />
-                    <Link href={`/devices/${d.id}`} className={BTN_SM}>
+                    <AppLink href={`/devices/${d.id}`} className={BTN_SM}>
                       <Eye className="h-3 w-3" /> Chi tiết
-                    </Link>
+                    </AppLink>
                   </div>
                 </li>
               ))}
@@ -505,7 +504,7 @@ function DevicesTab({ devices }: { devices: ConsoleDevice[] }) {
                   <td className="px-4 py-2.5"><OnlineIndicator online={d.online} /></td>
                   <td className="px-4 py-2.5 text-xs text-gray-400 dark:text-slate-500">{formatRelative(d.last_seen)}</td>
                   <td className="px-4 py-2.5">
-                    <Link href={`/devices/${d.id}`} className="text-xs font-semibold text-brand hover:brightness-90">Chi tiết →</Link>
+                    <AppLink href={`/devices/${d.id}`} className="text-xs font-semibold text-brand hover:brightness-90">Chi tiết →</AppLink>
                   </td>
                 </tr>
               ))}
@@ -571,7 +570,7 @@ function CameraTab({ cameras }: { cameras: ConsoleDevice[] }) {
             <div className="mt-2 flex items-center gap-2">
               <OnlineIndicator online={c.online} />
               <StatusBadge status={c.status} />
-              <Link href={`/devices/${c.id}`} className="ml-auto text-xs font-semibold text-brand hover:brightness-90">Chi tiết →</Link>
+              <AppLink href={`/devices/${c.id}`} className="ml-auto text-xs font-semibold text-brand hover:brightness-90">Chi tiết →</AppLink>
             </div>
           </div>
         ))}

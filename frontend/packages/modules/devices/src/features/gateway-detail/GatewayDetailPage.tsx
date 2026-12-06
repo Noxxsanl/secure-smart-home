@@ -3,7 +3,6 @@
 import { CATEGORY_LABELS } from "@shh/api-client/dashboard";
 import { useState } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
 import {
   ArrowLeft, Wifi, HardDrive, Radio, Clock, QrCode, Link2, Layers, Power, RotateCcw, UploadCloud, Network,
   Cpu, Globe,
@@ -12,7 +11,7 @@ import { useGatewayDetail } from "../../api/useGatewayDetail";
 import SimulatorControls from "../../ui/SimulatorControls";
 import { useSimulatorControls } from "../../api/useSimulatorControls";
 import {
-  OnlineIndicator, InfoCell, ConfirmModal, Panel, PanelEmpty, LoadErrorBar, PageError, PageLoading, StatusBadge, useToast, BTN_DANGER_SOFT, BTN_SECONDARY, BTN_WARNING_SOFT, CARD, MUTED_DASH, TABLE_HEAD_ROW, TH, TR,
+  OnlineIndicator, InfoCell, ConfirmModal, Panel, PanelEmpty, LoadErrorBar, PageError, PageLoading, StatusBadge, useToast, BTN_DANGER_SOFT, BTN_SECONDARY, BTN_WARNING_SOFT, CARD, MUTED_DASH, TABLE_HEAD_ROW, TH, TR, AppLink,
 } from "@shh/ui";
 import { factoryResetGateway, restartGateway } from "../../api/gateways.api";
 import { parseRouteId, formatDateTime, formatRelative, formatRssi } from "@shh/utils";
@@ -57,9 +56,9 @@ function GatewayDetailView({
   return (
     <div className="w-full space-y-3">
       <div>
-        <Link href="/gateways" className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200">
+        <AppLink href="/gateways" className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200">
           <ArrowLeft className="h-3.5 w-3.5" /> Gateways
-        </Link>
+        </AppLink>
         <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
           <h1 className="font-mono text-lg font-semibold text-gray-900 dark:text-slate-100">{gateway.uid}</h1>
           <StatusBadge status={gateway.status} />
@@ -70,7 +69,7 @@ function GatewayDetailView({
         </div>
         <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
           {home ? (
-            <>Thuộc: <Link href={`/smart-homes/${home.id}`} className="text-brand hover:brightness-90">{home.name}</Link></>
+            <>Thuộc: <AppLink href={`/smart-homes/${home.id}`} className="text-brand hover:brightness-90">{home.name}</AppLink></>
           ) : "Chưa gán vào Smart Home nào."}
         </p>
       </div>
@@ -103,9 +102,9 @@ function GatewayDetailView({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Link href="/ota" className={BTN_SECONDARY}>
+        <AppLink href="/ota" className={BTN_SECONDARY}>
           <UploadCloud className="h-3.5 w-3.5" /> OTA cho Gateway này
-        </Link>
+        </AppLink>
         <button type="button" onClick={() => setAction("restart")} className={BTN_WARNING_SOFT}>
           <RotateCcw className="h-3.5 w-3.5" /> Restart
         </button>
@@ -152,7 +151,7 @@ function GatewayDetailView({
                     <td className="px-4 py-2.5"><OnlineIndicator online={d.online} /></td>
                     <td className="px-4 py-2.5 text-xs text-gray-400 dark:text-slate-500">{formatRelative(d.last_seen)}</td>
                     <td className="px-4 py-2.5">
-                      <Link href={`/devices/${d.id}`} className="text-xs font-semibold text-brand hover:brightness-90">Chi tiết →</Link>
+                      <AppLink href={`/devices/${d.id}`} className="text-xs font-semibold text-brand hover:brightness-90">Chi tiết →</AppLink>
                     </td>
                   </tr>
                 ))}

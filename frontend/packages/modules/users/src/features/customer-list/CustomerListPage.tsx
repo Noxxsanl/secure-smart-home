@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { UserCircle, Search, Eye, RefreshCw } from "lucide-react";
 import { useCustomers } from "../../api/useCustomers";
 import {
-  LoadErrorBar, StatusBadge, EmptyState, BTN_SM, CARD, MUTED_DASH, SEARCH_INPUT, TABLE_HEAD_ROW, TH, TOOLBAR, TR,
+  LoadErrorBar, StatusBadge, EmptyState, BTN_SM, CARD, MUTED_DASH, SEARCH_INPUT, TABLE_HEAD_ROW, TH, TOOLBAR, TR, AppLink,
 } from "@shh/ui";
 import { useDebouncedValue, formatDate, formatRelative } from "@shh/utils";
 
@@ -80,9 +79,9 @@ export default function CustomerListPage() {
                     <td className="px-4 py-3 text-sm text-gray-500 dark:text-slate-400">{formatRelative(c.last_login, "Chưa đăng nhập")}</td>
                     <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
                     <td className="px-4 py-3">
-                      <Link href={`/customers/${c.id}`} className={BTN_SM}>
+                      <AppLink href={`/customers/${c.id}`} className={BTN_SM}>
                         <Eye className="h-3 w-3" /> Chi tiết
-                      </Link>
+                      </AppLink>
                     </td>
                   </tr>
                 ))}

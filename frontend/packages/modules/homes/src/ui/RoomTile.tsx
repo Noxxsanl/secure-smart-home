@@ -1,10 +1,10 @@
-import Link from "next/link";
 import {
   Sofa, BedDouble, CookingPot, Bath, Briefcase, Car, Trees, DoorClosed, Cctv, Thermometer, Droplets,
   type LucideIcon,
 } from "lucide-react";
 import type { RoomSummary } from "@shh/api-client/portal";
 import { formatHumidity, formatTemperature } from "@shh/utils";
+import { AppLink } from "@shh/ui";
 
 const ROOM_ICONS: Record<string, LucideIcon> = {
   living_room: Sofa, bedroom: BedDouble, kitchen: CookingPot, bathroom: Bath,
@@ -14,7 +14,7 @@ const ROOM_ICONS: Record<string, LucideIcon> = {
 export default function RoomTile({ room }: { room: RoomSummary }) {
   const Icon = ROOM_ICONS[room.room_type] ?? Sofa;
   return (
-    <Link
+    <AppLink
       href={`/rooms/${room.id}`}
       className="flex flex-col gap-3 rounded-md border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-slate-800 p-4 transition hover:border-brand/50"
     >
@@ -50,6 +50,6 @@ export default function RoomTile({ room }: { room: RoomSummary }) {
       ) : (
         <p className="text-xs text-gray-400 dark:text-slate-500">Chưa có số đo khí hậu</p>
       )}
-    </Link>
+    </AppLink>
   );
 }

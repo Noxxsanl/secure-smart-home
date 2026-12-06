@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { Ban, WifiOff } from "lucide-react";
-import { Switch } from "@shh/ui";
+import { Switch, AppLink } from "@shh/ui";
 import type { CustomerDevice } from "@shh/api-client/portal";
 import { lastSeenText } from "@shh/utils";
 import DeviceIcon from "./DeviceIcon";
@@ -47,12 +46,12 @@ export default function DeviceCard({ device, power, showRoom = true }: DeviceCar
         )}
       </div>
 
-      <Link href={`/devices/${device.id}`} className="group min-w-0">
+      <AppLink href={`/devices/${device.id}`} className="group min-w-0">
         <p className="truncate text-sm font-semibold text-gray-900 group-hover:text-brand dark:text-slate-100">{device.device_name}</p>
         {showRoom && (
           <p className="truncate text-xs text-gray-400 dark:text-slate-500">{device.room_name ?? "Chưa gán phòng"}</p>
         )}
-      </Link>
+      </AppLink>
 
       {!isRelay && <DeviceReading device={device} />}
       {isRelay && isAirConditioner(device) && <AcSetpointControl device={device} power={power} />}

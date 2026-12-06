@@ -4,7 +4,7 @@ import { createContext, useCallback, useEffect, useMemo, useRef, useState } from
 import { useRouter } from "next/navigation";
 import { mutate as mutateGlobalCache } from "swr";
 import { apiErrorCode, configureApi, FetchError } from "@shh/api-client";
-import type { PortalConfig, RegisterInput, User } from "../model/types";
+import type { PortalConfig, PortalLoginPaths, RegisterInput, User, UserRole } from "../model/types";
 import { reauthLoginPath, type SessionEndReason } from "../model/session";
 import {
   getUser,
@@ -18,6 +18,8 @@ type AuthContextValue = {
   user: User | null;
   loading: boolean;
   portal: PortalConfig;
+  /** Trang đăng nhập của cả 3 cổng (app cấp) — chỉ để dẫn người đăng nhập nhầm cổng sang đúng nơi. */
+  loginPaths: PortalLoginPaths;
   /** Trang đăng nhập kèm lý do phiên kết thúc — AuthGuard chuyển tới đây khi mất phiên. */
   loginRedirect: string;
   login: (identifier: string, password: string) => Promise<void>;
@@ -32,7 +34,20 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-export function AuthProvider({ portal, children }: { portal: PortalConfig; children: React.ReactNode }) {
+// Cổng đã cấu hình lần trước trong tab này. Chuyển cổng luôn tải lại trang (biến này khi đó được tạo lại); nếu lỡ
+// chuyển mềm sang cổng khác thì cache SWR mặc định còn dữ liệu của cổng cũ → xoá trước khi cấu hình cổng mới.
+let lastConfiguredRole: UserRole | null = null;
+
+export function AuthProvider({
+  portal,
+  loginPaths,
+  children,
+}: {
+  portal: PortalConfig;
+  /** Đường dẫn trang đăng nhập của từng role — app khai báo một lần (config/portals.ts). */
+  loginPaths: PortalLoginPaths;
+  children: React.ReactNode;
+}) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -73,6 +88,10 @@ export function AuthProvider({ portal, children }: { portal: PortalConfig; child
   // effect khôi phục phiên (React chạy effect theo thứ tự khai báo), và con của
   // provider chưa render (spinner) cho tới khi kiểm tra phiên xong.
   useEffect(() => {
+    if (lastConfiguredRole && lastConfiguredRole !== portal.role) {
+      void mutateGlobalCache(() => true, undefined, { revalidate: false });
+    }
+    lastConfiguredRole = portal.role;
     configureApi({ portal: portal.role, onUnauthorized: () => expireSession("expired") });
   }, [portal.role, expireSession]);
 
@@ -157,10 +176,10 @@ export function AuthProvider({ portal, children }: { portal: PortalConfig; child
 
   const value = useMemo(
     () => ({
-      user, loading, portal, loginRedirect, login, register, logout, refreshUser,
+      user, loading, portal, loginPaths, loginRedirect, login, register, logout, refreshUser,
       expireSession: () => expireSession("expired"),
     }),
-    [user, loading, portal, loginRedirect, login, register, logout, refreshUser, expireSession]
+    [user, loading, portal, loginPaths, loginRedirect, login, register, logout, refreshUser, expireSession]
   );
 
   if (loading) return <FullPageSpinner />;

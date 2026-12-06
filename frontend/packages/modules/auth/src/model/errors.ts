@@ -1,5 +1,5 @@
 import { apiErrorCode, FetchError } from "@shh/api-client";
-import { PORTAL_LABELS, type UserRole } from "./types";
+import { PORTAL_LABELS, type PortalLoginPaths, type UserRole } from "./types";
 
 // ---------------------------------------------------------------------------
 // Thông điệp lỗi đăng nhập / đăng ký (NFR-U2: nói rõ cần làm gì, không mã thô).
@@ -12,6 +12,20 @@ function errorRole(err: unknown): UserRole | null {
   if (!(err instanceof FetchError)) return null;
   const role = (err.data as { role?: unknown } | null)?.role;
   return role === "admin" || role === "operator" || role === "user" ? role : null;
+}
+
+/**
+ * Đăng nhập nhầm cổng (WRONG_PORTAL / USE_DASHBOARD / USE_MOBILE_APP): trả về cổng đúng của tài khoản
+ * (role do backend gửi kèm lỗi) để hiện liên kết sang trang đăng nhập của cổng đó; null với lỗi khác.
+ * `loginPaths` do app cấp (AuthProvider) — module không tự giữ đường dẫn các cổng.
+ */
+export function wrongPortalTarget(err: unknown, loginPaths: PortalLoginPaths): { loginPath: string; label: string } | null {
+  if (!(err instanceof FetchError)) return null;
+  const code = apiErrorCode(err);
+  if (code !== "WRONG_PORTAL" && code !== "USE_DASHBOARD" && code !== "USE_MOBILE_APP") return null;
+  // USE_MOBILE_APP chỉ xảy ra với tài khoản khách hàng.
+  const role = errorRole(err) ?? (code === "USE_MOBILE_APP" ? "user" : null);
+  return role ? { loginPath: loginPaths[role], label: PORTAL_LABELS[role] } : null;
 }
 
 export function loginErrorMessage(err: unknown, portalRole: UserRole): string {

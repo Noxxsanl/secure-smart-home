@@ -5,7 +5,11 @@
 >
 > **Cập nhật 2026-11-24** — đối chiếu lại code: sửa đường dẫn schema (`infra\postgres\migrations\001_schema.sql`), mảng
 > migration runtime (41 entry, không còn rỗng), log khởi động và đáp ứng `/api/health` thật, thêm biến `SERVICE_API_TOKEN` /
-> ảnh camera / `AGENT_URL`, mục "Cách nhanh: Docker". Nối phần cứng thật: [LEN_SERVER](LEN_SERVER.md); MQTT TLS: [MQTT_TLS](MQTT_TLS.md).
+> ảnh camera / `AGENT_URL`, mục "Cách nhanh: Docker".
+>
+> **Cập nhật 2026-12-05** — web gộp 3 app thành **1 app** `frontend/apps/web` (dev `http://localhost:3000`, 3 cổng `/`,
+> `/admin`, `/operator`; Docker: 1 container `frontend`, nginx vẫn tách host). Kiểm tra mới ở mức tĩnh, chưa chạy lại Docker.
+> Nối phần cứng thật: [LEN_SERVER](LEN_SERVER.md); MQTT TLS: [MQTT_TLS](MQTT_TLS.md).
 
 ---
 
@@ -24,9 +28,9 @@ bash infra/pki/gen_mqtt_certs.sh <IP-LAN>    # khi đổi IP LAN (hoặc make ce
 
 | Service | Cổng trên máy | Ghi chú |
 |---|---|---|
-| `nginx` | 80 (chỉ 301 → https), **443** | Cửa vào chính: `https://localhost` (Admin), `https://operator.localhost`, `https://user.localhost`; `/api/agent/` → agent |
+| `nginx` | 80 (chỉ 301 → https), **443** | Cửa vào chính, tách host: `https://localhost` (cổng khách; cũng `https://<IP>` cho Mobile/thiết bị, và `https://user.localhost`), `https://admin.localhost` (chỉ `/admin/*`), `https://operator.localhost` (chỉ `/operator/*`); gõ sai host → 302 sang host đúng; `/api/agent/` → agent |
 | `backend` | 5000 | Publish để dev/attack demo gọi thẳng — **HTTP thường, đừng mở trên LAN lạ** (audit V-07) |
-| `frontend-admin` · `-operator` · `-user` | 3001 · 3002 · 3003 | Next dev server (HTTP) |
+| `frontend` | 3000 | Next dev server (HTTP) — 1 app, 3 cổng `/`, `/admin`, `/operator` |
 | `mqtt-broker` | 8883 | mTLS + ACL |
 | `postgres` | `127.0.0.1:5433` | Chỉ localhost |
 | `agent` | `127.0.0.1:8000` | Trợ lý AI (cần `OPENAI_API_KEY` trong `agent/.env`) |
@@ -41,7 +45,7 @@ Trình duyệt phải tin CA nội bộ (`infra/mosquitto/certs/ca.crt`) để m
 Terminal 1: PostgreSQL 16         (database, port 5433 nếu chạy bằng Docker / 5432 nếu cài trực tiếp)
 Terminal 2: Mosquitto broker      (Gateway ↔ Backend, chỉ mTLS port 8883)
 Terminal 3: Backend Express       (API,      port 5000)
-Terminal 4: Frontend Next.js      (3 app web: Admin 3001, Operator 3002, Khách hàng 3003)
+Terminal 4: Frontend Next.js      (1 app web :3000 với 3 cổng: khách `/`, Admin `/admin`, Operator `/operator`)
 (tuỳ chọn) Agent Python           (Trợ lý AI, port 8000, xem Bước 6c)
 (tuỳ chọn) Mobile Flutter         (app khách hàng, xem Bước 7)
 ```
@@ -284,9 +288,9 @@ MQTT_CLIENT_CERT_DIR=../infra/mosquitto/certs/clients
 # PHẢI trùng DEVICE_SECRET_KEY của .env gốc nếu backend và Docker dùng chung DB
 # DEVICE_SECRET_KEY=
 
-# CORS + kiểm Origin của WebSocket camera (3 app web gọi cùng origin qua rewrites nên chủ yếu dùng khi gọi thẳng backend);
-# danh sách phân cách bằng dấu phẩy
-FRONTEND_URL=http://localhost:3001,http://localhost:3002,http://localhost:3003
+# CORS + kiểm Origin của WebSocket camera (web gọi cùng origin qua rewrites nên chủ yếu dùng khi gọi thẳng backend);
+# danh sách phân cách bằng dấu phẩy (mặc định dev: https://localhost qua nginx + http://localhost:3000 chạy thẳng next dev)
+FRONTEND_URL=https://localhost,http://localhost:3000
 
 # Kênh dịch vụ cho AI Agent (Bước 6c) — để trống = tắt /api/service (503). Chuỗi ngẫu nhiên >= 32 ký tự,
 # phải trùng BACKEND_SERVICE_TOKEN trong agent/.env
@@ -372,7 +376,7 @@ curl http://localhost:5000/api/health
 
 ---
 
-## Bước 5 — Cấu hình và chạy Frontend (3 app web)
+## Bước 5 — Cấu hình và chạy Frontend (1 app web, 3 cổng)
 
 ### Mở Terminal 4 — dành riêng cho Frontend
 
@@ -391,16 +395,16 @@ Nếu chưa có, tạo mới:
 ```powershell
 @'
 BACKEND_URL=http://localhost:5000
-# App user: rewrite /api/agent/* → ${AGENT_URL}/v1/* (Trợ lý AI, Bước 6c); mặc định http://localhost:8000
+# Cổng khách: rewrite /api/agent/* → ${AGENT_URL}/v1/* (Trợ lý AI, Bước 6c); mặc định http://localhost:8000
 AGENT_URL=http://localhost:8000
 '@ | Out-File -Encoding utf8 .env.local
 ```
 
 > Xem camera trực tiếp khi chạy `next dev` thẳng: Next rewrites có thể không chuyển tiếp WebSocket, khi đó đặt thêm
-> `NEXT_PUBLIC_LIVE_WS_ORIGIN=ws://localhost:5000` và thêm origin web (vd `http://localhost:3003`) vào `FRONTEND_URL` của
+> `NEXT_PUBLIC_LIVE_WS_ORIGIN=ws://localhost:5000` và thêm origin web (vd `http://localhost:3000`) vào `FRONTEND_URL` của
 > backend — nếu không backend trả 403 Origin.
 
-> `BACKEND_URL` (chỉ gốc URL, không kèm `/api`; mặc định `http://localhost:5000`) được `next.config.ts` của mỗi app dùng cho `rewrites` `/api/:path*` → `${BACKEND_URL}/api/:path*`. Trình duyệt chỉ gọi `/api/*` cùng origin nên cookie đi kèm tự động, không cần CORS. Không còn route `/api/[...path]`. Cũng có thể đặt trực tiếp: `$env:BACKEND_URL="http://192.168.1.10:5000"; npm run dev`. Chi tiết: [`frontend/README.md`](../../frontend/README.md).
+> `BACKEND_URL` (chỉ gốc URL, không kèm `/api`; mặc định `http://localhost:5000`) được `next.config.ts` của app web dùng cho `rewrites` `/api/:path*` → `${BACKEND_URL}/api/:path*`. Trình duyệt chỉ gọi `/api/*` cùng origin nên cookie đi kèm tự động, không cần CORS. Không còn route `/api/[...path]`. Cũng có thể đặt trực tiếp: `$env:BACKEND_URL="http://192.168.1.10:5000"; npm run dev`. Chi tiết: [`frontend/README.md`](../../frontend/README.md).
 
 ### Cài dependencies
 
@@ -408,7 +412,7 @@ AGENT_URL=http://localhost:8000
 npm install
 ```
 
-Lần đầu khoảng 2–3 phút (npm workspaces, cài chung cho cả 3 app).
+Lần đầu khoảng 2–3 phút (npm workspaces, cài chung cho cả workspace).
 
 ### Chạy Frontend
 
@@ -416,18 +420,21 @@ Lần đầu khoảng 2–3 phút (npm workspaces, cài chung cho cả 3 app).
 npm run dev
 ```
 
-Lệnh này khởi động cả 3 app cùng lúc (mỗi role một app, một cổng):
+Lệnh này khởi động **một** app Next.js (`apps/web`) ở cổng 3000, chứa 3 cổng phân biệt bằng tiền tố đường dẫn:
 
-| App | Cổng | Role |
+| Cổng | Địa chỉ (dev) | Role |
 |---|---|---|
-| `admin` | 3001 | ADMIN |
-| `operator` | 3002 | OPERATOR |
-| `user` | 3003 | USER (cổng web khách hàng) |
+| Khách hàng | `http://localhost:3000/` (`/login`, `/home`…) | USER (cổng web khách hàng) |
+| Admin | `http://localhost:3000/admin/login` | ADMIN |
+| Operator | `http://localhost:3000/operator/login` | OPERATOR |
 
-Output mong đợi (mỗi app một dòng tương tự):
+Chạy thẳng `next dev` thì 3 cổng **chung một origin** `localhost:3000` (cách ly origin theo host chỉ có khi qua nginx
+Docker, xem Bước 6) — chỉ dùng cho phát triển.
+
+Output mong đợi:
 ```
   ▲ Next.js 16.2.5
-  - Local:        http://localhost:3001
+  - Local:        http://localhost:3000
  ✓ Ready in 2.1s
 ```
 
@@ -459,8 +466,8 @@ try {
     Write-Host "[Backend]   FAIL — backend chưa chạy" -ForegroundColor Red
 }
 
-# Frontend (3 app)
-foreach ($p in 3001,3002,3003) {
+# Frontend (1 app, 3 cổng)
+foreach ($p in 3000) {
     try {
         $r = Invoke-WebRequest -Uri "http://localhost:$p" -UseBasicParsing -TimeoutSec 5
         Write-Host "[Frontend :$p]  OK — HTTP $($r.StatusCode)" -ForegroundColor Green
@@ -484,14 +491,18 @@ Mở trình duyệt:
 
 | Service | URL |
 |---|---|
-| **Admin console** | http://localhost:3001 |
-| **Operator console** | http://localhost:3002 |
-| **Cổng khách hàng** | http://localhost:3003 |
+| **Cổng khách hàng** | http://localhost:3000 |
+| **Admin console** | http://localhost:3000/admin |
+| **Operator console** | http://localhost:3000/operator |
 
-(Chạy bằng Docker có nginx: HTTPS tại `https://localhost` (Admin), `https://operator.localhost`, `https://user.localhost`; cổng 80 chỉ chuyển hướng 301 sang https. Chứng chỉ do CA nội bộ ký nên trình duyệt phải tin `infra/mosquitto/certs/ca.crt`: Windows `certutil -addstore -user Root infra\mosquitto\certs\ca.crt` rồi mở lại trình duyệt; Android cài làm chứng chỉ CA. Trình duyệt coi `*.localhost` là bối cảnh an toàn nên micro của Trợ lý dùng được.)
+(Chạy bằng Docker có nginx: HTTPS **tách host** — cổng khách `https://localhost` (cũng `https://user.localhost`), Admin `https://admin.localhost` (vào `/` → `/admin/`), Operator `https://operator.localhost`; mở nhầm host thì nginx 302 sang host đúng (vd `https://localhost/admin` → `https://admin.localhost/admin`); cổng 80 chỉ chuyển hướng 301 sang https. Chứng chỉ do CA nội bộ ký nên trình duyệt phải tin `infra/mosquitto/certs/ca.crt`: Windows `certutil -addstore -user Root infra\mosquitto\certs\ca.crt` rồi mở lại trình duyệt; Android cài làm chứng chỉ CA. Trình duyệt coi `*.localhost` là bối cảnh an toàn nên micro của Trợ lý dùng được.)
 | **Backend Health** | http://localhost:5000/api/health |
 
-Mỗi app chỉ nhận đúng role của nó; đăng nhập nhầm cổng sẽ được hướng dẫn sang cổng đúng. Cookie phiên tách theo cổng (`sh_admin` / `sh_operator` / `sh_user`) nên đăng nhập 3 app cùng lúc không ghi đè nhau.
+Mỗi cổng chỉ nhận đúng role của nó; đăng nhập nhầm cổng sẽ được hướng dẫn sang cổng đúng. Cookie phiên tách theo cổng (`sh_admin` / `sh_operator` / `sh_user`) nên đăng nhập 3 cổng cùng lúc không ghi đè nhau; qua nginx mỗi host còn có cookie host-only riêng, nên phiên console không bao giờ đi kèm request từ origin cổng khách; nginx ở host console còn ẩn header CORS của backend và trả 403 cho `/api/` có `Origin` khác chính host.
+
+> **Dev: đừng đăng nhập console qua `:3000` trong trình duyệt đang mở cổng khách qua nginx.** Chạy thẳng `http://localhost:3000` thì 3 cổng chung origin `localhost`; cookie `sh_admin`/`sh_operator` (không `Secure` ở dev, host-only theo `localhost`) khi đó cũng được gửi kèm request tới `https://localhost`. nginx đã chặn `/api/dashboard` ở host khách (404) nhưng để giữ đúng mô hình cô lập origin, đăng nhập Admin/Operator qua `https://admin.localhost` / `https://operator.localhost`, hoặc dùng trình duyệt/hồ sơ riêng cho `:3000`. Ngược lại host console không phục vụ `/api/portal|mobile|device`, host khách không phục vụ `/api/dashboard`: lệnh `curl` tới API Admin/Operator qua nginx phải gọi `https://admin.localhost/api/dashboard/...` (kịch bản `tests/security/attack_demo*.sh` đặt `DASH_URL=https://admin.localhost` khi `BACKEND_URL` là nginx).
+
+> **Mở console từ máy khác trong LAN.** Console chỉ phục vụ ở `admin.localhost` / `operator.localhost`; vào `https://<IP LAN>/admin` sẽ bị nginx 302 sang `admin.localhost`, tên này chỉ tự phân giải về 127.0.0.1 trên **chính máy chạy Docker**. Cách dùng: (a) mở console ngay trên máy chạy Docker; hoặc (b) trên máy khác thêm vào file hosts (`C:\Windows\System32\drivers\etc\hosts` hoặc `/etc/hosts`) dòng `<IP LAN> admin.localhost operator.localhost` và cài CA nội bộ (`ca.crt`) làm tin cậy — SAN của `web.crt` đã có hai tên này. Cổng khách, app Mobile và Gateway dùng `https://<IP LAN>` bình thường.
 
 ### Dữ liệu demo (seed)
 
@@ -499,11 +510,11 @@ Khi `SEED_DEMO_DATA` bật (mặc định ở môi trường không phải produ
 
 | Vai trò | Đăng nhập | Mật khẩu | Cổng |
 |---|---|---|---|
-| Admin | `admin` | `admin123` | 3001 |
-| Operator | `operator01` (và `operator02`) | `operator123` | 3002 |
-| Khách hàng | `user01@smarthome.local` (chủ nhà có phần cứng demo sau khi đăng ký gateway, xem [LEN_SERVER](LEN_SERVER.md)) | `user123` | 3003 / Mobile |
+| Admin | `admin` | `admin123` | `/admin` |
+| Operator | `operator01` (và `operator02`) | `operator123` | `/operator` |
+| Khách hàng | `user01@smarthome.local` (chủ nhà có phần cứng demo sau khi đăng ký gateway, xem [LEN_SERVER](LEN_SERVER.md)) | `user123` | gốc `/` / Mobile |
 
-Tài khoản khách khác: tự tạo ở cổng khách hàng (http://localhost:3003/register) rồi Admin/Operator đăng ký gateway cho tài khoản đó. Seed không còn tạo mã kích hoạt (Activation Code) — nhà đăng ký từ console đã có chủ ngay.
+Tài khoản khách khác: tự tạo ở cổng khách hàng (http://localhost:3000/register) rồi Admin/Operator đăng ký gateway cho tài khoản đó. Seed không còn tạo mã kích hoạt (Activation Code) — nhà đăng ký từ console đã có chủ ngay.
 
 > Mật khẩu trên chỉ là dữ liệu demo local — không dùng ở production.
 
@@ -521,11 +532,11 @@ Mỗi lần mở máy muốn chạy hệ thống, làm theo thứ tự này:
   cd e:\WorkSpace\secure-smart-home-iot\backend
   npm run dev
 
-[Terminal 4] Frontend (3 app: 3001 / 3002 / 3003)
+[Terminal 4] Frontend (1 app :3000, 3 cổng)
   cd e:\WorkSpace\secure-smart-home-iot\frontend
   npm run dev
 
-→ Mở http://localhost:3001 (Admin), :3002 (Operator), :3003 (Khách hàng)
+→ Mở http://localhost:3000 (Khách hàng), /admin (Admin), /operator (Operator)
 ```
 
 > PostgreSQL cài trực tiếp tự chạy như Windows Service khi khởi động máy; nếu dùng Docker thì chạy `docker compose up -d postgres` trước khi chạy backend. Không cần mở thêm terminal.
@@ -550,7 +561,7 @@ Chỉ áp dụng cho thiết bị mô phỏng (thiết bị thật → `409 NOT_
 
 ## Bước 6c — Trợ lý AI giọng nói/chữ (tuỳ chọn, cần OpenAI key)
 
-Nút mic ở web khách hàng (:3003) gửi câu tiếng Việt tới dịch vụ Python `agent/`, agent gọi backend qua `/api/service/agent/**`. Không có agent thì web báo "Trợ lý đang tạm bận", hẹn giờ thủ công vẫn chạy. Gọi OpenAI **tốn phí**.
+Nút mic ở web khách hàng (cổng gốc `/`) gửi câu tiếng Việt tới dịch vụ Python `agent/`, agent gọi backend qua `/api/service/agent/**`. Không có agent thì web báo "Trợ lý đang tạm bận", hẹn giờ thủ công vẫn chạy. Gọi OpenAI **tốn phí**.
 
 **Biến cần đặt** (không commit, không dán vào chat):
 
@@ -581,9 +592,9 @@ curl http://localhost:8000/health
 # {"status":"ok","llm_configured":true,"stt_ready":true,"backend_configured":true}
 ```
 
-Mở web `http://localhost:3003` (dùng `localhost` để trình duyệt cho phép micro; Next rewrite `/api/agent/*` → `localhost:8000`). Đăng nhập tài khoản khách hàng, bấm nút mic ở header, nói hoặc gõ "8h tối bật đèn". Nút mic không chạy được trên `http://<IP-LAN>` vì trình duyệt chỉ cho micro ở HTTPS hoặc `localhost`.
+Mở web `http://localhost:3000` (dùng `localhost` để trình duyệt cho phép micro; Next rewrite `/api/agent/*` → `localhost:8000`). Đăng nhập tài khoản khách hàng, bấm nút mic ở header, nói hoặc gõ "8h tối bật đèn". Nút mic không chạy được trên `http://<IP-LAN>` vì trình duyệt chỉ cho micro ở HTTPS hoặc `localhost`.
 
-**Chạy bằng Docker:** `docker compose up -d --build` có service `agent`; vào web qua nginx `https://user.localhost` (nginx chuyển `/api/agent/` → `agent:8000`; agent lỗi chỉ làm tính năng này trả 502).
+**Chạy bằng Docker:** `docker compose up -d --build` có service `agent`; vào web qua nginx `https://localhost` (host khách; nginx chuyển `/api/agent/` → `agent:8000`; agent lỗi chỉ làm tính năng này trả 502).
 
 **Đánh giá chất lượng câu lệnh** (cần key, tốn phí, không chạy trong CI):
 
@@ -616,7 +627,7 @@ flutter run --dart-define=USE_MOCK=true
 - Android emulator: mặc định `API_BASE_URL=http://10.0.2.2:5000` (alias tới localhost của máy host), không cần truyền.
 - Thiết bị thật: điện thoại và máy chạy backend cùng mạng LAN; dùng IP LAN của máy, không dùng `localhost`.
 - Đăng nhập bằng **email hoặc mã người dùng** (dạng `ten#1234`) của tài khoản khách hàng ở bảng seed (ví dụ `user01@smarthome.local` / `user123`). Màn "Quên mật khẩu?" giống web (chưa tự đặt lại được). Realtime qua WebSocket `/api/mobile/ws`.
-- **Trợ lý AI** (nút mic giữa thanh điều hướng): Mobile gọi agent tại `AGENT_BASE_URL`, mặc định `<API_BASE_URL>/api/agent`. nginx (cổng 443; cổng 80 chỉ 301 sang https) (`docker compose up`) chỉ chuyển `/api/agent/` sang agent khi request có `Authorization: Bearer …`; gọi thẳng backend `:5000` thì Trợ lý báo "chưa sẵn sàng trên máy chủ này". Muốn dùng Trợ lý khi chạy backend `:5000` + agent trên máy (Bước 6c): máy ảo Android thêm `--dart-define=AGENT_BASE_URL=http://10.0.2.2:8000/v1` (gọi thẳng agent dev). Cần `OPENAI_API_KEY` ở `agent/.env`, nếu không agent báo chưa bật.
+- **Trợ lý AI** (nút mic giữa thanh điều hướng): Mobile gọi agent tại `AGENT_BASE_URL`, mặc định `<API_BASE_URL>/api/agent`. nginx (chỉ HTTPS 443; cổng 80 chỉ 301 sang https) (`docker compose up`) chuyển `/api/agent/` sang agent ở host khách (`https://localhost`, `https://<IP>`): có `Authorization: Bearer …` (Mobile) thì bỏ Cookie; không Bearer (web) thì chỉ chuyển cookie `sh_user`; không có credential nào thì agent trả 401 `NO_TOKEN`; host console (`admin.localhost`, `operator.localhost`) trả 404; gọi thẳng backend `:5000` thì Trợ lý báo "chưa sẵn sàng trên máy chủ này". Muốn dùng Trợ lý khi chạy backend `:5000` + agent trên máy (Bước 6c): máy ảo Android thêm `--dart-define=AGENT_BASE_URL=http://10.0.2.2:8000/v1` (gọi thẳng agent dev). Cần `OPENAI_API_KEY` ở `agent/.env`, nếu không agent báo chưa bật.
 - **Micro:** lần đầu giữ nút mic app xin quyền ghi âm (Android `RECORD_AUDIO`, iOS `NSMicrophoneUsageDescription`). Âm thanh ghi tối đa 30 giây, giữ trong RAM, gửi agent rồi bỏ, không lưu file. Cách dùng: giữ nút mic để nói, thả tay để gửi, kéo ngón tay ra xa rồi thả để huỷ; chạm nhanh chỉ mở Trợ lý. Lần đầu hộp thoại quyền làm tay nhả ra thì giữ lại lần nữa.
 - **Camera xem trực tiếp:** chi tiết thiết bị camera có khung "Xem trực tiếp" (WebSocket `/api/mobile/cameras/:id/live`); cần camera thật đã gán Gateway (camera mô phỏng báo không hỗ trợ). Trang chủ có mục **Camera** (ảnh mới nhất + nút "Xem trực tiếp" mở thẳng và tự phát). Ở chế độ dữ liệu giả (`USE_MOCK=true`) camera là camera giả: có vài ảnh chụp mẫu và "Xem trực tiếp" phát hình mô phỏng (~5 hình/giây), không phải hình từ camera thật.
 - Kiểm tra: `flutter analyze && dart run tool/check_architecture.dart && flutter test` (229 test).
@@ -698,11 +709,11 @@ BACKEND_URL=http://localhost:5000
 ```
 Sau khi sửa `.env.local`, cần **restart** `npm run dev` của frontend (Next.js không hot-reload env).
 
-### Lỗi: `Port 300x already in use` (3001/3002/3003)
+### Lỗi: `Port 3000 already in use`
 
 ```powershell
-# Tìm process đang dùng cổng (ví dụ 3001)
-Get-NetTCPConnection -LocalPort 3001 | Select-Object OwningProcess
+# Tìm process đang dùng cổng 3000
+Get-NetTCPConnection -LocalPort 3000 | Select-Object OwningProcess
 # Lấy PID rồi kill
 Stop-Process -Id <PID> -Force
 ```

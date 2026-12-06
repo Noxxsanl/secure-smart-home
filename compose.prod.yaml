@@ -80,6 +80,8 @@ services:
       # Bắt buộc ở production: khoá AES-256-GCM mã hoá secret thiết bị khi lưu (FR-12.8). MẤT KHOÁ = đăng ký lại thiết bị.
       - DEVICE_SECRET_KEY=${DEVICE_SECRET_KEY:?Thiếu DEVICE_SECRET_KEY trong .env (openssl rand -hex 32)}
       - DEVICE_HMAC_V1=${DEVICE_HMAC_V1:-false}
+      # Chỉ origin cổng khách (WebSocket xem camera kiểm Origin theo danh sách này, CORS dùng chung). Console admin./operator.
+      # gọi API cùng origin, không khai báo ở đây; nginx ở hai host đó ẩn header CORS và chặn Origin chéo (infra/nginx/nginx.conf).
       - FRONTEND_URL=https://localhost
       # Backend chỉ nhận request qua nginx (không publish cổng) → tin đúng 1 hop X-Forwarded-For để
       # req.ip là IP thật của client; thiếu dòng này mọi client chung IP nginx và rate limit khoá cả hệ thống.
@@ -93,44 +95,15 @@ services:
       - iot-network
     restart: always
 
-  # Frontend: 3 app Next.js trong frontend/ (npm workspaces), mỗi role một image.
-  frontend-admin:
+  # Frontend: MỘT app Next.js (frontend/apps/web, image production): cổng khách ở gốc, admin dưới /admin, operator dưới
+  # /operator; nginx tách theo host (infra/nginx/nginx.conf). Không publish cổng — chỉ nginx vào được.
+  frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        APP: admin
-    container_name: iot-frontend-admin
-    environment:
-      - BACKEND_URL=http://backend:5000
-    depends_on:
-      - backend
-    networks:
-      - iot-network
-    restart: always
-
-  frontend-operator:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-      args:
-        APP: operator
-    container_name: iot-frontend-operator
-    environment:
-      - BACKEND_URL=http://backend:5000
-    depends_on:
-      - backend
-    networks:
-      - iot-network
-    restart: always
-
-  frontend-user:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-      args:
-        APP: user
-    container_name: iot-frontend-user
+        APP: web
+    container_name: iot-frontend
     environment:
       - BACKEND_URL=http://backend:5000
       - AGENT_URL=http://agent:8000
@@ -140,9 +113,10 @@ services:
       - iot-network
     restart: always
 
-  # AI Agent (Trợ lý giọng nói/chữ) — không publish cổng; đường vào duy nhất là nginx `user.localhost/api/agent/`
-  # → agent:8000/v1/. production bắt buộc OPENAI_API_KEY trong agent/.env, thiếu thì agent lỗi khởi động
-  # và khởi động lại liên tục — chỉ /api/agent/ trả 502, nginx và các service khác vẫn chạy.
+  # AI Agent (Trợ lý giọng nói/chữ) — không publish cổng; đường vào duy nhất là nginx `/api/agent/` (host khách
+  # `localhost`/`user.localhost`, hoặc `https://<IP>` kèm Bearer cho app Mobile) → agent:8000/v1/. production bắt buộc
+  # OPENAI_API_KEY trong agent/.env, thiếu thì agent lỗi khởi động và khởi động lại liên tục — chỉ /api/agent/ trả 502,
+  # nginx và các service khác vẫn chạy.
   agent:
     build:
       context: ./agent
@@ -171,9 +145,7 @@ services:
       - ./infra/mosquitto/certs/web.key:/etc/nginx/certs/web.key:ro
     depends_on:
       - backend
-      - frontend-admin
-      - frontend-operator
-      - frontend-user
+      - frontend
       # Không phụ thuộc `agent`: agent lỗi chỉ làm /api/agent/ trả 502, phần còn lại vẫn chạy.
     networks:
       - iot-network

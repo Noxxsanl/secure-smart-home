@@ -16,6 +16,8 @@
 #
 #  - BACKEND_URL: dev gọi thẳng http://localhost:5000 (nên dùng, xem lưu ý S7/S8); qua nginx https://localhost hoặc
 #    https://<IP LAN> — script tự dùng --cacert infra/mosquitto/certs/ca.crt (đổi bằng CURL_CA_FILE).
+#    Qua nginx, host khách không phục vụ /api/dashboard (404): đặt DASH_URL=https://admin.localhost cho bước đăng nhập
+#    Dashboard (ADMIN_USER/ADMIN_PASS); không đặt thì bước kiểm đó SKIP.
 #  - GW_ID/SN_ID: UID gateway và node đã đăng ký, node gán vào gateway (`npm run hw:register` in ra UID); secret là giá
 #    trị đã nạp trong nvs_dev.csv của từng thiết bị (Dashboard không bao giờ hiển thị secret — bất biến 1).
 #  - CAM_ID (tuỳ chọn): camera thuộc GW_ID → S8 gửi thêm 1 ảnh hợp lệ sau chuỗi rác (ảnh giả 8 byte, trigger motion —
@@ -236,7 +238,7 @@ else
 fi
 
 demo_summary "attack_demo.sh"
-note "Nhật ký: Admin → Logs → Security Log (https://localhost/logs/security) — GATEWAY_AUTH_FAIL, SENSOR_AUTH_FAIL, REPLAY_ATTACK, PRIVILEGE_ESCALATION"
+note "Nhật ký: Admin → Logs → Security Log (https://admin.localhost/admin/logs/security) — GATEWAY_AUTH_FAIL, SENSOR_AUTH_FAIL, REPLAY_ATTACK, PRIVILEGE_ESCALATION"
 if (( S7_429 + S8_429 > 0 )); then
     note "Xô giới hạn lỗi <IP>|$GW_ID (telemetry + ảnh) đang đầy ~15 phút: trước khi chạy attack_demo_extended.sh hay chạy lại script này → docker compose restart backend"
 fi

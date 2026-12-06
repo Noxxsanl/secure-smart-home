@@ -1,6 +1,6 @@
 /*
- * Design token dùng chung cho cả 3 app — mỗi app import file này ngay sau
- * `@import "tailwindcss";` trong src/app/globals.css của mình.
+ * Design token dùng chung cho app web (3 cổng) — app import file này ngay sau
+ * `@import "tailwindcss";` trong src/app/globals.css.
  */
 
 /* Use class-based dark mode (next-themes sets .dark on <html>) */

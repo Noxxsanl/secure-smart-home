@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { LogOut, Mail, Trash2, Users } from "lucide-react";
-import { ConfirmDialog, EmptyState, Skeleton, useToast, ErrorPanel } from "@shh/ui";
+import { ConfirmDialog, EmptyState, Skeleton, useToast, ErrorPanel, useAppRouter } from "@shh/ui";
 import {
   errorStatus, exactly, useRevalidate, homesKey, overviewKey, notificationsPrefix, portalErrorMessage,
 } from "@shh/api-client/portal";
@@ -43,7 +42,7 @@ type MembersPageProps = {
 };
 
 function Members({ myHome, invitationsSlot }: { myHome: MyHome } & MembersPageProps) {
-  const router = useRouter();
+  const router = useAppRouter();
   const { refresh } = useCurrentHome();
   const { showToast } = useToast();
   const revalidate = useRevalidate();

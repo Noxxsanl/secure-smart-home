@@ -1374,7 +1374,7 @@ Khi người dùng gạt công tắc, gw_app tạo command_id dạng gw-\<8 hex\
 
 ### 2.6.1. Kiến trúc triển khai và backend
 
-Máy chủ được triển khai bằng Docker Compose với năm dịch vụ: nginx (cổng vào duy nhất, chỉ phục vụ HTTPS; cổng 80 chuyển hướng 301), backend Express 5 + TypeScript, broker Mosquitto (chỉ mở cổng TLS 8883), PostgreSQL 16 và AI Agent viết bằng Python (Hình 2.17). Bên ngoài chỉ thấy ba cổng 80, 443 và 8883; backend, AI Agent và PostgreSQL nằm trong mạng nội bộ của Docker, và nginx trả 404 cho mọi đường dẫn /api/service/\*.
+Máy chủ được triển khai bằng Docker Compose với sáu dịch vụ: nginx (cổng vào duy nhất, chỉ phục vụ HTTPS; cổng 80 chuyển hướng 301), một ứng dụng web Next.js duy nhất, backend Express 5 + TypeScript, broker Mosquitto (chỉ mở cổng TLS 8883), PostgreSQL 16 và AI Agent viết bằng Python (Hình 2.17). Bên ngoài chỉ thấy ba cổng 80, 443 và 8883; ứng dụng web, backend, AI Agent và PostgreSQL nằm trong mạng nội bộ của Docker, và nginx trả 404 cho mọi đường dẫn /api/service/\*. Ứng dụng web có ba cổng phân biệt bằng tiền tố đường dẫn (khách hàng ở gốc, Admin dưới /admin, Operator dưới /operator), nhưng nginx vẫn tách theo tên máy: localhost phục vụ cổng khách hàng, admin.localhost chỉ phục vụ /admin và operator.localhost chỉ phục vụ /operator, truy cập nhầm tên máy thì được chuyển hướng 302 sang tên đúng. Cookie phiên chỉ gắn với tên máy phát hành (host-only) nên cookie của console không bao giờ được gửi kèm yêu cầu xuất phát từ origin của cổng khách hàng; nhờ đó mã độc chèn vào cổng khách hàng không chạm tới phiên quản trị dù cả ba cổng chạy chung một ứng dụng.
 
 <!-- HÌNH MỚI -->
 <div style="background:#ffffff">
@@ -1385,9 +1385,7 @@ flowchart LR
   NET["Internet / LAN"]
   subgraph DC["Docker Compose, mạng nội bộ iot-network"]
     NG["nginx<br/>:80 → 301<br/>:443 HTTPS"]
-    FA["frontend-admin"]
-    FO["frontend-operator"]
-    FU["frontend-user"]
+    FE["frontend :3000<br/>1 app Next.js, 3 cổng:<br/>/ · /admin · /operator"]
     AG["agent :8000<br/>Python FastAPI"]
     BE["backend :5000"]
     MQ["Mosquitto<br/>:8883 MQTT/TLS"]
@@ -1395,9 +1393,9 @@ flowchart LR
   end
   NET -->|"80, 443"| NG
   NET -->|8883| MQ
-  NG -->|admin.localhost| FA
-  NG -->|operator.localhost| FO
-  NG -->|user.localhost| FU
+  NG -->|"localhost → cổng khách"| FE
+  NG -->|"admin.localhost → /admin"| FE
+  NG -->|"operator.localhost → /operator"| FE
   NG -->|"/api/agent/*"| AG
   NG -->|"/api/*"| BE
   AG -->|"/api/service/agent/*"| BE
@@ -1610,7 +1608,7 @@ Hình 2.21. Máy trạng thái của một lịch hẹn giờ
 
 ### 2.6.6. Ứng dụng web và di động
 
-Ứng dụng web dùng Next.js 16, React 19, Tailwind v4 và SWR, tổ chức micro-frontend trong một monorepo với ba ứng dụng theo vai trò; quy tắc phụ thuộc giữa các mô-đun được kiểm bằng npm run check:arch. Admin và Operator dùng chung các trang tổng quan, nhà, khách hàng, thiết bị, gateway, đăng ký gateway, nhật ký và chi phí AI; riêng Admin quản lý nhân sự và cấp quyền vào nhà cho Operator. Dashboard không bao giờ hiển thị khoá bí mật của thiết bị.
+Ứng dụng web dùng Next.js 16, React 19, Tailwind v4 và SWR, tổ chức micro-frontend trong một monorepo với một ứng dụng duy nhất gồm ba cổng theo vai trò (khách hàng, Admin, Operator), mỗi cổng có lớp xác thực và phiên riêng; quy tắc phụ thuộc giữa các mô-đun được kiểm bằng npm run check:arch. Admin và Operator dùng chung các trang tổng quan, nhà, khách hàng, thiết bị, gateway, đăng ký gateway, nhật ký và chi phí AI; riêng Admin quản lý nhân sự và cấp quyền vào nhà cho Operator. Dashboard không bao giờ hiển thị khoá bí mật của thiết bị.
 
 Khách hàng dùng web (kênh /api/portal: trang chủ, phòng, thiết bị, hẹn giờ, tự động hoá, thành viên, nhận nhà, thông báo; nút Trợ lý ở thanh tiêu đề) hoặc ứng dụng di động Flutter (kênh /api/mobile) có chức năng tương đương, gồm bảy mô-đun auth, homes, devices, automation, notifications, realtime, ai; token lưu trong flutter_secure_storage, quét QR bằng mobile_scanner, nút micro "giữ để nói" ghi âm PCM 16 kHz cho Trợ lý.
 
@@ -1956,7 +1954,7 @@ Rủi ro còn lại: nếu STT nghe sai nhưng câu nghe sai vẫn là một l�
 
 ## 2.9. Kết luận chương 2
 
-Chương 2 đã trình bày thiết kế hệ thống nhà thông minh bốn tầng (thiết bị, gateway, máy chủ, ứng dụng), trong đó gateway là điểm duy nhất của ngôi nhà kết nối ra Internet. Các kết quả thiết kế chính gồm: nút phòng khách tự thiết kế trên ESP32-S3 với màn hình cảm ứng và ba tải, nút camera ESP32-CAM, gateway có màn hình điều khiển tại chỗ cho cả ngôi nhà; ESP-NOW mã hoá giữa nút và gateway, tách kênh lệnh và kênh hình ảnh cho camera, MQTT trên TLS với cây chủ đề theo nhà kèm đường HTTPS dự phòng; backend mô-đun hoá theo miền nghiệp vụ, API tách theo kênh, cơ sở dữ liệu cô lập dữ liệu theo nhà, ba ứng dụng web theo vai trò và ứng dụng di động; phòng thủ nhiều lớp gồm PKI nội bộ với mTLS và thu hồi chứng chỉ, ACL theo tên chứng chỉ, HMAC hai lớp độc lập, bộ đếm chống phát lại, mã hoá khoá khi lưu và RBAC hai tầng; Trợ lý AI trong đó LLM chỉ đề xuất, backend phân loại từng bước bằng bộ luật tất định. Các phần đã thiết kế nhưng chưa hiện thực gồm: ghép cặp ECDH và cấp Wi-Fi qua BLE/SoftAP, lệnh chụp ảnh từ máy chủ và cảm biến chuyển động cho camera, lưu đệm số đo khi mất mạng, OTA có ký số cùng Secure Boot và mã hoá bộ nhớ chip. Chương 3 trình bày việc triển khai và kiểm chứng các thiết kế này.
+Chương 2 đã trình bày thiết kế hệ thống nhà thông minh bốn tầng (thiết bị, gateway, máy chủ, ứng dụng), trong đó gateway là điểm duy nhất của ngôi nhà kết nối ra Internet. Các kết quả thiết kế chính gồm: nút phòng khách tự thiết kế trên ESP32-S3 với màn hình cảm ứng và ba tải, nút camera ESP32-CAM, gateway có màn hình điều khiển tại chỗ cho cả ngôi nhà; ESP-NOW mã hoá giữa nút và gateway, tách kênh lệnh và kênh hình ảnh cho camera, MQTT trên TLS với cây chủ đề theo nhà kèm đường HTTPS dự phòng; backend mô-đun hoá theo miền nghiệp vụ, API tách theo kênh, cơ sở dữ liệu cô lập dữ liệu theo nhà, ứng dụng web ba cổng theo vai trò và ứng dụng di động; phòng thủ nhiều lớp gồm PKI nội bộ với mTLS và thu hồi chứng chỉ, ACL theo tên chứng chỉ, HMAC hai lớp độc lập, bộ đếm chống phát lại, mã hoá khoá khi lưu và RBAC hai tầng; Trợ lý AI trong đó LLM chỉ đề xuất, backend phân loại từng bước bằng bộ luật tất định. Các phần đã thiết kế nhưng chưa hiện thực gồm: ghép cặp ECDH và cấp Wi-Fi qua BLE/SoftAP, lệnh chụp ảnh từ máy chủ và cảm biến chuyển động cho camera, lưu đệm số đo khi mất mạng, OTA có ký số cùng Secure Boot và mã hoá bộ nhớ chip. Chương 3 trình bày việc triển khai và kiểm chứng các thiết kế này.
 
 # CHƯƠNG 3. TRIỂN KHAI, THỬ NGHIỆM VÀ ĐÁNH GIÁ
 
@@ -2019,7 +2017,7 @@ Hình 3.4. Hình ảnh camera hiển thị trên gateway
 
 ### 3.2.2. Máy chủ, ứng dụng và AI Agent
 
-Backend gồm 18 mô-đun phục vụ năm kênh API và hai loại WebSocket; cơ sở dữ liệu gồm 30 bảng. Phần web gồm ba ứng dụng: Admin (18 trang), Operator (16 trang) và khách hàng (14 trang), tính cả trang đăng nhập và quên mật khẩu; tất cả chạy trên dữ liệu thật từ backend, không còn trang dùng dữ liệu giả. Một số màn hình tiêu biểu được thể hiện từ Hình 3.5 đến Hình 3.8.
+Backend gồm 18 mô-đun phục vụ năm kênh API và hai loại WebSocket; cơ sở dữ liệu gồm 30 bảng. Phần web là một ứng dụng với ba cổng: Admin (18 trang), Operator (16 trang) và khách hàng (14 trang), tính cả trang đăng nhập và quên mật khẩu; tất cả chạy trên dữ liệu thật từ backend, không còn trang dùng dữ liệu giả. Một số màn hình tiêu biểu được thể hiện từ Hình 3.5 đến Hình 3.8.
 
 <!-- giữ ảnh cũ Hình 3.5 -->
 ![](media/image51.png){width="5.2in" height="2.57in"}
@@ -2204,7 +2202,7 @@ Bảng 3.10. Đối chiếu mục tiêu với hiện trạng
 
 ## 3.7. Kết luận chương 3
 
-Chương 3 đã triển khai đủ bốn tầng của hệ thống: PCB nút phòng khách, nút camera và gateway hoạt động trên phần cứng thật; máy chủ Docker với broker mTLS, backend, cơ sở dữ liệu và AI Agent; ba ứng dụng web và ứng dụng di động. Phần mềm được kiểm tra tự động ở mọi tầng trừ firmware (113 test backend, 223 test agent, 229 test di động đạt; kiểm kiểu và quy tắc kiến trúc đạt trên backend và web). Các cơ chế an toàn được kiểm chứng bằng kịch bản tấn công chạy lại được, bao phủ đủ sáu loại mối đe doạ STRIDE. Các ca thử khi mất kết nối và các phép đo hiệu năng sẽ được bổ sung sau khi chạy trên mô hình nhà.
+Chương 3 đã triển khai đủ bốn tầng của hệ thống: PCB nút phòng khách, nút camera và gateway hoạt động trên phần cứng thật; máy chủ Docker với broker mTLS, backend, cơ sở dữ liệu và AI Agent; ứng dụng web ba cổng và ứng dụng di động. Phần mềm được kiểm tra tự động ở mọi tầng trừ firmware (113 test backend, 223 test agent, 229 test di động đạt; kiểm kiểu và quy tắc kiến trúc đạt trên backend và web). Các cơ chế an toàn được kiểm chứng bằng kịch bản tấn công chạy lại được, bao phủ đủ sáu loại mối đe doạ STRIDE. Các ca thử khi mất kết nối và các phép đo hiệu năng sẽ được bổ sung sau khi chạy trên mô hình nhà.
 
 # KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN
 
@@ -2214,7 +2212,7 @@ Chương 3 đã triển khai đủ bốn tầng của hệ thống: PCB nút ph�
 
 - **Phần cứng:** thiết kế và chế tạo mạch in nút phòng khách trên ESP32-S3-WROOM-1 với màn hình cảm ứng 3,5 inch, cảm biến SHT31, điều khiển đèn, quạt qua module relay rời, khối hồng ngoại điều khiển điều hoà và khối âm thanh; tích hợp nút camera ESP32-CAM và gateway Waveshare có màn hình điều khiển tại chỗ cho cả ngôi nhà.
 - **Truyền thông:** ESP-NOW mã hoá giữa nút và gateway; tách kênh lệnh (ESP-NOW) và kênh hình ảnh (Wi-Fi cục bộ) cho camera; MQTT trên TLS với cây chủ đề theo nhà và gateway, có đường HTTPS dự phòng.
-- **Máy chủ và ứng dụng:** Docker Compose gồm backend Express 5/TypeScript mô-đun hoá theo nghiệp vụ, PostgreSQL 30 bảng cô lập dữ liệu theo nhà, broker Mosquitto chỉ mở cổng TLS và dịch vụ AI Agent; ba ứng dụng web theo vai trò và ứng dụng di động Flutter; quy trình Operator tạo sẵn nhà, khách hàng nhận nhà bằng mã QR.
+- **Máy chủ và ứng dụng:** Docker Compose gồm backend Express 5/TypeScript mô-đun hoá theo nghiệp vụ, PostgreSQL 30 bảng cô lập dữ liệu theo nhà, broker Mosquitto chỉ mở cổng TLS và dịch vụ AI Agent; một ứng dụng web ba cổng theo vai trò (nginx tách tên máy để cô lập origin) và ứng dụng di động Flutter; quy trình Operator tạo sẵn nhà, khách hàng nhận nhà bằng mã QR.
 - **An toàn thông tin:** PKI nội bộ với mTLS và thu hồi chứng chỉ, ACL theo tên chứng chỉ, chữ ký HMAC hai lớp độc lập (gateway không giữ khoá của nút), bộ đếm chống phát lại, mã hoá khoá bí mật khi lưu và RBAC hai tầng; các kịch bản giả mạo chữ ký, sửa nội dung, phát lại, hạ cấp giao thức và gửi dồn dập đều bị phát hiện và từ chối đúng thiết kế.
 - **Trợ lý AI:** hiểu câu lệnh tiếng Việt bằng giọng nói và văn bản; LLM chỉ đề xuất kế hoạch có cấu trúc, backend phân loại từng bước bằng bộ luật tất định, lệnh rõ được làm ngay hoặc tự hẹn giờ, lệnh chưa rõ phải được người dùng xác nhận; không lưu âm thanh hay câu nói gốc.
 

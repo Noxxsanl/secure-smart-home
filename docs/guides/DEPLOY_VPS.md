@@ -21,7 +21,7 @@ chưa kiểm build được trên arm64.
 
 ## 2. Vì sao cần 4 GB RAM
 
-Hệ thống chạy 9 container (`compose.prod.yaml`). Ước lượng khi chạy (chưa đo trên VPS):
+Hệ thống chạy 6 container (`compose.prod.yaml`). Ước lượng khi chạy (chưa đo trên VPS):
 
 | Container | Bộ nhớ ước lượng | Ghi chú |
 |---|---|---|
@@ -29,12 +29,12 @@ Hệ thống chạy 9 container (`compose.prod.yaml`). Ước lượng khi chạ
 | `mqtt-broker` (Mosquitto) | 10–20 MB | |
 | `nginx` | 10–20 MB | |
 | `backend` (Node.js) | 120–250 MB | Có đệm khung camera trong RAM khi đang xem trực tiếp |
-| `frontend-admin`, `-operator`, `-user` (Next.js standalone) | 3 × 100–200 MB | |
+| `frontend` (Next.js standalone, 1 app 3 cổng) | 100–250 MB | |
 | `agent` (Python FastAPI) | 100–200 MB | Gọi OpenAI qua mạng, không chạy model tại chỗ |
 | Hệ điều hành + Docker | 300–500 MB | |
 | **Tổng khi chạy** | **≈ 1,2 – 1,9 GB** | |
 
-Lúc **build** image (`next build` cho 3 app, `npm ci`, `tsc`) mỗi app Next.js có thể ăn 1–1,5 GB. Compose build song
+Lúc **build** image (`next build` cho app web, `npm ci`, `tsc`) mỗi image Next.js/Node có thể ăn 1–1,5 GB. Compose build song
 song nên máy 2 GB dễ bị hết RAM (OOM). Với 4 GB + swap 2–4 GB và build tuần tự (mục 5.6) là thoải mái.
 
 ## 3. Kiến trúc trên VPS và hai phương án chứng chỉ
@@ -42,9 +42,9 @@ song nên máy 2 GB dễ bị hết RAM (OOM). Với 4 GB + swap 2–4 GB và bu
 ```
 Internet
   │ 80   → nginx: chuyển hết sang https (301)
-  │ 443  → nginx ─┬─ admin.<domain>     → frontend-admin  + /api → backend      [Let's Encrypt]
-  │               ├─ operator.<domain>  → frontend-operator + /api → backend    [Let's Encrypt]
-  │               ├─ user.<domain>      → frontend-user + /api → backend + /api/agent → agent   [Let's Encrypt]
+  │ 443  → nginx ─┬─ admin.<domain>     → frontend (chỉ /admin/*)    + /api → backend   [Let's Encrypt]
+  │               ├─ operator.<domain>  → frontend (chỉ /operator/*) + /api → backend   [Let's Encrypt]
+  │               ├─ <domain>           → frontend (cổng khách ở gốc) + /api → backend + /api/agent → agent   [Let's Encrypt]
   │               │                       (app Mobile cũng gọi host này)
   │               └─ iot.<domain>       → CHỈ /api/device/** → backend          [CA nội bộ]
   │ 8883 → mqtt-broker (mTLS, cert server do CA nội bộ cấp, SAN có iot.<domain>)
@@ -67,8 +67,8 @@ muốn đổi phải sửa firmware để nạp thêm bộ CA công cộng. Các
 
 - Ưu: không tốn tiền tên miền, gần với cách đang chạy LAN.
 - Nhược: mọi trình duyệt/điện thoại phải **cài `ca.crt` làm CA tin cậy** (nếu không sẽ báo "Không an toàn"); app Mobile
-  phải build kèm `API_CA_PEM_BASE64`; 3 cổng web cần 3 tên host khác nhau — dùng dịch vụ DNS wildcard miễn phí kiểu
-  `user.<IP-gạch-ngang>.sslip.io` và cấp cert CA nội bộ cho các tên đó; hội đồng mở web bằng máy khác sẽ thấy cảnh báo.
+  phải build kèm `API_CA_PEM_BASE64`; để giữ cô lập origin, 3 cổng web cần 3 tên host khác nhau (khách / `admin.` / `operator.`) — dùng dịch vụ DNS wildcard
+  miễn phí kiểu `<IP-gạch-ngang>.sslip.io`, `admin.<IP-gạch-ngang>.sslip.io`, `operator.<IP-gạch-ngang>.sslip.io` và cấp cert CA nội bộ cho các tên đó; hội đồng mở web bằng máy khác sẽ thấy cảnh báo.
 - Hợp khi chỉ demo bằng máy của chính mình.
 
 ### Phương án B — tên miền + Let's Encrypt cho người dùng, CA nội bộ cho thiết bị (**khuyến nghị**)
@@ -85,9 +85,9 @@ Các file hiện tại được viết cho chạy LAN (`*.localhost`). **Chưa s
 
 | # | File | Hiện tại | Cần |
 |---|---|---|---|
-| 1 | `infra/nginx/nginx.prod.conf` (file mới) | `nginx.conf` dùng `server_name localhost admin.localhost …`, một chứng chỉ chung, ẩn HSTS | Host theo tên miền, chứng chỉ theo host (SNI), bật HSTS, host `iot.<domain>` chỉ cho `/api/device/` — mẫu ở dưới |
+| 1 | `infra/nginx/nginx.prod.conf` (file mới) | `nginx.conf` dùng 3 `server` tách host (`localhost user.localhost` / `admin.localhost` / `operator.localhost`) cho 1 upstream `frontend`, một chứng chỉ chung, ẩn HSTS | Host theo tên miền, chứng chỉ theo host (SNI), bật HSTS, host `iot.<domain>` chỉ cho `/api/device/` — mẫu ở dưới |
 | 2 | `compose.prod.yaml` → service `nginx` | Mount `nginx.conf` | Mount `nginx.prod.conf` + `/etc/letsencrypt:/etc/letsencrypt:ro` |
-| 3 | `compose.prod.yaml` → service `backend` | `FRONTEND_URL=https://localhost` (cứng) | `FRONTEND_URL=https://admin.<domain>,https://operator.<domain>,https://user.<domain>` — sai giá trị này thì CORS và kiểm Origin của WebSocket xem camera trả 403 |
+| 3 | `compose.prod.yaml` → service `backend` | `FRONTEND_URL=https://localhost` (cứng) | `FRONTEND_URL=https://<domain>` — chỉ origin **cổng khách** (nơi gọi WebSocket xem camera, kiểm `Origin`; sai thì trả 403). Không thêm `admin.<domain>`/`operator.<domain>`: console gọi API cùng origin nên không cần CORS, và nginx ở hai host này ẩn header CORS + chặn `Origin` chéo (bước dưới) |
 | 4 | Chứng chỉ CA nội bộ | SAN là IP LAN | Cấp lại `server.crt`/`web.crt` có thêm `<VPS_IP>` và `iot.<domain>` (mục 5.5) |
 | 5 | NVS Gateway | `cloud/mqtt_uri`, `cloud/api_url` trỏ IP LAN | Trỏ `iot.<domain>` (mục 6) |
 
@@ -96,12 +96,15 @@ Mẫu `infra/nginx/nginx.prod.conf` (giữ nguyên các quy tắc bảo mật c�
 
 ```nginx
 map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+# Web khách (không Bearer) chỉ chuyển cookie sh_user cho agent; Mobile (Bearer) bỏ Cookie
+map $http_cookie $agent_user_cookie { default ""; "~(?:^|;\s*)(?<c>sh_user=[^;]+)" $c; }
+map $http_authorization $agent_cookie { "~*^Bearer\s" ""; default $agent_user_cookie; }
+# Console: chỉ nhận Origin trống hoặc trùng chính host (khoá "<Origin>|<Host>"); Origin chéo → 403 ở /api/
+map "$http_origin|$http_host" $console_cross_origin { default 1; "~^\|" 0; "~*^https://([^|]+)\|\1$" 0; }
 limit_req_zone $binary_remote_addr zone=agent_per_ip:10m rate=30r/m;
 
-upstream backend           { server backend:5000; }
-upstream frontend_admin    { server frontend-admin:3000; }
-upstream frontend_operator { server frontend-operator:3000; }
-upstream frontend_user     { server frontend-user:3000; }
+upstream backend  { server backend:5000; }
+upstream frontend { server frontend:3000; }   # MỘT app Next.js cho cả 3 cổng (khách /, /admin, /operator)
 
 # Kế thừa vào mọi location KHÔNG tự khai báo proxy_set_header
 proxy_http_version 1.1;
@@ -142,15 +145,16 @@ server {
 # Cổng khách hàng + app Mobile + Trợ lý AI
 server {
     listen 443 ssl;
-    server_name user.<domain>;
+    server_name <domain>;
     ssl_certificate     /etc/letsencrypt/live/smarthome/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/smarthome/privkey.pem;
     client_max_body_size 10M;
     proxy_hide_header Strict-Transport-Security;
     add_header Strict-Transport-Security "max-age=31536000" always;
 
-    location ~* ^/api/service(/|$) { return 404; }
-    location /api/device/          { return 404; }
+    location ~* ^/api/service(/|$)   { return 404; }
+    location ~* ^/api/dashboard(/|$) { return 404; }   # kênh Admin/Operator chỉ phục vụ ở host console
+    location /api/device/            { return 404; }
     location /api/agent/ {
         client_max_body_size 2m;
         limit_req zone=agent_per_ip burst=10 nodelay;
@@ -159,12 +163,21 @@ server {
         set $agent_upstream http://agent:8000;
         rewrite ^/api/agent/(.*)$ /v1/$1 break;
         proxy_pass $agent_upstream;
+        # location có proxy_set_header riêng thì mất các header kế thừa → khai báo lại đủ
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Cookie $agent_cookie;
     }
     location /api/ { proxy_pass http://backend; }
-    location /     { proxy_pass http://frontend_user; }
+    # Console không phục vụ ở origin của khách: chuyển sang host riêng
+    location ~ ^/admin(/|$)    { return 302 https://admin.<domain>$request_uri; }
+    location ~ ^/operator(/|$) { return 302 https://operator.<domain>$request_uri; }
+    location /     { proxy_pass http://frontend; }
 }
 
-# Admin (operator giống hệt, đổi server_name và upstream frontend_operator)
+# Admin — chỉ /admin/* (operator tương tự: server_name operator.<domain>, tiền tố /operator/, redirect ngược về admin.<domain>)
 server {
     listen 443 ssl;
     server_name admin.<domain>;
@@ -172,20 +185,34 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/smarthome/privkey.pem;
     client_max_body_size 10M;
     proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header Access-Control-Allow-Origin;        # backend cho origin cổng khách vào CORS; console không cần
+    proxy_hide_header Access-Control-Allow-Credentials;
     add_header Strict-Transport-Security "max-age=31536000" always;
 
     location ~* ^/api/service(/|$) { return 404; }
-    location /api/device/          { return 404; }
+    location ~* ^/api/(portal|mobile|device)(/|$) { return 404; }   # console chỉ dùng /api/dashboard/**
     location /api/agent/           { return 404; }
-    location /api/ { proxy_pass http://backend; }
-    location /     { proxy_pass http://frontend_admin; }
+    location /api/ {
+        if ($console_cross_origin) { return 403; }   # Origin chéo (kể cả preflight) → chặn trước backend
+        proxy_pass http://backend;
+    }
+    location ~ ^/operator(/|$) { return 302 https://operator.<domain>$request_uri; }
+    location = /                        { return 302 https://$host/admin/; }
+    location ~ ^/admin(/|$)             { proxy_pass http://frontend; }
+    location ~ ^/(_next/|__nextjs)      { proxy_pass http://frontend; }   # bundle JS/CSS của Next
+    location ~ ^/[^/]+\.[^/]+$          { proxy_pass http://frontend; }   # file tĩnh ở gốc (favicon, ảnh)
+    location /     { return 302 https://<domain>$request_uri; }           # trang khách mở nhầm host → về host khách
     # Tuỳ chọn: chỉ cho IP của mình vào console quản trị
     # allow <IP nhà/trường>; deny all;
 }
 ```
 
-Nếu backend đã tự gửi HSTS (helmet), `proxy_hide_header` + `add_header` giữ đúng một header. Mobile và web user
-cùng gọi `user.<domain>`: Mobile gửi Bearer, không có cookie, nên `/api/agent/` vẫn đúng.
+Nếu backend đã tự gửi HSTS (helmet), `proxy_hide_header` + `add_header` giữ đúng một header. Mobile và web khách
+cùng gọi `<domain>`: Mobile gửi Bearer (nginx bỏ Cookie), web khách không có Bearer (chỉ chuyển cookie `sh_user`, agent kiểm
+`X-Portal: user`), nên `/api/agent/` đúng cho cả hai; `admin.<domain>` và `operator.<domain>` trả 404 cho đường này. Cô lập
+origin vẫn do tách host: cookie host-only nên phiên console không gửi kèm request từ origin cổng khách; hai host console còn ẩn header CORS của
+backend và trả 403 cho `/api/` có `Origin` khác chính host (map `$console_cross_origin`), vì với `<domain>` và `admin.<domain>` cùng site
+nên `SameSite=Strict` không chặn được `fetch` chéo từ cổng khách. Thêm một lớp theo đường dẫn: host khách không phục vụ `/api/dashboard` (404) và hai host console không phục vụ `/api/portal|mobile|device` (404), nên cookie console (kể cả khi lọt sang origin khác ở dev) không dùng được để gọi API qua host khách. Operator làm tương tự (copy các dòng `proxy_hide_header`, `if` và `location` chặn kênh).
 
 ## 5. Các bước triển khai
 
@@ -215,8 +242,8 @@ những cổng muốn mở) — đừng bao giờ thêm `ports:` cho `postgres`,
 
 ### 5.2 Tên miền
 
-Tại nhà cung cấp tên miền, tạo 4 bản ghi **A** cùng trỏ `<VPS_IP>`: `admin`, `operator`, `user`, `iot`. Kiểm:
-`nslookup user.<domain>` ra đúng IP.
+Tại nhà cung cấp tên miền, tạo 4 bản ghi **A** cùng trỏ `<VPS_IP>`: gốc `@` (cổng khách), `admin`, `operator`, `iot`. Kiểm:
+`nslookup <domain>` ra đúng IP.
 
 ### 5.3 Đưa code lên
 
@@ -248,7 +275,7 @@ openssl rand -hex 32           # sinh DEVICE_SECRET_KEY / JWT / token
 | | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Mật khẩu ≥ 12 ký tự (dùng ở 5.7, xoá sau đó) |
 | | `MOBILE_JWT_SECRET`, `ACTIVATION_QR_SECRET` | Tuỳ chọn, nên đặt riêng |
 | `agent/.env` | `OPENAI_API_KEY`, `BACKEND_SERVICE_TOKEN` | Key OpenAI (đặt hạn mức chi tiêu trên trang OpenAI) + token như trên |
-| | `AGENT_CORS_ORIGINS` | `https://user.<domain>` |
+| | `AGENT_CORS_ORIGINS` | `https://<domain>` |
 
 Không cần đặt `DB_*`, `MQTT_*`, `TRUST_PROXY`, `NODE_ENV` — `compose.prod.yaml` và Dockerfile đã đặt. Production mặc
 định **không** seed tài khoản demo (`SEED_DEMO_DATA`) và tắt bộ mô phỏng (`DEVICE_SIMULATOR`). Đừng bật seed demo
@@ -278,7 +305,7 @@ sao lưu ngoại tuyến; thu hồi gateway sau này làm trên máy bạn rồi
 ```bash
 sudo apt -y install certbot
 sudo certbot certonly --standalone --cert-name smarthome \
-  -d admin.<domain> -d operator.<domain> -d user.<domain> \
+  -d admin.<domain> -d operator.<domain> -d <domain> \
   --pre-hook  "docker compose -f /opt/smarthome/compose.prod.yaml stop nginx" \
   --post-hook "docker compose -f /opt/smarthome/compose.prod.yaml start nginx"
 sudo certbot renew --dry-run     # thử gia hạn
@@ -293,7 +320,7 @@ Build **từng image một** để không hết RAM, rồi chạy cả hệ th�
 
 ```bash
 cd /opt/smarthome
-for s in backend agent frontend-admin frontend-operator frontend-user; do
+for s in backend agent frontend; do
   docker compose -f compose.prod.yaml build "$s" || break
 done
 docker compose -f compose.prod.yaml up -d
@@ -311,7 +338,7 @@ docker compose -f compose.prod.yaml exec backend node dist/scripts/seed.js
 ```
 
 Sau đó xoá `ADMIN_PASSWORD` khỏi `backend/.env`. Đăng nhập `https://admin.<domain>`, tạo tài khoản Operator ở trang
-Team. Khách hàng tự đăng ký ở `https://user.<domain>/register` hoặc trên app Mobile.
+Team. Khách hàng tự đăng ký ở `https://<domain>/register` hoặc trên app Mobile.
 
 ### 5.8 Đăng ký phần cứng
 
@@ -342,7 +369,7 @@ Gateway ở nhà chỉ cần Internet; router nhà không phải mở cổng.
 
 ```bash
 cd mobile
-flutter build apk --release --dart-define=API_BASE_URL=https://user.<domain>
+flutter build apk --release --dart-define=API_BASE_URL=https://<domain>
 # Không cần API_CA_PEM_BASE64 (Let's Encrypt đã được Android/iOS tin)
 ```
 
@@ -350,10 +377,10 @@ flutter build apk --release --dart-define=API_BASE_URL=https://user.<domain>
 
 | Kiểm | Lệnh / cách | Mong đợi |
 |---|---|---|
-| HTTPS web | Mở `https://user.<domain>` trên điện thoại khác mạng | Không cảnh báo, đăng nhập được |
-| HTTP → HTTPS | `curl -I http://user.<domain>` | `301` |
-| API sống | `curl https://user.<domain>/api/health` | `200` |
-| Kênh nội bộ bị chặn | `curl -i https://user.<domain>/api/service/agent/homes/1/context` | `404` |
+| HTTPS web | Mở `https://<domain>` trên điện thoại khác mạng | Không cảnh báo, đăng nhập được |
+| HTTP → HTTPS | `curl -I http://<domain>` | `301` |
+| API sống | `curl https://<domain>/api/health` | `200` |
+| Kênh nội bộ bị chặn | `curl -i https://<domain>/api/service/agent/homes/1/context` | `404` |
 | Không lộ DB | `nc -zv <VPS_IP> 5433` và `5432` từ máy ngoài | Từ chối kết nối |
 | MQTT mTLS | `bash tests/security/check_mqtt_tls.sh iot.<domain>` (từ máy có cert) | Không cert → bị từ chối |
 | ACL | `bash tests/security/check_mqtt_acl.sh <gateway_id>` | Không đọc/ghi được topic gateway khác |
@@ -393,7 +420,7 @@ nên không bắt buộc sao lưu. Khôi phục DB: `pg_restore -U … -d … --
 Migration tự chạy khi backend khởi động.
 
 **Theo dõi**: `docker compose -f compose.prod.yaml ps`, `logs --tail 200 <service>`; dịch vụ ping miễn phí (UptimeRobot…)
-gọi `https://user.<domain>/api/health` mỗi 5 phút; `df -h` định kỳ.
+gọi `https://<domain>/api/health` mỗi 5 phút; `df -h` định kỳ.
 
 **Sự cố thường gặp**
 

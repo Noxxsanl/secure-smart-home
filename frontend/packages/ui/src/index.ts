@@ -41,6 +41,7 @@ export { InlineError, LoadErrorBar, PageError, PageLoading } from "./components/
 export { default as Panel, PanelEmpty } from "./components/Panel";
 
 // Khung giao diện
+export { AppLink, BasePathProvider, stripBase, useAppRouter, useBasePath, withBase } from "./layout/BasePath";
 export { default as ErrorView } from "./layout/ErrorView";
 export { default as LoadingView } from "./layout/LoadingView";
 export { default as NotFoundView } from "./layout/NotFoundView";

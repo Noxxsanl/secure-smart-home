@@ -5,8 +5,8 @@ import type { PortalConfig, UserRole } from "./types";
 // proxy phía server. File này KHÔNG import `next/server` để client bundle nhẹ.
 // ---------------------------------------------------------------------------
 
-// Cookie HttpOnly theo cổng (CONTRACT §2). 3 app dev cùng chạy trên host
-// `localhost` (khác cổng) nên mỗi role một tên cookie để không ghi đè nhau.
+// Cookie HttpOnly theo cổng (CONTRACT §2). khi dev 3 cổng chung một origin
+// (localhost:3000, tách bằng tiền tố đường dẫn) nên mỗi role một tên cookie để không ghi đè nhau.
 // JS phía client không đọc được giá trị — proxy chỉ kiểm tra cookie có tồn tại.
 export const SESSION_COOKIES: Record<UserRole, string> = {
   admin: "sh_admin",

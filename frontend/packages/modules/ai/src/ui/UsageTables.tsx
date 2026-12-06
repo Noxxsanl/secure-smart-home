@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { ExternalLink, Pencil, Trash2 } from "lucide-react";
-import { MUTED_DASH, TABLE_HEAD_ROW, TH, TR } from "@shh/ui";
+import { MUTED_DASH, TABLE_HEAD_ROW, TH, TR, AppLink } from "@shh/ui";
 import type {
   AiHomeUsage, AiModelPrice, AiModelUsage, AiPurposeUsage, AiUsageCall,
 } from "@shh/api-client/dashboard";
@@ -104,7 +103,7 @@ export function HomeUsageTable({ rows }: { rows: AiHomeUsage[] }) {
           <tr key={h.home_id} className={TR}>
             <td className={TD}>
               {h.home_name
-                ? <Link href={`/smart-homes/${h.home_id}`} className="hover:text-brand">{h.home_name}</Link>
+                ? <AppLink href={`/smart-homes/${h.home_id}`} className="hover:text-brand">{h.home_name}</AppLink>
                 : <span className={MUTED_DASH}>Nhà đã xoá (#{h.home_id})</span>}
             </td>
             <td className={TD_NUM}>{formatInt(h.calls)}</td>

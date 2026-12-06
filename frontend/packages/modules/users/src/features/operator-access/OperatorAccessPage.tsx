@@ -1,14 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { KeyRound, Plus, Ban, RefreshCw } from "lucide-react";
 import { useOperatorAccess } from "../../api/useOperatorAccess";
 import { useTeam } from "../../api/useTeam";
 import { useHomeOptions, errorMessage } from "@shh/api-client/dashboard";
 import { usePermissions } from "@shh/auth";
 import {
-  ConfirmModal, InlineError, LoadErrorBar, useToast, StatusBadge, EmptyState, BTN_PRIMARY, BTN_SM_DANGER, CARD, CARD_HEADER, INPUT, LABEL, SEGMENTED, SELECT, segmentButton,
+  ConfirmModal, InlineError, LoadErrorBar, useToast, StatusBadge, EmptyState, BTN_PRIMARY, BTN_SM_DANGER, CARD, CARD_HEADER, INPUT, LABEL, SEGMENTED, SELECT, segmentButton, AppLink,
 } from "@shh/ui";
 import { useNow, formatDateTime, formatRemaining } from "@shh/utils";
 import type { OperatorAccessGrant } from "@shh/api-client/dashboard";
@@ -186,7 +185,7 @@ export default function OperatorAccessPage() {
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-gray-900 dark:text-slate-100">
                       {g.operator_username} →{" "}
-                      <Link href={`/smart-homes/${g.home_id}`} className="text-brand hover:brightness-90">{g.home_name}</Link>
+                      <AppLink href={`/smart-homes/${g.home_id}`} className="text-brand hover:brightness-90">{g.home_name}</AppLink>
                     </p>
                     <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">Lý do: {g.reason}</p>
                     <p className="mt-0.5 text-xs text-gray-400 dark:text-slate-500">

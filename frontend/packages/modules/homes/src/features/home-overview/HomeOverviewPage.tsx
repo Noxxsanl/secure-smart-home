@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { AlertTriangle, Lightbulb, PauseCircle, Router, Smartphone, Sparkles, Wifi } from "lucide-react";
-import { StatsCard, StatusBadge, Skeleton, InlineEdit, ErrorPanel } from "@shh/ui";
+import { StatsCard, StatusBadge, Skeleton, InlineEdit, ErrorPanel, AppLink } from "@shh/ui";
 import { exactly, useRevalidate, homesKey, overviewKey, portalErrorMessage } from "@shh/api-client/portal";
 import { updateHome } from "../../api/portalHomes.api";
 import type { MyHome } from "@shh/api-client/portal";
@@ -106,7 +105,7 @@ function Overview({ myHome, renderDevices }: { myHome: MyHome } & HomeOverviewPa
       )}
 
       {data.pending_suggestions > 0 && (
-        <Link
+        <AppLink
           href="/automation"
           className="flex items-center gap-3 rounded-md border border-brand/30 bg-brand-soft/60 px-4 py-3 text-sm text-gray-800 transition hover:bg-brand-soft dark:text-slate-100"
         >
@@ -115,7 +114,7 @@ function Overview({ myHome, renderDevices }: { myHome: MyHome } & HomeOverviewPa
             Hệ thống nhận thấy {data.pending_suggestions} thói quen lặp lại. Xem và quyết định có tự động hoá hay không.
           </span>
           <span className="font-semibold text-brand">Xem gợi ý →</span>
-        </Link>
+        </AppLink>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -140,7 +139,7 @@ function Overview({ myHome, renderDevices }: { myHome: MyHome } & HomeOverviewPa
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">Phòng</h2>
-          <Link href="/rooms" className="text-xs font-semibold text-brand hover:brightness-90">Tất cả phòng →</Link>
+          <AppLink href="/rooms" className="text-xs font-semibold text-brand hover:brightness-90">Tất cả phòng →</AppLink>
         </div>
         {data.rooms.length === 0 ? (
           <p className="rounded-md border border-dashed border-gray-200 dark:border-slate-700 px-4 py-6 text-center text-sm text-gray-500 dark:text-slate-400">
@@ -157,7 +156,7 @@ function Overview({ myHome, renderDevices }: { myHome: MyHome } & HomeOverviewPa
         <section className="space-y-2">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">Điều khiển nhanh</h2>
-            <Link href="/devices" className="text-xs font-semibold text-brand hover:brightness-90">Tất cả thiết bị →</Link>
+            <AppLink href="/devices" className="text-xs font-semibold text-brand hover:brightness-90">Tất cả thiết bị →</AppLink>
           </div>
           {renderDevices?.({ devices: relays, homeSuspended: suspended })}
         </section>

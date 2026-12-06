@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Server, Search, Eye, RefreshCw } from "lucide-react";
 import { useGateways } from "../../api/useGateways";
 import {
-  LoadErrorBar, StatusBadge, EmptyState, BTN_SM, CARD, COUNT_PILL, MUTED_DASH, SEARCH_INPUT, SEGMENTED, TABLE_HEAD_ROW, TH, TOOLBAR, TR, segmentButton,
+  LoadErrorBar, StatusBadge, EmptyState, BTN_SM, CARD, COUNT_PILL, MUTED_DASH, SEARCH_INPUT, SEGMENTED, TABLE_HEAD_ROW, TH, TOOLBAR, TR, segmentButton, AppLink,
 } from "@shh/ui";
 import { formatRelative, formatRssi } from "@shh/utils";
 
@@ -100,7 +99,7 @@ export default function GatewayListPage() {
                     </td>
                     <td className="px-4 py-3 text-sm">
                       {g.home_id && g.home_name
-                        ? <Link href={`/smart-homes/${g.home_id}`} className="text-gray-700 dark:text-slate-300 hover:text-brand">{g.home_name}</Link>
+                        ? <AppLink href={`/smart-homes/${g.home_id}`} className="text-gray-700 dark:text-slate-300 hover:text-brand">{g.home_name}</AppLink>
                         : <span className="text-gray-400 dark:text-slate-500">Chưa gán nhà</span>}
                     </td>
                     <td className="px-4 py-3"><StatusBadge status={g.status} /></td>
@@ -116,9 +115,9 @@ export default function GatewayListPage() {
                     <td className="px-4 py-3"><StatusBadge status={g.provision_status} /></td>
                     <td className="px-4 py-3"><StatusBadge status={g.mqtt_status} /></td>
                     <td className="px-4 py-3">
-                      <Link href={`/gateways/${g.id}`} className={BTN_SM}>
+                      <AppLink href={`/gateways/${g.id}`} className={BTN_SM}>
                         <Eye className="h-3 w-3" /> Chi tiết
-                      </Link>
+                      </AppLink>
                     </td>
                   </tr>
                 ))}

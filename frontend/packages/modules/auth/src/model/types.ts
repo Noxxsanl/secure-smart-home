@@ -23,15 +23,25 @@ export type RegisterInput = {
   phone?: string;
 };
 
-// Mỗi app (admin / operator / user) phục vụ đúng 1 role hệ thống. App truyền
-// cấu hình này vào AuthProvider; guard, login và khung giao diện dùng chung đọc
-// lại qua useAuth().portal thay vì hard-code route hay role.
+// App web gộp 3 cổng (admin / operator / user), mỗi cổng phục vụ đúng 1 role hệ thống và
+// nằm dưới một tiền tố đường dẫn. Layout của từng cổng truyền cấu hình này vào AuthProvider;
+// guard, login và khung giao diện dùng chung đọc lại qua useAuth().portal thay vì hard-code route hay role.
 export type PortalConfig = {
   role: UserRole;
   name: string;
+  /** Tiền tố đường dẫn của cổng: "" (khách), "/admin", "/operator" — không có "/" ở cuối. */
+  basePath: string;
+  /** Đường dẫn ĐẦY ĐỦ (đã có tiền tố cổng), VD "/admin/dashboard". */
   homePath: string;
+  /** Đường dẫn ĐẦY ĐỦ (đã có tiền tố cổng), VD "/admin/login". */
   loginPath: string;
 };
+
+// Trang đăng nhập của từng cổng (đường dẫn đầy đủ) — chỉ người đăng nhập nhầm cổng sang đúng nơi.
+// Nguồn duy nhất là app (apps/web/src/config/portals.ts, dựng từ loginPath của từng cổng); app truyền vào
+// <AuthProvider loginPaths={…}> và đọc lại qua useAuth().loginPaths.
+// Chuyển cổng luôn là tải lại trang (thẻ <a>), vì mỗi cổng có phiên và cache riêng.
+export type PortalLoginPaths = Record<UserRole, string>;
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   admin: "Quản trị viên",

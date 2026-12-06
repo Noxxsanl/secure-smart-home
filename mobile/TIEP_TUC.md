@@ -1,6 +1,6 @@
 # Mobile — làm tiếp (bàn giao 2026-11-16)
 
-App Flutter `mobile/` đã được sửa để chạy giống web `frontend/apps/user`. Đã commit + push lên `develop` (2026-11-16,
+App Flutter `mobile/` đã được sửa để chạy giống cổng web khách hàng `frontend/apps/web` (lúc sửa là `apps/user`, gộp 3 app thành 1 từ 2026-12-05). Đã commit + push lên `develop` (2026-11-16,
 3 commit: backend camera mobile + nginx · mobile · tài liệu). Mọi kiểm tra tĩnh đều xanh;
 **chưa chạy app trên máy ảo/điện thoại với backend thật và phần cứng**.
 
@@ -16,7 +16,7 @@ App Flutter `mobile/` đã được sửa để chạy giống web `frontend/app
 | Camera (FR-5.8) | Xem trực tiếp + ảnh chụp như web. Backend mới: WebSocket `/api/mobile/cameras/:id/live` (khung đầu `{"type":"auth","token"}`) |
 | Đăng nhập | Email **hoặc mã người dùng** (`ten#1234`); màn Quên mật khẩu |
 | Dữ liệu giả | `user01` có đúng 1 nhà **"Nhà của Nguyễn Hoàng Đạt"** giống web: phòng **Phòng khách** (cảm biến, đèn, quạt, điều hoà) + phòng **Camera**; ảnh chụp mẫu + luồng xem trực tiếp mô phỏng (chỉ khi `USE_MOCK=true`) |
-| Hạ tầng | nginx cổng 80: `/api/agent/` chỉ chuyển sang agent khi có `Authorization: Bearer` (cho mobile) |
+| Hạ tầng | nginx chỉ HTTPS 443 (80 → 301): `/api/agent/` ở host khách chuyển sang agent; có `Authorization: Bearer` (mobile) thì bỏ Cookie, không Bearer (web) thì chỉ chuyển cookie `sh_user`; host console → 404 |
 
 Tài liệu đã cập nhật: `mobile/README.md`, `CLAUDE.md`, `docs/API_DESIGN.md`, `docs/PRD_SMART_HOME.md`,
 `docs/guides/CHAY_LOCAL.md`, `docs/guides/LEN_SERVER.md`, `agent/README.md`.
@@ -89,4 +89,4 @@ Cấu hình VS Code nằm ở `.vscode/launch.json` (thư mục `.vscode` bị g
 | Hẹn giờ | `lib/modules/automation/{domain/schedule*.dart, data/schedule_*, application/schedule_providers.dart, ui/*schedule*, features/schedules/}` |
 | Giờ theo nhà | `lib/core/utils/home_time.dart` |
 | Dữ liệu giả | `lib/mock/mock_backend.dart`, `lib/core/utils/png_encoder.dart` |
-| nginx | `infra/nginx/nginx.conf` (khối `/api/agent/` của server mặc định cổng 80) |
+| nginx | `infra/nginx/nginx.conf` (khối `/api/agent/` của server mặc định, HTTPS 443) |

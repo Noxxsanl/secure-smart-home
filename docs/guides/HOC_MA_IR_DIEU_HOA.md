@@ -1,6 +1,6 @@
 # Học mã hồng ngoại để điều khiển điều hòa
 
-> Hiện trạng code (2026-11-12). Node phòng khách (`firmware/esp32_s3_firmware_node`) dùng mắt thu **VS1838B** để thu tín hiệu remote điều hòa, lưu vào NVS, rồi phát lại bằng **LED hồng ngoại 5 mm 940 nm**. Khi đã học mã, bạn điều khiển điều hòa được ở 3 chỗ: màn TFT của Node, web app khách hàng (`frontend/apps/user`) và màn hình Gateway (Gateway chỉ hiển thị trạng thái).
+> Hiện trạng code (2026-11-12). Node phòng khách (`firmware/esp32_s3_firmware_node`) dùng mắt thu **VS1838B** để thu tín hiệu remote điều hòa, lưu vào NVS, rồi phát lại bằng **LED hồng ngoại 5 mm 940 nm**. Khi đã học mã, bạn điều khiển điều hòa được ở 3 chỗ: màn TFT của Node, web app khách hàng (cổng khách của `frontend/apps/web`) và màn hình Gateway (Gateway chỉ hiển thị trạng thái).
 
 ## 1. Remote điều hòa gửi gì
 
@@ -75,7 +75,7 @@ I node_ac:   [ 16] 450 1300 450 420 ...
 
 ## 4. Điều khiển từ web app và Gateway
 
-Trang chi tiết điều hòa trên web app `user` có các phần giống màn Node:
+Trang chi tiết điều hòa trên cổng khách hàng (`apps/web`, gốc `/`) có các phần giống màn Node:
 - Nút BẬT / TẮT.
 - Nhiệt độ cỡ lớn với − / +.
 - Lưới 16 mã (TẮT, 16..30°C). Ô đã học nổi bật, bấm vào để phát mã đó. Ô chưa học bị mờ.

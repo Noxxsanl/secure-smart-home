@@ -1,7 +1,8 @@
 // Cookie phiên của kênh Dashboard/Portal (CONTRACT_V2 §2): HttpOnly, SameSite=Strict, Path=/,
 // thêm Secure khi COOKIE_SECURE=true (mặc định bật ở production). Mỗi portal một tên cookie riêng
-// (`sh_admin` / `sh_operator` / `sh_user`) vì cookie KHÔNG phân biệt cổng: 3 app dev trên
-// localhost:3001/3002/3003 dùng chung host nên nếu cùng tên sẽ ghi đè phiên của nhau.
+// (`sh_admin` / `sh_operator` / `sh_user`) vì cookie KHÔNG phân biệt cổng: frontend là 1 app (/, /admin, /operator),
+// mở thẳng http://localhost:3000 thì 3 cổng dùng chung host nên nếu cùng tên sẽ ghi đè phiên của nhau. Qua nginx mỗi cổng
+// một host (localhost, admin.localhost, operator.localhost) và cookie không có Domain nên không gửi chéo host.
 import type { CookieOptions, Response } from "express";
 import type { IncomingMessage } from "http";
 import { env } from "../../../config/env";

@@ -2,10 +2,9 @@
 
 import { ACTIVATION_METHOD_LABELS, ACTIVATION_REASON_LABELS, PACKAGE_LABELS } from "@shh/api-client/dashboard";
 import { useParams } from "next/navigation";
-import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { useCustomerDetail } from "../../api/useCustomerDetail";
-import { Panel, PanelEmpty, LoadErrorBar, PageError, PageLoading, StatusBadge } from "@shh/ui";
+import { Panel, PanelEmpty, LoadErrorBar, PageError, PageLoading, StatusBadge, AppLink } from "@shh/ui";
 import { parseRouteId, useNow, formatDate, formatDateTime, formatRelative, isPast } from "@shh/utils";
 
 export default function CustomerDetailPage() {
@@ -31,9 +30,9 @@ export default function CustomerDetailPage() {
   return (
     <div className="w-full space-y-3">
       <div>
-        <Link href="/customers" className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200">
+        <AppLink href="/customers" className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200">
           <ArrowLeft className="h-3.5 w-3.5" /> Customers
-        </Link>
+        </AppLink>
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-semibold text-gray-900 dark:text-slate-100">{customer.name}</h1>
           <span className="rounded bg-brand-soft px-1.5 py-0.5 font-mono text-xs font-semibold text-brand">{customer.user_tag}</span>
@@ -58,7 +57,7 @@ export default function CustomerDetailPage() {
               {homes.map((h) => (
                 <li key={h.id} className="px-4 py-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <Link href={`/smart-homes/${h.id}`} className="text-sm font-medium text-brand hover:brightness-90">{h.name}</Link>
+                    <AppLink href={`/smart-homes/${h.id}`} className="text-sm font-medium text-brand hover:brightness-90">{h.name}</AppLink>
                     <StatusBadge status={h.status} />
                   </div>
                   <p className="mt-0.5 text-xs text-gray-400 dark:text-slate-500">
@@ -85,7 +84,7 @@ export default function CustomerDetailPage() {
                       <StatusBadge status={expired ? "inactive" : "active"} label={expired ? "Hết hạn" : "Còn hiệu lực"} />
                     </div>
                     <p className="mt-0.5 text-xs text-gray-400 dark:text-slate-500">
-                      <Link href={`/smart-homes/${w.home_id}`} className="hover:text-brand">{w.home_name}</Link>
+                      <AppLink href={`/smart-homes/${w.home_id}`} className="hover:text-brand">{w.home_name}</AppLink>
                       {" · "}{formatDate(w.starts_at)} → {formatDate(w.expires_at)}
                     </p>
                   </li>
@@ -108,7 +107,7 @@ export default function CustomerDetailPage() {
                   </div>
                   <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
                     {a.home_id && a.home_name ? (
-                      <Link href={`/smart-homes/${a.home_id}`} className="font-medium hover:text-brand">{a.home_name}</Link>
+                      <AppLink href={`/smart-homes/${a.home_id}`} className="font-medium hover:text-brand">{a.home_name}</AppLink>
                     ) : "Mã không gắn với nhà nào"}
                     {" · "}{ACTIVATION_METHOD_LABELS[a.method] ?? "Phương thức khác"}
                   </p>

@@ -136,7 +136,7 @@ flowchart TB
 | Backend | API, WebSocket, xử lý dữ liệu, gửi lệnh, tự động hoá | Node.js, Express 5, TypeScript | DONE | `backend/src/app.ts`, `app.module.ts` |
 | AI Agent | Hiểu câu nói/gõ tiếng Việt, đề xuất kế hoạch cho Backend thực hiện | **Python, FastAPI**, OpenAI (STT + Responses API) — dịch vụ riêng, không nằm trong Backend | DONE | `agent/src/smarthome_agent/` |
 | Cơ sở dữ liệu | Người dùng, nhà, thiết bị, số đo, nhật ký | PostgreSQL 16 | DONE | `infra/postgres/migrations/001_schema.sql` |
-| Web | Console Admin/Operator và cổng khách hàng | Next.js 16, React 19 | DONE | `frontend/apps/{admin,operator,user}` |
+| Web | Console Admin/Operator và cổng khách hàng | Next.js 16, React 19 | DONE | `frontend/apps/web` (1 app, 3 cổng: `/`, `/admin`, `/operator`) |
 | App Mobile | App khách hàng: thiết bị, hẹn giờ, camera xem trực tiếp, Trợ lý AI (giữ để nói) | Flutter, Riverpod | PARTIAL (chưa chạy trên máy thật, Trợ lý chưa thử đầu-cuối) | `mobile/lib/` |
 | Tự động hoá, hẹn giờ, gợi ý thói quen | Luật theo ngưỡng/giờ, hẹn giờ một lần (worker 5 s), gợi ý từ `user_behavior_logs` (cần người dùng xác nhận) | trong Backend | DONE | `backend/src/modules/{automation,schedules,recommendations}/` |
 | Thông báo trong app | Chuyển động camera, kết quả hẹn giờ (xong/lỗi/bỏ lỡ), ngưỡng nhiệt độ, gợi ý thói quen mới, thành viên/lời mời, nhận nhà | Backend + WebSocket (App) / polling 15 s (Web) | DONE | `backend/src/modules/notifications/` |
@@ -155,18 +155,16 @@ flowchart LR
   subgraph DOCKER["Docker Compose — mạng nội bộ iot-network"]
     NG["nginx<br/>:80 → 301, :443 HTTPS"]
     MQ["Mosquitto<br/>:8883 MQTT/TLS"]
-    FA["frontend-admin"]
-    FO["frontend-operator"]
-    FU["frontend-user"]
+    FE["frontend :3000<br/>1 app Next.js, 3 cổng:<br/>/ · /admin · /operator"]
     BE["backend :5000"]
     AG["agent :8000<br/>Python FastAPI"]
     PG[("postgres :5432")]
   end
   IN -->|"443"| NG
   IN -->|"8883"| MQ
-  NG -->|"admin.localhost"| FA
-  NG -->|"operator.localhost"| FO
-  NG -->|"user.localhost"| FU
+  NG -->|"localhost → cổng khách"| FE
+  NG -->|"admin.localhost → /admin/*"| FE
+  NG -->|"operator.localhost → /operator/*"| FE
   NG -->|"/api/*"| BE
   NG -->|"/api/agent/*"| AG
   AG -->|"/api/service/agent/*"| BE
@@ -174,12 +172,13 @@ flowchart LR
   BE <-->|"MQTT/TLS"| MQ
 
   classDef done fill:#d8f3dc,stroke:#2d6a4f,color:#1b1b1b
-  class NG,MQ,FA,FO,FU,BE,AG,PG done
+  class NG,MQ,FE,BE,AG,PG done
 ```
 
 - Bản production (`compose.prod.yaml`) chỉ mở ra ngoài **3 cổng**: 80 (chỉ chuyển hướng), 443 và 8883. Backend, Agent và PostgreSQL chỉ nằm trong mạng Docker.
-- Bản dev (`compose.yaml`) mở thêm cổng backend `:5000` và các frontend `:3001–3003` trên **mọi interface** (HTTP thuần, vòng qua nginx — audit V-07, nên bind `127.0.0.1` trước khi demo trên LAN); PostgreSQL chỉ bind `127.0.0.1:5433`, agent `127.0.0.1:8000`.
+- Bản dev (`compose.yaml`) mở thêm cổng backend `:5000` và frontend `:3000` trên **mọi interface** (HTTP thuần, vòng qua nginx — audit V-07, nên bind `127.0.0.1` trước khi demo trên LAN); PostgreSQL chỉ bind `127.0.0.1:5433`, agent `127.0.0.1:8000`.
 - nginx trả 404 cho `/api/service/*` ở mọi tên miền: kênh này chỉ dành cho Agent gọi Backend bên trong mạng Docker.
+- Chỉ có **một** container web; nginx vẫn tách host để mỗi cổng một origin (cookie host-only): `localhost` (và IP LAN cho App/thiết bị) → cổng khách, `admin.localhost` → chỉ `/admin/*`, `operator.localhost` → chỉ `/operator/*`; gõ nhầm host thì nginx chuyển 302 sang host đúng. Chạy dev thẳng `:3000` thì 3 cổng chung một origin.
 
 ### 2.4 Bên trong Backend
 
@@ -852,7 +851,7 @@ Theo audit 2026-11-22 (70/100, không Critical; mã V-xx trong [`reviews/SECURIT
 3. **Lạm quyền nội bộ**: Operator tự cấp grant có hiệu lực ngay và đặt lại được secret gateway đang chạy (V-03); Log Center và danh sách gateway không lọc theo grant (V-04); admin xoá được nhật ký, role app sở hữu DB (V-05).
 4. **Chữ ký còn hở**: ack, sự kiện camera, ảnh lên server chưa có `ctr` (V-12); lệnh OTA chỉ ký `job:version:ts`, không phủ checksum (V-06); chữ ký Camera → Gateway không băm nội dung ảnh (V-10); chuỗi ký lệnh Server → Gateway chưa theo dạng `v2|`.
 5. **ESP-NOW**: PMK mặc định, Node chỉ nhớ 8 `seq` gần nhất cho khung lệnh (V-09); ghép nối là thủ công (nạp `nvs_dev.csv`).
-6. **Hạ tầng**: dev mở cổng HTTP 5000/3001–3003 ra LAN (V-07); không CSP/HSTS cho web, console admin là `default_server` (V-08); không TLS giữa nginx/Backend/PostgreSQL trong mạng Docker; thu hồi chứng chỉ cần khởi động lại Broker (V-11).
+6. **Hạ tầng**: dev mở cổng HTTP 5000/3000 ra LAN (V-07); không CSP/HSTS cho web, host cổng khách là `default_server`, console tách host (V-08); không TLS giữa nginx/Backend/PostgreSQL trong mạng Docker; thu hồi chứng chỉ cần khởi động lại Broker (V-11).
 7. **Khác**: rate limit trong RAM một tiến trình (dev không bật `TRUST_PROXY` nên mọi request qua nginx tính chung một IP); giờ thiết bị theo SNTP không xác thực (V-14); App chưa ép `https://`, chưa pin chứng chỉ (V-15); không MFA cho admin (V-16); rule của thành viên đã rời nhà vẫn chạy (V-13); OTA chưa ghi firmware.
 
 ## 6. Authentication & Authorization Flow

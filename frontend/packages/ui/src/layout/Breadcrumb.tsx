@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { AppLink, stripBase, useBasePath } from "./BasePath";
 
 function buildCrumbs(pathname: string, labels: Record<string, string>) {
   const segments = pathname.split("/").filter(Boolean);
@@ -22,7 +22,8 @@ function buildCrumbs(pathname: string, labels: Record<string, string>) {
 }
 
 export default function Breadcrumb({ labels }: { labels: Record<string, string> }) {
-  const pathname = usePathname();
+  // Bỏ tiền tố cổng ("/admin") khỏi pathname: crumb dựng theo đường dẫn của cổng, AppLink tự thêm lại tiền tố vào href.
+  const pathname = stripBase(useBasePath(), usePathname());
   const crumbs = buildCrumbs(pathname, labels);
 
   return (
@@ -33,12 +34,12 @@ export default function Breadcrumb({ labels }: { labels: Record<string, string> 
           {index === crumbs.length - 1 ? (
             <span className="font-semibold text-gray-900 dark:text-slate-100">{crumb.label}</span>
           ) : (
-            <Link
+            <AppLink
               href={crumb.href}
               className="text-gray-400 dark:text-slate-500 transition-colors hover:text-gray-700 dark:hover:text-slate-300"
             >
               {crumb.label}
-            </Link>
+            </AppLink>
           )}
         </span>
       ))}

@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     log_level: Literal["critical", "error", "warning", "info", "debug"] = Field(
         "info", alias="AGENT_LOG_LEVEL"
     )
-    cors_origins_raw: str = Field("http://localhost:3003", alias="AGENT_CORS_ORIGINS")
+    cors_origins_raw: str = Field("http://localhost:3000", alias="AGENT_CORS_ORIGINS")
 
     # LLM: OpenAI. SecretStr để key không lọt vào repr/log (bất biến số 2).
     openai_api_key: SecretStr = Field(SecretStr(""), alias="OPENAI_API_KEY")

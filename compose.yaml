@@ -68,9 +68,7 @@ services:
       - ./infra/mosquitto/certs/web.key:/etc/nginx/certs/web.key:ro
     depends_on:
       - backend
-      - frontend-admin
-      - frontend-operator
-      - frontend-user
+      - frontend
       # Không phụ thuộc `agent`: nginx phân giải tên agent khi có request (location /api/agent/), agent lỗi chỉ làm
       # /api/agent/ trả 502, phần còn lại vẫn chạy.
     networks:
@@ -116,11 +114,12 @@ services:
       - DEVICE_SECRET_KEY=${DEVICE_SECRET_KEY:-}
       # true = tạm nhận telemetry chữ ký v1 (phần cứng chưa nạp firmware v2). Mặc định từ chối.
       - DEVICE_HMAC_V1=${DEVICE_HMAC_V1:-false}
-      # Origin được phép (CORS + kiểm Origin của WebSocket xem camera, chống CSWSH). Dev: 3 app Next mở thẳng ở
-      # :3001/:3002/:3003 — Next dev chuyển tiếp WebSocket /api/* sang backend nhưng đổi Host thành backend:5000, nên
-      # Origin http://localhost:3003 phải có trong danh sách, nếu không backend trả 403 ORIGIN_NOT_ALLOWED. Qua nginx
-      # (http://user.localhost) là cùng origin, không cần khai báo. Prod (compose.prod.yaml) chỉ giữ origin thật.
-      - FRONTEND_URL=${FRONTEND_URL:-https://localhost,http://localhost:3001,http://localhost:3002,http://localhost:3003}
+      # Origin được phép (CORS + kiểm Origin của WebSocket xem camera, chống CSWSH). Dev: app Next mở thẳng ở
+      # :3000 — Next dev chuyển tiếp WebSocket /api/* sang backend nhưng đổi Host thành backend:5000, nên
+      # Origin http://localhost:3000 phải có trong danh sách, nếu không backend trả 403 ORIGIN_NOT_ALLOWED. Qua nginx
+      # (https://localhost, admin.localhost, operator.localhost) là cùng origin với trang, không cần khai báo.
+      # Prod (compose.prod.yaml) chỉ giữ origin thật.
+      - FRONTEND_URL=${FRONTEND_URL:-https://localhost,http://localhost:3000}
     depends_on:
       postgres:
         condition: service_healthy
@@ -130,71 +129,26 @@ services:
       - iot-network
     restart: unless-stopped
 
-  # Frontend: 3 app Next.js trong frontend/apps/ (npm workspaces), mỗi role một app. Source bind-mount,
-  # node_modules ở anonymous volume — đổi phụ thuộc thì `docker compose up --build --renew-anon-volumes`
-  # (make dev), nếu không compose giữ node_modules cũ của container trước.
-  frontend-admin:
+  # Frontend: MỘT app Next.js frontend/apps/web (npm workspaces): cổng khách ở gốc, admin dưới /admin, operator dưới
+  # /operator. Qua nginx mỗi cổng ở một host riêng (xem infra/nginx/nginx.conf); mở thẳng :3000 thì cả 3 cổng chung
+  # origin (chỉ dùng dev). Source bind-mount, node_modules ở anonymous volume — đổi phụ thuộc thì
+  # `docker compose up --build --renew-anon-volumes` (make dev), nếu không compose giữ node_modules cũ của container trước.
+  frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile.dev
       args:
-        APP: admin
-    container_name: iot-frontend-admin
+        APP: web
+    container_name: iot-frontend
     ports:
-      - "3001:3000"
+      - "3000:3000"
     volumes:
       - ./frontend:/app
       - /app/node_modules
-      - /app/apps/admin/.next
+      - /app/apps/web/.next
     environment:
       - BACKEND_URL=http://backend:5000
-      - WATCHPACK_POLLING=true
-      - CHOKIDAR_USEPOLLING=true
-    depends_on:
-      - backend
-    networks:
-      - iot-network
-    restart: unless-stopped
-
-  frontend-operator:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile.dev
-      args:
-        APP: operator
-    container_name: iot-frontend-operator
-    ports:
-      - "3002:3000"
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-      - /app/apps/operator/.next
-    environment:
-      - BACKEND_URL=http://backend:5000
-      - WATCHPACK_POLLING=true
-      - CHOKIDAR_USEPOLLING=true
-    depends_on:
-      - backend
-    networks:
-      - iot-network
-    restart: unless-stopped
-
-  frontend-user:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile.dev
-      args:
-        APP: user
-    container_name: iot-frontend-user
-    ports:
-      - "3003:3000"
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-      - /app/apps/user/.next
-    environment:
-      - BACKEND_URL=http://backend:5000
-      # Next dev chuyển /api/agent/* sang agent (rewrite đặt trước /api/*) khi mở thẳng :3003; qua nginx thì nginx xử lý.
+      # Next dev chuyển /api/agent/* sang agent (rewrite đặt trước /api/*) khi mở thẳng :3000; qua nginx thì nginx xử lý.
       - AGENT_URL=http://agent:8000
       - WATCHPACK_POLLING=true
       - CHOKIDAR_USEPOLLING=true
@@ -204,7 +158,7 @@ services:
       - iot-network
     restart: unless-stopped
 
-  # AI Agent (agent/, Python FastAPI) — Trợ lý giọng nói/chữ của app user (STT + LLM điều phối, backend quyết định
+  # AI Agent (agent/, Python FastAPI) — Trợ lý giọng nói/chữ của cổng khách hàng (apps/web) và app Mobile (STT + LLM điều phối, backend quyết định
   # quyền/đặt lịch). Lúc khởi động không chờ service nào (chỉ gọi backend khi xử lý câu lệnh) nên chạy riêng được:
   # `docker compose up --build agent` (khi đó chỉ /health và lỗi AGENT_UNAVAILABLE).
   # Source bind-mount + --app-dir để import từ /app/src (ưu tiên hơn bản cài trong image) và tự reload.
@@ -226,7 +180,7 @@ services:
     environment:
       - AGENT_ENV=development
       - BACKEND_URL=http://backend:5000
-      - AGENT_CORS_ORIGINS=https://localhost,https://user.localhost,http://localhost:3003
+      - AGENT_CORS_ORIGINS=https://localhost,https://user.localhost,http://localhost:3000
       # Bind mount từ Windows/macOS không phát sự kiện inotify — reload phải poll.
       - WATCHFILES_FORCE_POLLING=true
     networks:

@@ -1,14 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
+import { useParams } from "next/navigation";
 import {
   Lock, Unlock, Power, Trash2, MapPin, Hash, Activity, ArrowLeft, Home as HomeIcon,
   FlaskConical, Server, Cpu, HardDrive, Globe,
 } from "lucide-react";
 import {
-  OnlineIndicator, InfoCell, ConfirmModal, Panel, PanelEmpty, LoadErrorBar, PageError, PageLoading, StatusBadge, useToast, BTN_DANGER_SOFT, BTN_SECONDARY, BTN_SUCCESS_SOFT, BTN_WARNING_SOFT, CARD, CARD_HEADER, MUTED_DASH, TABLE_HEAD_ROW, TH, TR,
+  OnlineIndicator, InfoCell, ConfirmModal, Panel, PanelEmpty, LoadErrorBar, PageError, PageLoading, StatusBadge, useToast, BTN_DANGER_SOFT, BTN_SECONDARY, BTN_SUCCESS_SOFT, BTN_WARNING_SOFT, CARD, CARD_HEADER, MUTED_DASH, TABLE_HEAD_ROW, TH, TR, AppLink, useAppRouter,
 } from "@shh/ui";
 import SimulatorControls from "../../ui/SimulatorControls";
 import { useSimulatorControls } from "../../api/useSimulatorControls";
@@ -79,7 +78,7 @@ function DeviceDetailView({
   loadError: unknown;
   refresh: () => Promise<unknown>;
 } & DeviceDetailPageProps) {
-  const router = useRouter();
+  const router = useAppRouter();
   const perms = usePermissions();
   const { showToast } = useToast();
   const sim = useSimulatorControls(device.id, () => void revalidateDeviceData());
@@ -125,14 +124,14 @@ function DeviceDetailView({
     <div className="w-full space-y-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-2.5">
-          <Link href="/devices" className={BTN_SECONDARY}>
+          <AppLink href="/devices" className={BTN_SECONDARY}>
             <ArrowLeft className="h-3.5 w-3.5" /> Trở về Devices
-          </Link>
+          </AppLink>
 
           {device.home_id && device.home_name && (
             <div className="flex items-center gap-1.5 text-xs text-gray-400 dark:text-slate-500">
               <HomeIcon size={12} />
-              <Link href={`/smart-homes/${device.home_id}`} className="hover:text-brand">{device.home_name}</Link>
+              <AppLink href={`/smart-homes/${device.home_id}`} className="hover:text-brand">{device.home_name}</AppLink>
               {device.room_name && <span>/ {device.room_name}</span>}
             </div>
           )}
@@ -158,9 +157,9 @@ function DeviceDetailView({
 
         <div className="flex flex-wrap items-center gap-2">
           {isGateway && (
-            <Link href={`/gateways/${device.id}`} className={BTN_SECONDARY}>
+            <AppLink href={`/gateways/${device.id}`} className={BTN_SECONDARY}>
               <Server className="h-3.5 w-3.5" /> Trang Gateway
-            </Link>
+            </AppLink>
           )}
           {perms.canAssignDevice && (
             <button type="button" onClick={() => setAssignOpen(true)} className={BTN_SECONDARY}>
@@ -210,7 +209,7 @@ function DeviceDetailView({
           </InfoCell>
           <InfoCell label="Gateway" icon={<Server size={14} />}>
             {device.gateway_id && device.gateway_uid ? (
-              <Link href={`/gateways/${device.gateway_id}`} className="font-mono text-xs text-brand hover:brightness-90">{device.gateway_uid}</Link>
+              <AppLink href={`/gateways/${device.gateway_id}`} className="font-mono text-xs text-brand hover:brightness-90">{device.gateway_uid}</AppLink>
             ) : <span className={MUTED_DASH}>—</span>}
           </InfoCell>
           <InfoCell label="Node" icon={<Cpu size={14} />}>

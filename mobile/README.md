@@ -1,6 +1,6 @@
 # mobile — app Flutter cho khách hàng (USER)
 
-App của khách hàng, chạy giống web user (`frontend/apps/user`, cập nhật 2026-11-15): đăng nhập bằng email hoặc mã
+App của khách hàng, chạy giống cổng web khách hàng (`frontend/apps/web`, trước đó `apps/user`; cập nhật 2026-11-15): đăng nhập bằng email hoặc mã
 người dùng (có màn Quên mật khẩu), xem/điều khiển nhà, phòng, thiết bị (đèn, quạt, điều hoà 16–30 °C + học
 mã IR), **hẹn giờ một lần** (FR-5.10), tự động hoá, **camera xem trực tiếp** (FR-5.8), **Trợ lý AI giọng nói/chữ**
 (FR-7.x, nút mic giữa thanh điều hướng — giữ để nói), thông báo, thành viên, claim Smart Home. Gọi `/api/mobile/**`, WebSocket `/api/mobile/ws` và
@@ -73,7 +73,7 @@ rồi mở sheet xem câu trả lời, kéo ngón tay xa ≥ 80 dp rồi thả �
 cách giữ-để-nói. Không có tab "Phòng" và Trang chủ không còn mục "Phòng": dưới "Điều khiển nhanh" là mục **Camera** (mỗi camera một thẻ: ảnh chụp mới nhất, tên, online/ngoại tuyến, nút "Xem trực tiếp" mở trang camera và tự phát; chạm phần còn lại của thẻ chỉ mở trang). "Tất cả thiết bị" (ở mục Điều khiển nhanh) mở trang Thiết bị, nơi chạm tên phòng mở chi tiết phòng (đổi tên phòng, nhiệt/ẩm).
 Thông báo WS `SCHEDULE_*` / `AGENT_SCHEDULED` làm mới danh sách hẹn giờ của nhà (`app/realtime_controller.dart`).
 
-Trợ lý AI: gọi agent tại `AGENT_BASE_URL` (mặc định `<API_BASE_URL>/api/agent`, qua nginx cổng 80, header Bearer);
+Trợ lý AI: gọi agent tại `AGENT_BASE_URL` (mặc định `<API_BASE_URL>/api/agent`, qua nginx HTTPS 443, header Bearer);
 ghi âm PCM 16 kHz → WAV trong RAM (≤ 30 giây, ≤ 1 MB, không lưu file, không log nội dung); xác nhận/từ chối qua
 `/api/mobile/agent/requests/:id/confirm|reject`; token hết hạn (agent trả 401 `SESSION_EXPIRED`) → refresh rồi gửi lại
 đúng 1 lần. Gọi thẳng backend `:5000` thì `/api/agent` không tồn tại → app báo Trợ lý chưa sẵn sàng.
@@ -150,7 +150,7 @@ dart run tool/check_architecture.dart
 flutter test                                  # 229 test (đơn vị + widget, chạy trên backend giả)
 flutter run --dart-define=USE_MOCK=true       # không cần backend
 flutter run --dart-define=API_BASE_URL=http://<LAN-IP>:5000   # backend thật, origin không kèm /api (Trợ lý chưa sẵn sàng)
-flutter run --dart-define=API_BASE_URL=http://<LAN-IP>        # qua nginx cổng 80 của Docker: có cả Trợ lý (/api/agent, chỉ khi có Bearer)
+flutter run --dart-define=API_BASE_URL=https://<LAN-IP> --dart-define=API_CA_PEM_BASE64=<base64 ca.crt>   # qua nginx HTTPS 443 của Docker: có cả Trợ lý (/api/agent, Bearer thì nginx bỏ Cookie)
 # Máy ảo Android + backend :5000 + agent chạy tay: gọi thẳng agent dev
 flutter run --dart-define=AGENT_BASE_URL=http://10.0.2.2:8000/v1
 ```

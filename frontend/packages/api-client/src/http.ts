@@ -1,12 +1,12 @@
 import { FetchError } from "./errors";
 
 // ---------------------------------------------------------------------------
-// HTTP client dùng chung cho 3 app. Trình duyệt luôn gọi cùng origin `/api/*`
+// HTTP client dùng chung cho 3 cổng của app web. Trình duyệt luôn gọi cùng origin `/api/*`
 // (next.config rewrites → backend; Docker thì nginx route thẳng), nên cookie
 // HttpOnly của phiên được gửi kèm mà JS không bao giờ đọc được.
 //
 // Header `X-Portal` cho backend biết đọc cookie của cổng nào (sh_admin /
-// sh_operator / sh_user) — 3 app dev chạy chung host `localhost` khác cổng nên
+// sh_operator / sh_user) — khi dev 3 cổng chung một origin (localhost:3000) nên
 // cookie không tách theo cổng. Backend cũng dùng header này làm lớp chống CSRF
 // cho request ghi (trang khác origin không tự gắn được custom header).
 // ---------------------------------------------------------------------------

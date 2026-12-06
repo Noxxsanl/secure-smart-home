@@ -117,9 +117,9 @@ echo  ===================================
 echo   Khoi dong thanh cong!
 echo  ===================================
 echo.
-echo   Admin    : http://localhost:3001
-echo   Operator : http://localhost:3002
-echo   Khach hang: http://localhost:3003
+echo   Khach hang: https://localhost                  (dev truc tiep: http://localhost:3000)
+echo   Admin    : https://admin.localhost/admin        (dev truc tiep: http://localhost:3000/admin)
+echo   Operator : https://operator.localhost/operator  (dev truc tiep: http://localhost:3000/operator)
 echo   Backend  : http://localhost:5000/api/health
 echo.
 echo   Dang nhap Admin: tai khoan seed 'admin' - mat khau xem docs\guides\CHAY_LOCAL.md, doi khi dung that

@@ -1,5 +1,6 @@
-# Image production dùng chung cho 3 app — chọn app bằng build arg:
-#   docker build --build-arg APP=admin|operator|user -t smarthome-<app> frontend/
+# Image production của app web (apps/web — gộp 3 cổng khách / Admin / Operator, tách bằng tiền tố đường dẫn).
+# Build arg APP chọn thư mục app trong apps/ (mặc định web):
+#   docker build --build-arg APP=web -t smarthome-web frontend/
 
 # Chỉ gom package.json của mọi workspace (apps/*, packages/*, packages/modules/*) + lockfile, để
 # layer `npm ci` chỉ chạy lại khi phụ thuộc đổi — thêm module mới không phải sửa Dockerfile.
@@ -17,11 +18,11 @@ COPY --from=manifests /out ./
 RUN npm ci
 
 FROM node:20-alpine AS builder
-ARG APP=admin
+ARG APP=web
 # rewrites /api/* (next.config.ts) được ghi vào bản build. Trong compose, nginx route /api/ thẳng
 # tới backend; rewrites chỉ là đường dự phòng khi gọi thẳng cổng của container frontend.
 ARG BACKEND_URL=http://backend:5000
-# Như trên cho `/api/agent/*` → AI Agent (chỉ app user dùng, các app khác bỏ qua).
+# Như trên cho `/api/agent/*` → AI Agent (Trợ lý ở cổng khách hàng).
 ARG AGENT_URL=http://agent:8000
 ENV BACKEND_URL=${BACKEND_URL} AGENT_URL=${AGENT_URL} NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
@@ -31,10 +32,10 @@ COPY . .
 RUN npm run build -w @shh/${APP}
 
 FROM node:20-alpine AS runner
-ARG APP=admin
+ARG APP=web
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 APP=${APP} NEXT_TELEMETRY_DISABLED=1
-# Output standalone của monorepo giữ nguyên cấu trúc thư mục: apps/<app>/server.js (package @shh/*
+# Output standalone của monorepo giữ nguyên cấu trúc thư mục: apps/web/server.js (package @shh/*
 # đã được bundle vào .next nên không cần packages/). Chạy bằng user `node`, sở hữu .next để ghi cache.
 COPY --from=builder --chown=node:node /app/apps/${APP}/.next/standalone ./
 COPY --from=builder --chown=node:node /app/apps/${APP}/.next/static ./apps/${APP}/.next/static

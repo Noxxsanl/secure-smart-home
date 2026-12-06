@@ -10,7 +10,7 @@
 | [README.md](README.md) (file này) | Bức tranh toàn hệ thống, thuật ngữ, lộ trình đọc, hợp đồng giữa các tầng, một lệnh "bật đèn" đi qua mọi tầng |
 | [BACKEND.md](BACKEND.md) | Express: khởi động, module, xác thực (JWT, refresh xoay vòng, CSRF), RBAC trong nhà, nhận số đo (8 bước kiểm, bộ đếm), gửi lệnh (sổ ack), mã hoá secret, event bus, WebSocket, automation/hẹn giờ/gợi ý, luật Trợ lý AI, DB |
 | [AGENT.md](AGENT.md) | FastAPI: một lượt hội thoại, ngữ cảnh gửi LLM, vòng planner, 2 tool, guard, backend quyết định, bảo mật |
-| [WEB.md](WEB.md) | Next.js: 3 app + module `@shh/*`, slot, gọi API, phiên, nhà đang chọn, SWR, điều khiển lạc quan, camera, Trợ lý |
+| [WEB.md](WEB.md) | Next.js: 1 app 3 cổng + module `@shh/*`, slot, gọi API, phiên, nhà đang chọn, SWR, điều khiển lạc quan, camera, Trợ lý |
 | [MOBILE.md](MOBILE.md) | Flutter: Riverpod, API client + refresh single-flight, remote/mock, realtime, camera, Trợ lý giữ-để-nói |
 | [FIRMWARE.md](FIRMWARE.md) | ESP-IDF: 3 board, tầng, thư viện chung, ký số đo, kiểm ở Gateway, bộ đếm, camera, 3 luồng đầu-cuối |
 | [../guides/DEPLOY_VPS.md](../guides/DEPLOY_VPS.md) | Phương án đưa hệ thống lên VPS |
@@ -28,10 +28,10 @@ Mỗi file có mục **"Câu hỏi dễ gặp"** ở cuối — câu hỏi hội
 │        ▼                          │ MQTT │        │            │ /api/service (Bearer nội bộ)          │
 │ Gateway (ESP32-S3 + LCD 4.3") ────┼─────►│  nginx (:80→301, :443) ── agent (FastAPI, :8000 nội bộ) ──► OpenAI
 │        ▲ Wi-Fi Local AP (WPA2)    │ HTTPS│        │                                                    │
-│        │                          │─────►│  frontend-admin / -operator / -user (Next.js, :3000 nội bộ) │
+│        │                          │─────►│  frontend (Next.js, 1 app 3 cổng, :3000 nội bộ)            │
 │ ESP32-CAM (PIR + OV2640)          │      └────────────────────────────────────────────────────────────┘
 └───────────────────────────────────┘                ▲ HTTPS (cookie / Bearer) + WebSocket
-                                          Trình duyệt (3 cổng web)   ·   App Flutter (khách hàng)
+                                          Trình duyệt (3 cổng web: khách · /admin · /operator)   ·   App Flutter (khách hàng)
 ```
 
 Ba nguyên tắc định hình toàn bộ code:
@@ -76,7 +76,7 @@ Ba nguyên tắc định hình toàn bộ code:
 |---|---|---|---|
 | `backend/` | TypeScript, Express 5, `pg`, `mqtt`, `ws` | API 5 kênh, nhận dữ liệu thiết bị, gửi lệnh, worker nền | [BACKEND.md](BACKEND.md), `backend/src/modules/README.md` |
 | `agent/` | Python 3.12, FastAPI, OpenAI SDK | Trợ lý AI: STT + LLM, gọi backend thay mặt người dùng | [AGENT.md](AGENT.md), `agent/README.md` |
-| `frontend/` | Next.js 16, React 19, Tailwind v4, SWR | 3 app web theo role + 11 module nghiệp vụ | [WEB.md](WEB.md), `frontend/README.md` |
+| `frontend/` | Next.js 16, React 19, Tailwind v4, SWR | 1 app web 3 cổng theo role + 11 module nghiệp vụ | [WEB.md](WEB.md), `frontend/README.md` |
 | `mobile/` | Flutter, Riverpod | App khách hàng | [MOBILE.md](MOBILE.md), `mobile/README.md` |
 | `firmware/` | C, ESP-IDF 5.4, LVGL 8.4 | Gateway, Node, Camera + `common/` (HMAC, khung ESP-NOW) | [FIRMWARE.md](FIRMWARE.md) |
 | `infra/` | nginx, Mosquitto, PostgreSQL, OpenSSL | Cấu hình dịch vụ, CA nội bộ, schema SQL gốc | [BACKEND.md §15](BACKEND.md#15-database), `infra/pki/README.md` |

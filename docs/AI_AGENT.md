@@ -29,7 +29,7 @@
 
 ### 1.1 Trợ lý làm được gì
 
-Khách hàng (vai trò hệ thống USER) mở Trợ lý trên **web app user** hoặc **app Mobile**, bấm mic để nói hoặc gõ chữ tiếng Việt.
+Khách hàng (vai trò hệ thống USER) mở Trợ lý trên **cổng web khách hàng** (`apps/web`) hoặc **app Mobile**, bấm mic để nói hoặc gõ chữ tiếng Việt.
 
 | Nhóm việc | Ví dụ câu nói | Kết quả |
 |---|---|---|
@@ -107,7 +107,7 @@ LLM đã học tiếng Việt từ lượng văn bản khổng lồ nên hiểu 
 |---|---|---|---|
 | Web user — module `@shh/ai` | Next.js, MediaRecorder | Ghi âm, gửi câu, hiện bong bóng chat, nút lựa chọn, thẻ xác nhận, danh sách "đã làm"/"đã hẹn" | Không gọi LLM, không quyết định |
 | App Mobile — module `ai` | Flutter, gói `record` | Như web; giữ-để-nói, ghi WAV trong RAM | Như trên |
-| nginx | — | `/api/agent/x` → `agent:8000/v1/x`; 30 request/phút/IP; thân ≤ 2 MB; trang Admin/Operator trả 404; cổng 443 cho Mobile chỉ chuyển khi có Bearer | Không giữ trạng thái |
+| nginx | — | `/api/agent/x` → `agent:8000/v1/x`; 30 request/phút/IP; thân ≤ 2 MB; host Admin/Operator trả 404; chỉ HTTPS 443 (80 → 301); host khách chuyển cả Mobile (có Bearer thì bỏ Cookie) lẫn web (chỉ cookie `sh_user`), không credential → agent trả 401 `NO_TOKEN` | Không giữ trạng thái |
 | **Dịch vụ agent** | Python 3.12, FastAPI, OpenAI SDK, pydantic, httpx | Nhận credential và chuyển tiếp, giới hạn tần suất, gọi STT + LLM, guard, soạn câu trả lời, giữ hội thoại trong RAM, gửi số liệu chi phí | **Không** có database, **không** nói chuyện MQTT, **không** tự kiểm JWT, **không** quyết định |
 | OpenAI | `gpt-4o-mini-transcribe` (STT), `gpt-5-mini` (LLM, Responses API) | Nghe, hiểu, đề xuất | Không thấy ID thật, không lưu hội thoại (`store=False`) |
 | Backend — module `agent` | Express 5, TypeScript | Trả ngữ cảnh nhà, áp luật "lệnh rõ", kiểm quyền, lưu `agent_requests`, xử lý xác nhận | Không gọi LLM |
@@ -130,7 +130,7 @@ LLM đã học tiếng Việt từ lượng văn bản khổng lồ nên hiểu 
 
 Từ Internet, mọi đường `/api/service/**` bị nginx trả 404; agent gọi backend trong mạng Docker nội bộ.
 
-**Code:** `agent/src/smarthome_agent/api/`, `backend/src/modules/agent/agent.module.ts` (bảng route), `infra/nginx/nginx.conf` (`location /api/agent/`), `frontend/apps/user/next.config.*` (rewrite khi chạy dev).
+**Code:** `agent/src/smarthome_agent/api/`, `backend/src/modules/agent/agent.module.ts` (bảng route), `infra/nginx/nginx.conf` (`location /api/agent/`), `frontend/apps/web/next.config.*` (rewrite khi chạy dev).
 
 ---
 
@@ -493,7 +493,7 @@ Kiểm lại ngay trước khi chạy (vì giữa lúc hẹn và lúc chạy m�
 | Gõ chữ | ≤ 500 ký tự; câu mẫu khi hội thoại trống: "Bật đèn", "8h tối bật đèn, tắt quạt sau 30 phút nữa", "Phòng khách bao nhiêu độ?" | Như web |
 | Hiển thị | Bong bóng chat (kèm bản chép lời), nút lựa chọn khi hỏi lại, danh sách "đã làm" theo từng bước, "đã hẹn" có nút Huỷ, thẻ "Cần xác nhận" có đếm ngược 5 phút + chọn bước + Xác nhận / Từ chối, bước bị từ chối kèm lý do | Như web |
 | Thông báo quyền riêng tư | Lần mở đầu tiên: *"Giọng nói, câu bạn gõ và tên phòng/thiết bị được gửi tới OpenAI để xử lý. Ứng dụng không lưu giọng nói hay câu nói của bạn."* | Cùng câu thông báo |
-| Gọi tới | `/api/agent/*` cùng origin (Next rewrite khi dev, nginx khi chạy Docker) + cookie `sh_user` + `X-Portal: user` | `AGENT_BASE_URL` (qua nginx `https://<IP>/api/agent/`) + `Authorization: Bearer`; nginx chỉ chuyển khi có Bearer và bỏ header Cookie |
+| Gọi tới | `/api/agent/*` cùng origin (Next rewrite khi dev, nginx khi chạy Docker) + cookie `sh_user` + `X-Portal: user` | `AGENT_BASE_URL` (qua nginx `https://<IP>/api/agent/`) + `Authorization: Bearer`; nginx thấy Bearer thì bỏ header Cookie |
 | Lỗi | Câu tiếng Việt hướng dẫn (micro bị chặn, không có micro, micro đang bận, trình duyệt không hỗ trợ, phiên hết hạn…) — không hiện mã thô (bất biến 10) | Như web |
 
 Trạng thái kiểm thử: Trợ lý đã chạy với OpenAI thật (2026-11-17). Trợ lý trên Mobile đã có test tự động trên backend giả nhưng **chưa thử đầu-cuối** trên máy thật; chạy giả lập được bằng `--dart-define=USE_MOCK=true`.

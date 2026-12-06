@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { CheckCircle2, Info } from "lucide-react";
-import { BTN_PRIMARY, BTN_SECONDARY, CARD, TABLE_HEAD_ROW, TH } from "@shh/ui";
+import { BTN_PRIMARY, BTN_SECONDARY, CARD, TABLE_HEAD_ROW, TH, AppLink } from "@shh/ui";
 import type { RegisterGatewayResult, RegisteredDevice } from "@shh/api-client/dashboard";
 
 const CATEGORY_TEXT: Record<RegisteredDevice["category"], string> = {
@@ -80,7 +79,7 @@ export default function RegistrationResult({ result, onReset }: RegistrationResu
 
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" onClick={onReset} className={BTN_SECONDARY}>Đăng ký gateway khác</button>
-        <Link href={`/smart-homes/${home.id}`} className={BTN_PRIMARY}>Xem nhà</Link>
+        <AppLink href={`/smart-homes/${home.id}`} className={BTN_PRIMARY}>Xem nhà</AppLink>
       </div>
     </div>
   );

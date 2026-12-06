@@ -1,16 +1,18 @@
 
 # FRONTEND_REFACTOR_SMARTHOME.md — Kiến trúc Web (Admin, Operator, Cổng khách hàng)
 
-> **Phạm vi.** Giao diện web **đang chạy** trong `frontend/` (đọc lại 3 app, 4 package nền và 11 module `@shh/*` ngày
-> 2026-11-24) và phần thiết kế đích **chưa làm** (ghi "**Chưa làm**", gom ở §17). Code là nguồn sự thật cho hiện trạng.
+> **Phạm vi.** Giao diện web **đang chạy** trong `frontend/` (đọc lại 4 package nền và 11 module `@shh/*` ngày
+> 2026-11-24; từ 2026-12-05 gộp 3 app thành **1 app** `apps/web` với 3 cổng theo tiền tố đường dẫn) và phần thiết kế đích **chưa làm** (ghi "**Chưa làm**", gom ở §17). Code là nguồn sự thật cho hiện trạng.
 >
 > **Đọc kèm.** Lệnh, cổng, tài khoản demo, từng tính năng: [`frontend/README.md`](../../frontend/README.md) · giải thích
 > code từng đoạn: [docs/code/WEB.md](../code/WEB.md) · API mà web gọi: [Backend](BACKEND_REFACTOR_SMARTHOME.md) §9 và
 > [API_DESIGN](../API_DESIGN.md) · app Mobile: [Mobile](MOBILE_APP_ARCHITECTURE.md).
 >
 > **Lịch sử.** Bản 2026-10 review một app Next.js duy nhất (`frontend/src/features/*`, sidebar 4 mục, bảng thiết bị phẳng,
-> hiện secret dạng rõ) và thiết kế IA mới cho Admin/Operator. Từ 2026-11-01 frontend thành **monorepo micro-frontend 3 app**,
-> nối API thật, rồi thêm cổng khách hàng `apps/user` (ngoài phạm vi PRD V2 — §3). Nội dung review cũ xem lịch sử git.
+> hiện secret dạng rõ) và thiết kế IA mới cho Admin/Operator. Từ 2026-11-01 frontend thành **monorepo micro-frontend** (lúc đó 3 app `apps/{admin,operator,user}`),
+> nối API thật, rồi thêm cổng khách hàng (ngoài phạm vi PRD V2 — §3). Từ 2026-12-05 3 app gộp thành `apps/web`
+> (Admin `/admin/*`, Operator `/operator/*`, khách ở gốc); nginx vẫn tách host để giữ cô lập origin (§3, §8.5). Nội dung review
+> cũ xem lịch sử git.
 
 ---
 
@@ -42,9 +44,9 @@
 | Khía cạnh | Hiện trạng |
 |---|---|
 | Công nghệ | Next.js **16.2.5** (App Router, `proxy.ts`), React 19.2, Tailwind CSS v4, SWR, TypeScript, `lucide-react`, `recharts`, `next-themes`, npm workspaces |
-| Ứng dụng | **3 app**, mỗi role hệ thống một app: Admin (`:3001`, `admin.localhost`), Operator (`:3002`, `operator.localhost`), Cổng khách hàng (`:3003`, `user.localhost`) |
-| Tổ chức mã | Micro-frontend: app chỉ có route + layout + config; nghiệp vụ nằm ở **11 module** `@shh/{auth,homes,devices,telemetry,automation,notifications,audit,ota,users,ai,stats}` trên 4 package nền `@shh/{ui,api-client,utils,config}`; luật R1–R6 kiểm bằng `npm run check:arch` |
-| Dữ liệu | API thật: Admin/Operator → `/api/dashboard/**`, khách → `/api/portal/**` + `/api/agent/**` (Trợ lý). Một origin (nginx hoặc Next rewrites), cookie HttpOnly theo cổng (`sh_admin`, `sh_operator`, `sh_user`), header `X-Portal` |
+| Ứng dụng | **1 app** Next.js `frontend/apps/web` (`@shh/web`, dev `http://localhost:3000`, 1 container `frontend`) với **3 cổng theo tiền tố đường dẫn**: khách ở gốc (`/login`, `/home`, …), Admin `/admin/*`, Operator `/operator/*`; mỗi cổng một `AuthProvider` riêng trong layout của segment. nginx (Docker) tách host: `localhost` (cổng khách), `admin.localhost`, `operator.localhost` |
+| Tổ chức mã | Micro-frontend: app chỉ có route + layout + config; nghiệp vụ nằm ở **11 module** `@shh/{auth,homes,devices,telemetry,automation,notifications,audit,ota,users,ai,stats}` trên 4 package nền `@shh/{ui,api-client,utils,config}`; luật R1–R7 kiểm bằng `npm run check:arch` |
+| Dữ liệu | API thật: Admin/Operator → `/api/dashboard/**`, khách → `/api/portal/**` + `/api/agent/**` (Trợ lý). Một origin cho mỗi host (nginx hoặc Next rewrites), cookie HttpOnly theo cổng (`sh_admin`, `sh_operator`, `sh_user`), header `X-Portal` |
 | Realtime | Polling SWR (tổng quan nhà 2 s, thông báo 15 s, log 30 s, console 10 s); WebSocket **chỉ** cho camera xem trực tiếp |
 | Tính năng nổi bật | Console: Đăng ký Gateway thật cho khách, Smart Home 8 tab, Log Center 10 loại, Operator Access, AI Usage. Khách: điều khiển lạc quan, điều hoà IR + học mã, camera trực tiếp, hẹn giờ, tự động hoá + gợi ý, Trợ lý AI giọng nói/chữ |
 | Không còn mock | Đã gỡ AI Dashboard mock, Settings, Provisioning KIT mô phỏng, Automation console (2026-11-13). Tab OTA giữ (API thật) |
@@ -54,22 +56,22 @@
 
 ## 1. HIỆN TRẠNG GIAO DIỆN
 
-### 1.1. Sidebar & điều hướng — `@shh/ui` `ShellFrame` + `Sidebar`, `apps/*/src/config/nav.ts`
+### 1.1. Sidebar & điều hướng — `@shh/ui` `ShellFrame` + `Sidebar`, cấu hình menu từng cổng (`nav`)
 
 | Tiêu chí | Hiện trạng |
 |---|---|
-| Nguồn menu | **Một nguồn duy nhất** mỗi app: `src/config/nav.ts` (mục, icon, `badgeKey`, nhãn breadcrumb). Không còn danh sách trùng |
+| Nguồn menu | **Một nguồn duy nhất** mỗi cổng: file cấu hình `nav` của cổng (mục, icon, `badgeKey`, nhãn breadcrumb). Không còn danh sách trùng |
 | Cấu trúc | Nhóm có tiêu đề (section) theo **thực thể nghiệp vụ**: Khách hàng → Smart Home → Thiết bị → AI → Giám sát → Quản trị (§5) |
 | Huy hiệu | `badgeKey` lấy từ `GET /api/dashboard/stats/badges` (gateway offline, OTA đang chạy, thông báo chưa đọc) hoặc từ dữ liệu nhà (gợi ý chờ, thông báo chưa đọc ở cổng khách) |
 | Thu gọn | Có (rộng `w-60` ↔ chỉ icon `w-16`) |
-| Theo role | Mỗi app có sidebar riêng; Log Center của Operator chỉ 5 loại |
+| Theo role | Mỗi cổng có sidebar riêng; Log Center của Operator chỉ 5 loại |
 | Còn thiếu | Chế độ hamburger + overlay trên màn hẹp (§16) |
 
 ### 1.2. Header — `@shh/ui` `Header`, `NotificationBell`, `Breadcrumb`, `ThemeToggle`
 
 | Tiêu chí | Hiện trạng |
 |---|---|
-| Thành phần | Breadcrumb sinh từ `nav.ts` + tham số route, chuông thông báo (cả Admin **và** Operator), đổi giao diện sáng/tối, menu tài khoản |
+| Thành phần | Breadcrumb sinh từ file menu (`config/nav/*.ts`) + tham số route, chuông thông báo (cả Admin **và** Operator), đổi giao diện sáng/tối, menu tài khoản |
 | Cổng khách | Thêm `HomeSwitcher` (đổi nhà đang chọn) và nút micro **Trợ lý AI** (`AssistantLauncher`, ẩn khi chưa có nhà) |
 | Đã bỏ | Đồng hồ realtime cỡ lớn của bản cũ |
 | Còn thiếu | Ô tìm kiếm toàn cục (theo `home_id`, `gateway_id`, tên/mã khách) — hiện tìm trong từng trang danh sách |
@@ -158,7 +160,7 @@
 | 2 | Sidebar theo thiết bị mạng | **Đã xử lý** | Nhóm theo Khách hàng / Smart Home / Thiết bị / Giám sát (§5) |
 | 3 | Thiết bị không thuộc Nhà/Phòng | **Đã xử lý** | Cột Nhà/Phòng; tạo thiết bị qua Đăng ký Gateway (có phòng) |
 | 4 | Secret hiện dạng rõ | **Đã xử lý** | Bỏ modal cũ; ô password, không hiển thị lại |
-| 5 | Hai nguồn khai báo menu | **Đã xử lý** | Một `nav.ts` mỗi app |
+| 5 | Hai nguồn khai báo menu | **Đã xử lý** | Một file menu (`nav`) mỗi cổng |
 | 6 | `/logs` là trang chết | **Đã xử lý** | Log Center 10 loại |
 | 7 | Thông báo chỉ dropdown, chỉ Admin | **Đã xử lý** | Notification Center + chuông cho Admin và Operator |
 | 8 | Không có module Customer | **Đã xử lý** | `/customers`, `/customers/[id]` |
@@ -182,8 +184,12 @@ Tổng: 15 đã xử lý · 2 một phần · 2 chưa.
 
 **Đang áp dụng:**
 
-1. **Mỗi role hệ thống một app.** Bản build chỉ chứa trang của role đó; mỗi app một subdomain (khác origin → cookie,
-   localStorage không chạm nhau); khoá/deploy riêng được (vd chỉ cho IP nội bộ vào console).
+1. **Một app, mỗi role hệ thống một cổng.** Cổng khách ở gốc, Admin `/admin/*`, Operator `/operator/*`; mỗi cổng có
+   `AuthProvider` + layout + menu riêng, cookie riêng (`sh_user`/`sh_admin`/`sh_operator`). Cô lập origin do **nginx tách
+   host** (`localhost` / `admin.localhost` / `operator.localhost`, mỗi host chỉ phục vụ tiền tố của mình, gõ sai host → 302
+   sang host đúng): cookie host-only nên phiên console không đi kèm request từ origin cổng khách → XSS ở cổng khách không
+   lấy được phiên console; có thể khoá riêng host console (vd chỉ cho IP nội bộ). Dev chạy thẳng `next dev` `:3000` thì 3
+   cổng chung một origin — chỉ dùng cho phát triển. Chuyển cổng = tải lại trang.
 2. **Đơn vị điều hướng là thực thể nghiệp vụ**: `Customer → Smart Home → Room → Device`; Gateway là chi tiết kỹ thuật bên
    trong Smart Home.
 3. **Admin nhìn kinh doanh + sức khoẻ hệ thống, Operator nhìn vận hành + hỗ trợ.**
@@ -196,7 +202,7 @@ Tổng: 15 đã xử lý · 2 một phần · 2 chưa.
    cho hành động chính.
 9. **Lạc quan nhưng trung thực**: công tắc đổi ngay khi bấm, hoàn tác nếu thiết bị không ack; trạng thái cuối luôn lấy từ server.
 
-**Lệch PRD có chủ đích:** `apps/user` (cổng web khách hàng) nằm ngoài phạm vi PRD V2 (§2.2, FR-1.4 quy định khách chỉ dùng
+**Lệch PRD có chủ đích:** cổng web khách hàng (gốc `/` của `apps/web`) nằm ngoài phạm vi PRD V2 (§2.2, FR-1.4 quy định khách chỉ dùng
 Mobile). App được làm theo yêu cầu trực tiếp và dùng chung handler backend với Mobile (`customer(router, channel)`).
 
 ---
@@ -205,28 +211,32 @@ Mobile). App được làm theo yêu cầu trực tiếp và dùng chung handler
 
 ```mermaid
 flowchart LR
-  subgraph ADM["Admin (admin.localhost)"]
+  subgraph ADM["Admin (/admin, host admin.localhost)"]
     A1["Dashboard"] --- A2["Customers"] --- A3["Smart Homes"] --- A4["Gateways · Đăng ký Gateway · Devices · OTA"]
     A4 --- A5["AI Usage · Notifications · Logs"] --- A6["Team · Operator Access"]
   end
-  subgraph OPS["Operator (operator.localhost)"]
+  subgraph OPS["Operator (/operator, host operator.localhost)"]
     O1["như Admin, bỏ Team/Access; Logs 5 loại"]
   end
-  subgraph USR["Khách (user.localhost)"]
+  subgraph USR["Khách (gốc /, host localhost)"]
     U1["Tổng quan · Phòng · Thiết bị"] --- U2["Hẹn giờ · Tự động hoá · Thông báo"] --- U3["Thành viên · Thêm Smart Home · Hồ sơ"]
   end
 ```
 
-### 4.1. Sitemap (route thật trong `apps/*/src/app`)
+### 4.1. Sitemap (route trong `apps/web/src/app`)
 
-| App | Route riêng tư `(private)` | Route tài khoản `(account)` |
+Đường dẫn dưới đây tính **sau tiền tố cổng**: Admin thêm `/admin`, Operator thêm `/operator` (vd `/admin/dashboard`,
+`/operator/login`); khách ở gốc.
+
+| Cổng | Route riêng tư `(private)` | Route tài khoản `(account)` |
 |---|---|---|
-| Admin | `/dashboard` · `/customers`, `/customers/[id]` · `/smart-homes`, `/smart-homes/[id]` · `/gateways`, `/gateways/[id]`, `/gateways/register` · `/devices`, `/devices/[id]` · `/ota` · `/ai-usage` · `/notifications` · `/logs/[category]` · `/team`, `/team/access` | `/login`, `/forgot-password` |
-| Operator | Như Admin, **trừ** `/team`, `/team/access` | `/login`, `/forgot-password` |
-| Khách | `/home` · `/rooms`, `/rooms/[id]` · `/devices`, `/devices/[id]` · `/schedules` · `/automation` · `/notifications` · `/members` · `/claim` · `/profile` | `/login`, `/register`, `/forgot-password` |
+| Admin (`/admin/*`) | `/dashboard` · `/customers`, `/customers/[id]` · `/smart-homes`, `/smart-homes/[id]` · `/gateways`, `/gateways/[id]`, `/gateways/register` · `/devices`, `/devices/[id]` · `/ota` · `/ai-usage` · `/notifications` · `/logs/[category]` · `/team`, `/team/access` | `/login`, `/forgot-password` |
+| Operator (`/operator/*`) | Như Admin, **trừ** `/team`, `/team/access` | `/login`, `/forgot-password` |
+| Khách (gốc) | `/home` · `/rooms`, `/rooms/[id]` · `/devices`, `/devices/[id]` · `/schedules` · `/automation` · `/notifications` · `/members` · `/claim` · `/profile` | `/login`, `/register`, `/forgot-password` |
 
-`src/proxy.ts` (Next 16 `proxy`, `createSessionProxy` của `@shh/auth/proxy`): chưa có cookie mà vào trang riêng tư →
-`/login`; có cookie mà vào `/login` (hoặc `/register`) → trang chủ; bỏ qua `/api`, `/_next`, file tĩnh. Đây là **cổng UX**,
+`src/proxy.ts` (Next 16 `proxy`, `createPortalProxy` của `@shh/auth/proxy`; chọn cookie và trang đăng nhập theo tiền tố cổng):
+chưa có cookie mà vào trang riêng tư → `/login` của cổng đó (`/admin/login`, `/operator/login`); có cookie mà vào `/login`
+(hoặc `/register`) → trang chủ của cổng; bỏ qua `/api`, `/_next`, file tĩnh. Đây là **cổng UX**,
 không phải lớp bảo mật — backend kiểm JWT ở mọi `/api/**`.
 
 ---
@@ -235,9 +245,9 @@ không phải lớp bảo mật — backend kiểm JWT ở mọi `/api/**`.
 
 ### 5.1. Nguyên tắc
 
-- Một nguồn khai báo (`nav.ts`), nhóm có tiêu đề, icon `lucide-react`, huy hiệu đếm theo `badgeKey`.
+- Một nguồn khai báo mỗi cổng (`config/nav/<cổng>.ts`), nhóm có tiêu đề, icon `lucide-react`, huy hiệu đếm theo `badgeKey`.
 - Mục con (Logs) sinh từ danh mục category theo role (`logNavChildren(role)`).
-- Thu gọn chỉ icon; nhãn breadcrumb lấy từ cùng `nav.ts`.
+- Thu gọn chỉ icon; nhãn breadcrumb lấy từ cùng file menu.
 
 ### 5.2. Admin
 
@@ -474,16 +484,18 @@ Hộp tạo: Thiết bị ▾ · Hành động (Bật/Tắt/Mở %/Nhiệt độ
 ```
 frontend/
 ├── package.json                 workspaces: apps/*, packages/*, packages/modules/*
-├── scripts/check-architecture.mjs   luật R1–R6 · dev-all.mjs chạy 3 app
-├── Dockerfile / Dockerfile.dev  1 file cho cả 3 app (--build-arg APP=admin|operator|user), output standalone
-├── apps/<app>/
-│   ├── next.config.ts           rewrites /api → BACKEND_URL (app user: /api/agent → AGENT_URL/v1 đặt TRƯỚC), transpile @shh/*
+├── scripts/check-architecture.mjs   luật R1–R7
+├── Dockerfile / Dockerfile.dev  build 1 app `apps/web`, output standalone (1 container `frontend`)
+├── apps/web/                    MỘT app, 3 cổng theo tiền tố: khách ở gốc · admin/ · operator/
+│   ├── next.config.ts           rewrites /api → BACKEND_URL (/api/agent → AGENT_URL/v1 đặt TRƯỚC), transpile @shh/*
 │   └── src/
-│       ├── app/                 (account)/login… · (private)/<trang>/page.tsx · layout.tsx · globals.css
-│       ├── config/portal.ts     role, tên cổng, trang chủ sau đăng nhập
-│       ├── config/nav.ts        menu sidebar + nhãn breadcrumb
-│       ├── widgets/PortalShell.tsx  ghép ShellFrame + chuông + huy hiệu (+ HomeSwitcher, Trợ lý ở app user)
-│       └── proxy.ts             chuyển hướng theo cookie (cổng UX)
+│       ├── app/                 (customer)/ · admin/ · operator/ — mỗi cổng một segment + layout riêng
+│       │                        (admin/operator: AuthProvider + BasePathProvider của cổng): (account)/login… ·
+│       │                        (private)/<trang>/page.tsx · layout.tsx; chung: layout.tsx · globals.css · error/not-found
+│       ├── config/portals.ts    CUSTOMER / ADMIN / OPERATOR: role, tên, basePath, trang chủ, trang đăng nhập
+│       ├── config/nav/          menu sidebar + nhãn breadcrumb: customer.ts · admin.ts · operator.ts
+│       ├── widgets/             CustomerShell (ShellFrame + chuông + HomeSwitcher + Trợ lý) · ConsoleShell (huy hiệu console)
+│       └── proxy.ts             createPortalProxy: chuyển hướng theo cookie của từng cổng (cổng UX)
 └── packages/
     ├── config/      @shh/config      tsconfig.base.json
     ├── utils/       @shh/utils       cn(), định dạng ngày/giờ/nhiệt độ, useDebouncedValue, useNow, useBeforeUnload, parseRouteId
@@ -503,6 +515,7 @@ frontend/
 | R4 | Module không import module khác, trừ `@shh/auth` (người dùng, nhà đang chọn, role-gate) |
 | R5 | `@shh/ui` không import module; `@shh/api-client` chỉ dùng `@shh/utils`; `@shh/utils` không dùng `@shh/*` |
 | R6 | Sang package khác chỉ qua `"exports"`; import tương đối không thoát khỏi package |
+| R7 | Module không import thẳng `next/link` / `useRouter` (`next/navigation`) mà dùng `AppLink` / `useAppRouter` của `@shh/ui` — tự thêm tiền tố cổng (`/admin`, `/operator`) qua `BasePathProvider`; ngoại lệ `@shh/auth` |
 
 ### 8.3. Module → feature
 
@@ -532,7 +545,7 @@ frontend/
 | `invitationsSlot`, `noHomeSlot` | Thành viên; màn hình "chưa có nhà" | `MyInvitations` (`@shh/homes`) |
 
 ```tsx
-// apps/admin/src/app/(private)/devices/[id]/page.tsx
+// apps/web/src/app/admin/(private)/devices/[id]/page.tsx
 "use client";
 import { DeviceDetailPage } from "@shh/devices";
 import { DeviceTelemetryPanel } from "@shh/telemetry";
@@ -545,7 +558,7 @@ export default function Page() {
 
 | Chủ đề | Cách làm |
 |---|---|
-| Một origin | Trình duyệt chỉ gọi `/api/*` của chính app; nginx (Docker) hoặc Next rewrites chuyển tới backend — không cần CORS, cookie tự đi kèm |
+| Một origin | Trình duyệt chỉ gọi `/api/*` của chính host đang mở; nginx (Docker) hoặc Next rewrites chuyển tới backend — không cần CORS, cookie tự đi kèm (host-only, không `Domain`, nên cookie console không gửi tới host khách) |
 | `api()` | `packages/api-client/src/http.ts`: gắn `X-Portal: admin|operator|user` vào **mọi** request, `credentials: "same-origin"`, `cache: "no-store"`, `AbortSignal`; mất mạng → `FetchError(0, NETWORK_ERROR)`; 401 → handler hết phiên |
 | Phiên | Cookie HttpOnly `sh_admin`/`sh_operator`/`sh_user` (JS không đọc được → XSS không lấy được phiên). `AuthProvider`: xử lý 401 **một lần** dù nhiều request cùng lỗi; đăng nhập mới chờ lệnh logout cũ xong; hết phiên xoá cache SWR |
 | Nhà đang chọn | `CurrentHomeProvider`: tải `/api/portal/homes`, nhớ nhà theo user ở `localStorage` (`portal:selected_home:<userId>`, bọc try/catch), nhà mất quyền → về nhà đầu tiên, tính `permissionsFor(role)` |
@@ -558,21 +571,23 @@ export default function Page() {
 ### 8.6. Cây component
 
 ```
-apps/user/src/app/layout.tsx (ThemeProvider)
-└── (private)/layout.tsx
-    └── AuthGuard                          chưa đăng nhập → /login
-        └── PortalSwrProvider              cache SWR theo phiên
-            └── ToastProvider
-                └── CurrentHomeProvider noHomeSlot={<MyInvitations/>}
-                    └── PortalShell (widgets)
-                        └── ShellFrame (@shh/ui)
-                            ├── Sidebar(nav.ts, badges)
-                            ├── Header: Breadcrumb · HomeSwitcher · AssistantLauncher · NotificationBell · ThemeToggle
-                            └── <page> = feature của module (+ slot render*)
-                                 └── ui/ của module (DeviceCard, AcControlPanel…) + @shh/ui (Panel, Switch, PageStates…)
+apps/web/src/app/layout.tsx (ThemeProvider)
+└── (customer)/layout.tsx                  BasePathProvider + AuthProvider cổng khách
+    │                                      (cổng Admin/Operator: admin/layout.tsx · operator/layout.tsx, cùng kiểu, AuthProvider riêng)
+    └── (private)/layout.tsx
+        └── AuthGuard                      chưa đăng nhập → /login
+            └── PortalSwrProvider          cache SWR theo phiên
+                └── ToastProvider
+                    └── CurrentHomeProvider noHomeSlot={<MyInvitations/>}
+                        └── CustomerShell (widgets)
+                            └── ShellFrame (@shh/ui)
+                                ├── Sidebar(config/nav/customer.ts, badges)
+                                ├── Header: Breadcrumb · HomeSwitcher · AssistantLauncher · NotificationBell · ThemeToggle
+                                └── <page> = feature của module (+ slot render*)
+                                     └── ui/ của module (DeviceCard, AcControlPanel…) + @shh/ui (Panel, Switch, PageStates…)
 ```
 
-Console giống vậy nhưng không có `CurrentHomeProvider`/`HomeSwitcher`/Trợ lý; `PortalShell` gọi `useConsoleBadges()`
+Console giống vậy nhưng không có `CurrentHomeProvider`/`HomeSwitcher`/Trợ lý; `ConsoleShell` gọi `useConsoleBadges()`
 (`@shh/stats`) cho huy hiệu sidebar.
 
 ---
@@ -672,7 +687,7 @@ Operator trên nhà đã claim mà chưa có grant: các tab dữ liệu khách 
 
 ### 9.15. Đăng nhập
 
-- `(account)/login` mỗi app; console: username; khách: email hoặc mã người dùng. `GuestGuard` chặn người đã đăng nhập.
+- `(account)/login` mỗi cổng (`/login`, `/admin/login`, `/operator/login`); console: username; khách: email hoặc mã người dùng. `GuestGuard` chặn người đã đăng nhập.
 - **Còn thiếu:** dòng nhắc "Cổng quản trị nội bộ" trên form console; MFA cho Admin.
 
 ### 9.16. Cổng khách hàng — trang riêng
@@ -800,7 +815,7 @@ Loại log có icon riêng (`Server`, `Cpu`, `QrCode`, `Radio`, `ShieldAlert`, `
 
 | Lớp | Nguồn | Ghi chú |
 |---|---|---|
-| Token | `packages/ui/styles/theme.css` (`:root`, `.dark`, `@theme inline`) | Mỗi app import ngay sau `@import "tailwindcss"` trong `globals.css`; `@source "../../../../packages"` để Tailwind quét class trong package |
+| Token | `packages/ui/styles/theme.css` (`:root`, `.dark`, `@theme inline`) | App import ngay sau `@import "tailwindcss"` trong `globals.css`; `@source "../../../../packages"` để Tailwind quét class trong package |
 | Component nền | `@shh/ui` (§10) | Không phụ thuộc module |
 | Component domain | `ui/` của từng module | Chỉ props |
 | Trạng thái chuẩn | `PageStates`, `EmptyState`, `Skeleton`, `ErrorPanel` | Mọi trang có loading / lỗi (câu tiếng Việt) / trống |
@@ -842,5 +857,5 @@ Loại log có icon riêng (`Server`, `Cpu`, `QrCode`, `Radio`, `ShieldAlert`, `
 | P3 | Realtime qua WebSocket cho web (thay polling 2 s) — có thể dùng lại kênh sự kiện như Mobile | |
 | P3 | Chuyển dần màu Tailwind thô sang token; token thang chữ; nạp font Geist | §11.3, §12 |
 | P3 | Sinh `@shh/api-client` từ OpenAPI khi `contracts/openapi.json` thành hợp đồng thật; schema zod cho DTO | |
-| — | Cập nhật PRD nếu giữ cổng web khách hàng (`apps/user`) | Lệch PRD §2.2, FR-1.4 |
+| — | Cập nhật PRD nếu giữ cổng web khách hàng (gốc `/` của `apps/web`) | Lệch PRD §2.2, FR-1.4 |
 

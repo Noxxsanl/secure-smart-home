@@ -40,7 +40,7 @@
 flowchart LR
     subgraph CLIENT["Client"]
         WEB["Web Dashboard<br/>Admin / Operator"]
-        PORTAL["Web khách hàng<br/>(app user)"]
+        PORTAL["Web khách hàng<br/>(cổng khách, apps/web)"]
         MOB["Mobile app"]
     end
 
@@ -83,7 +83,7 @@ flowchart LR
 | F | Mobile → Gateway | BLE GATT hoặc HTTP trên SoftAP | ECDH + mã hoá phiên | 10.1 |
 | G | Camera ↔ Gateway | HTTP trên Local AP | WPA2 Local AP + HMAC camera | 10.2, 10.3 |
 | H | Node ↔ Gateway | ESP-NOW | LMK theo node + HMAC node | 11 |
-| I | Web khách / Mobile → AI Agent | REST JSON (voice/chữ) qua nginx `/api/agent/` | Web: cookie `sh_user` + `X-Portal: user`; Mobile: `Authorization: Bearer <access>` qua nginx cổng 80 | 5.1 "Trợ lý AI" |
+| I | Web khách / Mobile → AI Agent | REST JSON (voice/chữ) qua nginx `/api/agent/` | Web: cookie `sh_user` + `X-Portal: user`; Mobile: `Authorization: Bearer <access>` qua nginx HTTPS 443 | 5.1 "Trợ lý AI" |
 | J | AI Agent → Backend | REST JSON, trong mạng Docker | `Bearer SERVICE_API_TOKEN` + credential người dùng chuyển tiếp | 2.1, 5.1 "Trợ lý AI" |
 
 Mobile **không** nói chuyện MQTT (bất biến 7); node **không** gọi Server trực tiếp ([IoT Node Network](firmware/IOT_NODE_NETWORK.md) §1).
@@ -101,7 +101,7 @@ Mobile **không** nói chuyện MQTT (bất biến 7); node **không** gọi Ser
 | `/api/mobile/**` | USER (Mobile) | `Authorization: Bearer <access>` + refresh token | Cùng router với Portal: `createCustomerRouter(channel)` |
 | `/api/device/**` | Gateway | HMAC | Không có phiên người dùng |
 | `/api/service/**` | Dịch vụ nội bộ (AI Agent `agent/`) | `Authorization: Bearer <SERVICE_API_TOKEN>`; route `/api/service/agent/**` thêm credential người dùng (mục 5.1 "Trợ lý AI") | Chưa đặt token → 503 `SERVICE_CHANNEL_DISABLED`; nginx trả 404 cho `/api/service/` từ bên ngoài, agent gọi thẳng `backend:5000` trong mạng Docker |
-| `/api/agent/**` | USER (web khách) → AI Agent | Cookie `sh_user` + `X-Portal: user` | **Không** vào backend: nginx `user.localhost` chuyển `/api/agent/<x>` → `agent:8000/v1/<x>`; admin/operator trả 404; dev mở thẳng `:3003` thì rewrite của Next làm việc đó (`AGENT_URL`). **Mobile** (Bearer): server mặc định cổng 80 (`http://<IP>`, `infra/nginx/nginx.conf`) cũng chuyển `/api/agent/<x>` → `agent:8000/v1/<x>` nhưng **chỉ khi có `Authorization: Bearer …`** (không có → 404, nên console quản trị bằng cookie không có Trợ lý), bỏ header `Cookie` khi chuyển tiếp, giới hạn 30 req/phút/IP, thân ≤ 2 MB. Gọi thẳng backend `:5000` thì `/api/agent` không tồn tại (404) |
+| `/api/agent/**` | USER (web khách) → AI Agent | Cookie `sh_user` + `X-Portal: user` | **Không** vào backend: nginx ở host khách (`https://localhost`, `infra/nginx/nginx.conf`) chuyển `/api/agent/<x>` → `agent:8000/v1/<x>` và khi request không có Bearer thì **chỉ chuyển** cookie `sh_user` (cookie khác bị lọc; không có cookie thì agent trả 401 `NO_TOKEN`); `admin.localhost`/`operator.localhost` trả 404; dev mở thẳng `:3000` thì rewrite của Next làm việc đó (`AGENT_URL`). **Mobile** (Bearer): cùng host mặc định (`https://<IP>`) chuyển như trên nhưng khi có `Authorization: Bearer …` thì **bỏ** header `Cookie` khi chuyển tiếp; giới hạn chung 30 req/phút/IP, thân ≤ 2 MB. Gọi thẳng backend `:5000` thì `/api/agent` không tồn tại (404) |
 | `/api/health` | Giám sát | Không | |
 | `/api/auth`, `/api/devices`, `/api/users`, `/api/audit-log`, `/api/notifications` | Prototype | Cookie cũ | **Cũ** — mục 7.3 |
 
@@ -307,7 +307,7 @@ Thông báo cho **người tạo** (`related_device_id` = thiết bị): `SCHEDU
 
 #### Trợ lý AI (giọng nói + chữ)
 
-**Đã hiện thực 2026-11-14** (code viết theo hợp đồng này; đã chạy với OpenAI thật — xác nhận 2026-11-17). Có ở web app `user` và (từ 2026-11-15) app Mobile (module `ai`: nút mic nổi, gọi agent bằng Bearer qua nginx cổng 80, xác nhận/từ chối qua `/api/mobile/agent/requests/:id/confirm|reject`; chưa thử đầu-cuối). Người dùng nói/gõ tiếng Việt ("8h tối bật đèn, tắt quạt sau 30p nữa"); dịch vụ Python `agent/` (STT + LLM) chỉ **đề xuất kế hoạch**, còn **backend quyết định** từng bước theo luật tất định bên dưới: lệnh rõ → làm ngay hoặc tự hẹn giờ; lệnh chưa rõ → hỏi lại hoặc thẻ xác nhận. Cập nhật 2026-11-15 (người dùng chốt; luật dưới đây là hợp đồng, code backend/agent/web cập nhật cùng đợt) — trước đó chỉ tự đặt lịch khi nói rõ + còn ≥ 2 phút + ≤ 3 bước, lệnh chạy ngay luôn phải xác nhận. LLM không có công cụ thực thi, không nhận ID thật hay tên nhà/thành viên.
+**Đã hiện thực 2026-11-14** (code viết theo hợp đồng này; đã chạy với OpenAI thật — xác nhận 2026-11-17). Có ở cổng khách hàng của web (`apps/web`, gốc `/`) và (từ 2026-11-15) app Mobile (module `ai`: nút mic nổi, gọi agent bằng Bearer qua nginx HTTPS 443, xác nhận/từ chối qua `/api/mobile/agent/requests/:id/confirm|reject`; chưa thử đầu-cuối). Người dùng nói/gõ tiếng Việt ("8h tối bật đèn, tắt quạt sau 30p nữa"); dịch vụ Python `agent/` (STT + LLM) chỉ **đề xuất kế hoạch**, còn **backend quyết định** từng bước theo luật tất định bên dưới: lệnh rõ → làm ngay hoặc tự hẹn giờ; lệnh chưa rõ → hỏi lại hoặc thẻ xác nhận. Cập nhật 2026-11-15 (người dùng chốt; luật dưới đây là hợp đồng, code backend/agent/web cập nhật cùng đợt) — trước đó chỉ tự đặt lịch khi nói rõ + còn ≥ 2 phút + ≤ 3 bước, lệnh chạy ngay luôn phải xác nhận. LLM không có công cụ thực thi, không nhận ID thật hay tên nhà/thành viên.
 
 ```mermaid
 sequenceDiagram
@@ -333,7 +333,7 @@ sequenceDiagram
 | POST | `/api/agent/homes/:homeId/messages` | JSON `{text: 1..500, conversation_id?}` | `AgentReply` |
 | GET | `/health` (chỉ trong mạng Docker) | — | `{status, llm_configured, stt_ready, backend_configured}`, không bao giờ trả key |
 
-- **Xác thực:** cookie `sh_user` (POST bắt buộc `X-Portal: user`, thiếu/sai → 403 `CSRF_CHECK_FAILED`) hoặc `Authorization: Bearer <jwt>` (Mobile, qua nginx cổng 80 — mục "Bản đồ API", kênh `/api/agent/**`; token hết hạn → 401 `SESSION_EXPIRED`, app refresh rồi gửi lại 1 lần). Không có → 401 `NO_TOKEN`. Agent chỉ chuyển tiếp **đúng** cookie `sh_user` sang backend; không log credential.
+- **Xác thực:** cookie `sh_user` (POST bắt buộc `X-Portal: user`, thiếu/sai → 403 `CSRF_CHECK_FAILED`) hoặc `Authorization: Bearer <jwt>` (Mobile, qua nginx HTTPS 443 — mục "Bản đồ API", kênh `/api/agent/**`; token hết hạn → 401 `SESSION_EXPIRED`, app refresh rồi gửi lại 1 lần). Không có → 401 `NO_TOKEN`. Agent chỉ chuyển tiếp **đúng** cookie `sh_user` sang backend; không log credential.
 - **Audio:** rỗng → 400 `EMPTY_AUDIO`; > 1 MB → 413 `AUDIO_TOO_LARGE`; type khác → 415 `UNSUPPORTED_AUDIO`. nginx chặn sớm thân > 2 MB. Tin nhắn chữ quá ~16 KB → 413.
 - **Giới hạn:** ở agent (bộ nhớ tiến trình) theo credential (khoá = SHA-256, không lưu credential) và theo người (`AGENT_RATE_LIMIT_PER_MIN`, 10), cộng `AGENT_DAILY_LIMIT_PER_HOME` (200) theo nhà/ngày → 429 `RATE_LIMITED`; thêm lớp ngoài ở nginx 30 req/phút/IP (burst 10, vượt → 429). Mỗi request có thời hạn tổng ~40 giây (`AGENT_REQUEST_TIMEOUT_S`). Hai biến cũ `AGENT_ALLOW_R1_AUTO` và `AGENT_DAILY_BUDGET_USD` đã bỏ.
 - **Thứ tự xử lý voice:** credential/CSRF → rate limit → kiểm audio → `context` (backend xác thực người dùng + nhà **trước** khi tốn tiền STT) → STT → LLM → guard → `requests` (nếu có bước) → `AgentReply`.
@@ -662,7 +662,7 @@ Backend hiện gửi `turn_on`/`turn_off` (cộng `set_temp_*`, `learn_*` cho đ
 | Telemetry | Node ESP-NOW `TELEMETRY_V2` → MQTT `gateway/+/data` (hoặc `POST /api/device/data`) → WS `telemetry` | Backend đã có; firmware Node + Gateway đã viết theo v2 (chưa thử đầu-cuối trên phần cứng) |
 | Bật/tắt thiết bị | `POST /devices/:id/commands` → MQTT `.../command` → ESP-NOW `CMD` → `CMD_ACK` → MQTT `.../command/ack` → HTTP 200 + WS `device_state` | Backend đã có; firmware dự kiến |
 | Hẹn giờ một lần | `POST /homes/:id/schedules` → (runner 5 giây, khi tới `run_at`) `sendDeviceCommand` như bật/tắt thiết bị (kèm WS `device_state` cho Mobile) → thông báo `SCHEDULE_*` (Mobile qua WS `notification`; web poll `/notifications` 15 giây); huỷ: `POST /schedules/:id/cancel` | Backend + web user đã hiện thực (2026-11-14), Mobile có màn Hẹn giờ (2026-11-15); chưa thử trên phần cứng |
-| Trợ lý AI (giọng nói/chữ) | Web `POST /api/agent/homes/:id/voice\|messages` → nginx → agent `GET /api/service/agent/homes/:id/context` → STT + LLM + guard → `POST /api/service/agent/homes/:id/requests` → luật backend: lệnh rõ chạy ngay (`executed`) hoặc tự hẹn giờ (`scheduled_actions`, thông báo `AGENT_SCHEDULED`), còn lại chờ → web `POST /api/portal/agent/requests/:id/confirm\|reject`; tới giờ `scheduleRunner` → `sendDeviceCommand` (`source = ai_agent`) | Backend + agent + web đã hiện thực (2026-11-14, theo hợp đồng), Mobile có Trợ lý (2026-11-15; gọi agent bằng Bearer qua nginx cổng 80, xác nhận qua `/api/mobile/agent/requests/:id/confirm\|reject`); agent đã chạy với OpenAI thật (2026-11-17), Mobile chưa thử đầu-cuối |
+| Trợ lý AI (giọng nói/chữ) | Web `POST /api/agent/homes/:id/voice\|messages` → nginx → agent `GET /api/service/agent/homes/:id/context` → STT + LLM + guard → `POST /api/service/agent/homes/:id/requests` → luật backend: lệnh rõ chạy ngay (`executed`) hoặc tự hẹn giờ (`scheduled_actions`, thông báo `AGENT_SCHEDULED`), còn lại chờ → web `POST /api/portal/agent/requests/:id/confirm\|reject`; tới giờ `scheduleRunner` → `sendDeviceCommand` (`source = ai_agent`) | Backend + agent + web đã hiện thực (2026-11-14, theo hợp đồng), Mobile có Trợ lý (2026-11-15; gọi agent bằng Bearer qua nginx HTTPS 443, xác nhận qua `/api/mobile/agent/requests/:id/confirm\|reject`); agent đã chạy với OpenAI thật (2026-11-17), Mobile chưa thử đầu-cuối |
 | Thao tác trên màn hình Gateway | ESP-NOW `CMD`/`CMD_ACK` → MQTT `.../status` (`source: gateway_local`) → WS `device_state` | Dự kiến |
 | Chuyển động → ảnh | ESP-NOW `EVENT` → `POST /local/camera/snapshot` → `POST /api/device/camera/snapshot` → MQTT `camera/event` → thông báo `CAMERA_MOTION` + WS `camera_snapshot` | Backend đã có (module `camera`); firmware Gateway đã gửi |
 | Xem trực tiếp trên Gateway | `GET /stream` (Camera) → hiển thị LCD | Đã chạy trên board (2026-11-08, VGA q=12 ≈ 3,3 fps); pipeline 2 task + `esp_new_jpeg` (2026-11-13) đã build, chưa đo lại trên board |

@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Home, Search, Eye, Plus, RefreshCw, KeyRound } from "lucide-react";
 import { useSmartHomes } from "../../api/useSmartHomes";
 import AssignOwnerModal from "../../ui/AssignOwnerModal";
 import { useAssignOwner, type AssignOwnerOptions } from "../../api/useAssignOwner";
 import {
-  LoadErrorBar, StatusBadge, EmptyState, useToast, BTN_PRIMARY, BTN_SM, BTN_SM_BRAND, CARD, MUTED_DASH, SEARCH_INPUT, SEGMENTED, TABLE_HEAD_ROW, TH, TOOLBAR, TR, segmentButton,
+  LoadErrorBar, StatusBadge, EmptyState, useToast, BTN_PRIMARY, BTN_SM, BTN_SM_BRAND, CARD, MUTED_DASH, SEARCH_INPUT, SEGMENTED, TABLE_HEAD_ROW, TH, TOOLBAR, TR, segmentButton, AppLink,
 } from "@shh/ui";
 import { useDebouncedValue, formatDate } from "@shh/utils";
 import type { HomeStatus } from "@shh/api-client/dashboard";
@@ -36,10 +35,10 @@ export default function SmartHomeListPage() {
           <h1 className="text-lg font-semibold text-gray-900 dark:text-slate-100">Smart Homes</h1>
           <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">Danh sách nhà thông minh theo khách hàng và trạng thái kích hoạt.</p>
         </div>
-        <Link href="/gateways/register" className={BTN_PRIMARY}>
+        <AppLink href="/gateways/register" className={BTN_PRIMARY}>
           <Plus className="h-3.5 w-3.5" />
           Đăng ký Gateway cho khách
-        </Link>
+        </AppLink>
       </div>
 
       <div className={`overflow-hidden ${CARD}`}>
@@ -102,7 +101,7 @@ export default function SmartHomeListPage() {
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-600 dark:text-slate-300">
                       {h.owner_name && h.owner_customer_id ? (
-                        <Link href={`/customers/${h.owner_customer_id}`} className="hover:text-brand">{h.owner_name}</Link>
+                        <AppLink href={`/customers/${h.owner_customer_id}`} className="hover:text-brand">{h.owner_name}</AppLink>
                       ) : h.owner_name ?? <span className={MUTED_DASH}>—</span>}
                     </td>
                     <td className="px-4 py-3 font-mono text-sm text-gray-500 dark:text-slate-400">{h.package}</td>
@@ -121,10 +120,10 @@ export default function SmartHomeListPage() {
                     <td className="px-4 py-3 text-sm text-gray-500 dark:text-slate-400">{formatDate(h.created_at)}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1.5">
-                        <Link href={`/smart-homes/${h.id}`} className={BTN_SM}>
+                        <AppLink href={`/smart-homes/${h.id}`} className={BTN_SM}>
                           <Eye className="h-3 w-3" />
                           Chi tiết
-                        </Link>
+                        </AppLink>
                         {h.status === "unclaimed" && (
                           <button type="button" onClick={() => setAssignTarget({ id: h.id, name: h.name })} className={BTN_SM_BRAND}>
                             <KeyRound className="h-3 w-3" />

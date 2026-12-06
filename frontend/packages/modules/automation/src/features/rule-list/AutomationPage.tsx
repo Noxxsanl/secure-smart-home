@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Zap, RefreshCw, Search, Info } from "lucide-react";
 import { useAutomation } from "../../api/useAutomation";
 import { useHomeOptions, errorMessage, describeAction, describeTrigger } from "@shh/api-client/dashboard";
 import { usePermissions } from "@shh/auth";
 import {
-  LoadErrorBar, EmptyState, StatusBadge, Switch, useToast, CARD, MUTED_DASH, SEARCH_INPUT, SELECT_SM, TABLE_HEAD_ROW, TH, TOOLBAR, TR,
+  LoadErrorBar, EmptyState, StatusBadge, Switch, useToast, CARD, MUTED_DASH, SEARCH_INPUT, SELECT_SM, TABLE_HEAD_ROW, TH, TOOLBAR, TR, AppLink,
 } from "@shh/ui";
 import { formatDateTime, formatRelative } from "@shh/utils";
 import type { AutomationRule } from "@shh/api-client/dashboard";
@@ -123,7 +122,7 @@ export default function AutomationPage() {
                       </p>
                     </td>
                     <td className="px-4 py-3 text-sm">
-                      <Link href={`/smart-homes/${rule.home_id}`} className="text-brand hover:brightness-90">{rule.home_name}</Link>
+                      <AppLink href={`/smart-homes/${rule.home_id}`} className="text-brand hover:brightness-90">{rule.home_name}</AppLink>
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-600 dark:text-slate-300">{describeTrigger(rule)}</td>
                     <td className="px-4 py-3 text-sm text-gray-600 dark:text-slate-300">{describeAction(rule)}</td>

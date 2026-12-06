@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Wifi, MoreVertical, LogOut, ChevronDown, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import ConfirmDialog from "../components/ConfirmDialog";
+import { AppLink, stripBase, useBasePath } from "./BasePath";
 import { isNavGroup, type NavGroup, type NavSection, type ShellAccount } from "./types";
 
 function matches(pathname: string, href: string) {
@@ -44,7 +44,10 @@ type SidebarProps = {
 };
 
 export default function Sidebar({ sections, badges = {}, brandName, collapsed, onToggleCollapsed, account, onLogout }: SidebarProps) {
-  const pathname = usePathname();
+  // Nav khai báo href theo cổng ("/devices"); pathname thật có tiền tố cổng ("/admin/devices") → bỏ tiền tố trước khi so khớp,
+  // còn AppLink tự thêm tiền tố khi render href.
+  const base = useBasePath();
+  const pathname = stripBase(base, usePathname());
   const activeHref = findActiveHref(sections, pathname);
 
   const [menuOpen, setMenuOpen]       = useState(false);
@@ -125,13 +128,13 @@ export default function Sidebar({ sections, badges = {}, brandName, collapsed, o
                               const childActive = child.href === activeHref;
                               return (
                                 <li key={child.href}>
-                                  <Link
+                                  <AppLink
                                     href={child.href}
                                     className={`block rounded px-2.5 py-1.5 text-xs font-medium transition-colors
                                       ${childActive ? "bg-brand-soft text-brand" : "text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800 hover:text-gray-800 dark:hover:text-slate-200"}`}
                                   >
                                     {child.label}
-                                  </Link>
+                                  </AppLink>
                                 </li>
                               );
                             })}
@@ -145,7 +148,7 @@ export default function Sidebar({ sections, badges = {}, brandName, collapsed, o
                   const badgeValue = item.badgeKey ? badges[item.badgeKey] ?? 0 : 0;
                   return (
                     <li key={item.href}>
-                      <Link
+                      <AppLink
                         href={item.href}
                         title={collapsed ? item.label : undefined}
                         className={`flex items-center gap-2.5 rounded px-3 py-2 text-sm font-medium transition-colors
@@ -161,7 +164,7 @@ export default function Sidebar({ sections, badges = {}, brandName, collapsed, o
                             {badgeValue}
                           </span>
                         )}
-                      </Link>
+                      </AppLink>
                     </li>
                   );
                 })}

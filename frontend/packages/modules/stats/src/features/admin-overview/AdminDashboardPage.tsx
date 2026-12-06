@@ -1,9 +1,8 @@
 "use client";
 
 import { logCategoryLabel, ACTIVATION_METHOD_LABELS, ACTIVATION_REASON_LABELS } from "@shh/api-client/dashboard";
-import Link from "next/link";
 import { UserCircle, Home, Server, Cpu, AlertTriangle, Activity, CirclePlus } from "lucide-react";
-import { StatsCard, StatusBadge, SeverityBadge, Panel, PanelEmpty, LoadErrorBar, BTN_PRIMARY } from "@shh/ui";
+import { StatsCard, StatusBadge, SeverityBadge, Panel, PanelEmpty, LoadErrorBar, BTN_PRIMARY, AppLink } from "@shh/ui";
 import { useAuth } from "@shh/auth";
 import { formatDateTime, formatRelative } from "@shh/utils";
 import { useAdminDashboard } from "../../api/useAdminDashboard";
@@ -39,9 +38,9 @@ export default function AdminDashboardPage() {
             Tổng quan nền tảng — khách hàng, Smart Home, gateway và thiết bị thật, cảnh báo gần đây.
           </p>
         </div>
-        <Link href="/gateways/register" className={BTN_PRIMARY}>
+        <AppLink href="/gateways/register" className={BTN_PRIMARY}>
           <CirclePlus className="h-3.5 w-3.5" /> Đăng ký Gateway
-        </Link>
+        </AppLink>
       </div>
 
       {!!error && <LoadErrorBar error={error} onRetry={() => void refresh()} />}
@@ -74,7 +73,7 @@ export default function AdminDashboardPage() {
         {/* Smart Home theo trạng thái (FR-11.1) */}
         <Panel
           title="Smart Home theo trạng thái"
-          action={<Link href="/smart-homes" className="text-xs font-medium text-brand hover:brightness-90">Xem danh sách</Link>}
+          action={<AppLink href="/smart-homes" className="text-xs font-medium text-brand hover:brightness-90">Xem danh sách</AppLink>}
         >
           <div className="space-y-3 p-4">
             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-slate-700" role="img"
@@ -98,7 +97,7 @@ export default function AdminDashboardPage() {
         <Panel
           title="Kích hoạt gần đây"
           subtitle="Lượt quét QR / nhập mã / Operator gán."
-          action={<Link href="/logs/provision" className="text-xs font-medium text-brand hover:brightness-90">Provision Log</Link>}
+          action={<AppLink href="/logs/provision" className="text-xs font-medium text-brand hover:brightness-90">Provision Log</AppLink>}
         >
           {(stats?.recent_activations ?? []).length === 0 ? (
             <PanelEmpty>Chưa có lượt kích hoạt nào.</PanelEmpty>
@@ -109,7 +108,7 @@ export default function AdminDashboardPage() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-gray-900 dark:text-slate-100">
                       {a.home_id && a.home_name ? (
-                        <Link href={`/smart-homes/${a.home_id}`} className="hover:text-brand">{a.home_name}</Link>
+                        <AppLink href={`/smart-homes/${a.home_id}`} className="hover:text-brand">{a.home_name}</AppLink>
                       ) : "Mã không gắn với nhà nào"}
                     </p>
                     <p className="truncate text-xs text-gray-500 dark:text-slate-400">
@@ -131,7 +130,7 @@ export default function AdminDashboardPage() {
         <Panel
           title="Lỗi nghiêm trọng gần đây"
           className="xl:col-span-2"
-          action={<Link href="/logs/error" className="text-xs font-medium text-brand hover:brightness-90">Xem tất cả</Link>}
+          action={<AppLink href="/logs/error" className="text-xs font-medium text-brand hover:brightness-90">Xem tất cả</AppLink>}
         >
           {(stats?.top_errors ?? []).length === 0 ? (
             <PanelEmpty>Không có lỗi nào gần đây.</PanelEmpty>
@@ -156,7 +155,7 @@ export default function AdminDashboardPage() {
         <Panel
           title="Hoạt động gần đây"
           className="xl:col-span-2"
-          action={<Link href="/logs/activity" className="text-xs font-medium text-brand hover:brightness-90">User Activity Log</Link>}
+          action={<AppLink href="/logs/activity" className="text-xs font-medium text-brand hover:brightness-90">User Activity Log</AppLink>}
         >
           {(stats?.recent_activity ?? []).length === 0 ? (
             <PanelEmpty>Chưa có hoạt động nào.</PanelEmpty>

@@ -1,12 +1,12 @@
 "use client";
 
 import { FormEvent, Suspense, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { AppLink } from "@shh/ui";
 import { User, Lock, Mail } from "lucide-react";
 import { useAuth } from "../../api/useAuth";
 import { DEMO_ACCOUNT_HINTS } from "../../model/demoAccounts";
-import { loginErrorMessage } from "../../model/errors";
+import { loginErrorMessage, wrongPortalTarget } from "../../model/errors";
 import { parseSessionEndReason, REAUTH_PARAM, type SessionEndReason } from "../../model/session";
 import { PORTAL_LABELS } from "../../model/types";
 import AuthSplitLayout, { AuthError, AuthField } from "../../ui/AuthSplitLayout";
@@ -37,16 +37,19 @@ function ReauthNotice() {
 }
 
 export default function LoginPage() {
-  const { login, portal } = useAuth();
+  const { login, portal, loginPaths } = useAuth();
   const isCustomerPortal = portal.role === "user";
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  // Đăng nhập nhầm cổng: kèm liên kết (tải lại trang) sang trang đăng nhập đúng cổng của tài khoản.
+  const [wrongPortal, setWrongPortal] = useState<{ loginPath: string; label: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
+    setWrongPortal(null);
 
     if (!identifier.trim() || !password) {
       setError(isCustomerPortal ? "Vui lòng nhập email và mật khẩu." : "Vui lòng nhập tên đăng nhập và mật khẩu.");
@@ -59,6 +62,7 @@ export default function LoginPage() {
       // Khi thành công, AuthProvider.login() chuyển về trang chủ của app.
     } catch (err) {
       setError(loginErrorMessage(err, portal.role));
+      setWrongPortal(wrongPortalTarget(err, loginPaths));
       setIsSubmitting(false);
     }
   };
@@ -99,6 +103,14 @@ export default function LoginPage() {
         />
 
         <AuthError message={error} />
+        {error && wrongPortal && (
+          // Thẻ <a> thường (không dùng AppLink): chuyển cổng là tải lại trang đầy đủ.
+          <p className="text-center text-sm">
+            <a href={wrongPortal.loginPath} className="font-semibold text-blue-600 hover:text-blue-700">
+              Đến trang đăng nhập của {wrongPortal.label}
+            </a>
+          </p>
+        )}
 
         <div className="pt-5">
           <button
@@ -111,16 +123,16 @@ export default function LoginPage() {
         </div>
       </form>
 
-      <Link href="/forgot-password" className="mt-4 text-center text-xs font-medium text-[#888888] hover:text-blue-600">
+      <AppLink href="/forgot-password" className="mt-4 text-center text-xs font-medium text-[#888888] hover:text-blue-600">
         Quên mật khẩu?
-      </Link>
+      </AppLink>
 
       {isCustomerPortal && (
         <p className="mt-3 text-center text-xs text-[#888888]">
           Chưa có tài khoản?{" "}
-          <Link href="/register" className="font-semibold text-blue-600 hover:text-blue-700">
+          <AppLink href="/register" className="font-semibold text-blue-600 hover:text-blue-700">
             Đăng ký
-          </Link>
+          </AppLink>
         </p>
       )}
 

@@ -1,4 +1,4 @@
-# Image dev dùng chung cho 3 app — chọn app bằng build arg APP (admin|operator|user).
+# Image dev của app web (apps/web — gộp 3 cổng khách / Admin / Operator); build arg APP chọn thư mục trong apps/ (mặc định web).
 # Source được bind-mount vào /app, node_modules nằm trong anonymous volume: đổi phụ thuộc (thêm
 # package/module) thì chạy `docker compose up --build --renew-anon-volumes` (make dev) để volume
 # lấy node_modules mới từ image thay vì giữ bản cũ.
@@ -16,7 +16,7 @@ FROM node:20-alpine
 WORKDIR /app
 COPY --from=manifests /out ./
 RUN npm install
-ARG APP=admin
+ARG APP=web
 ENV APP=${APP} NEXT_TELEMETRY_DISABLED=1
 EXPOSE 3000
 CMD ["sh", "-c", "npx next dev \"apps/$APP\" -H 0.0.0.0 -p 3000"]

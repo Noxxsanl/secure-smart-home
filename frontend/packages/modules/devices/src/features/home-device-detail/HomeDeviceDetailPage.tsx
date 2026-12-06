@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Ban, Thermometer, WifiOff } from "lucide-react";
-import { Skeleton, StatusBadge, Switch, InlineEdit, ErrorPanel } from "@shh/ui";
+import { Skeleton, StatusBadge, Switch, InlineEdit, ErrorPanel, AppLink } from "@shh/ui";
 import { FetchError } from "@shh/api-client";
 import { relativeTime, lastSeenText, parseRouteId, formatTemperature } from "@shh/utils";
 import { useRevalidate, deviceKey, overviewKey, roomsPrefix, portalErrorMessage } from "@shh/api-client/portal";
@@ -19,12 +18,12 @@ import { APPLIANCE_TEXT, applianceKind, isAirConditioner } from "../../model/app
 const NOT_FOUND = new FetchError(404, { error: "NOT_FOUND" });
 
 const BackLink = () => (
-  <Link
+  <AppLink
     href="/devices"
     className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"
   >
     <ArrowLeft className="h-4 w-4" /> Tất cả thiết bị
-  </Link>
+  </AppLink>
 );
 
 type HomeDeviceDetailPageProps = {

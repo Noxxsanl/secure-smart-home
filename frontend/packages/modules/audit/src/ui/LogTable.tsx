@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { ChevronDown, ChevronRight, FileSearch } from "lucide-react";
-import { SeverityBadge, EmptyState, MUTED_DASH, TABLE_HEAD_ROW, TH } from "@shh/ui";
+import { SeverityBadge, EmptyState, MUTED_DASH, TABLE_HEAD_ROW, TH, AppLink } from "@shh/ui";
 import { formatDateTimeSeconds } from "@shh/utils";
 import type { LogEntry } from "@shh/api-client/dashboard";
 
@@ -110,7 +109,7 @@ export default function LogTable({
                 <td className="px-4 py-2.5"><SeverityBadge severity={log.severity} /></td>
                 <td className="px-4 py-2.5 text-xs text-gray-700 dark:text-slate-300">
                   {log.home_id && log.home_name ? (
-                    <Link href={`/smart-homes/${log.home_id}`} className="font-medium hover:text-brand">{log.home_name}</Link>
+                    <AppLink href={`/smart-homes/${log.home_id}`} className="font-medium hover:text-brand">{log.home_name}</AppLink>
                   ) : log.home_name ? (
                     log.home_name
                   ) : null}

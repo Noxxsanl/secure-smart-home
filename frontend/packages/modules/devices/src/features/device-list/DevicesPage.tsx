@@ -2,12 +2,11 @@
 
 import { CATEGORY_LABELS, useHomeOptions } from "@shh/api-client/dashboard";
 import { useState } from "react";
-import Link from "next/link";
 import { Cpu, Lock, Unlock, Power, Trash2, RefreshCw, Eye, Search, FlaskConical } from "lucide-react";
 import { useDeviceList } from "../../api/useDeviceList";
 import { usePermissions } from "@shh/auth";
 import {
-  OnlineIndicator, ConfirmModal, LoadErrorBar, StatusBadge, EmptyState, useToast, BTN_SM, BTN_SM_DANGER, BTN_SM_SUCCESS, BTN_SM_WARNING, CARD, COUNT_PILL, MUTED_DASH, SEARCH_INPUT, SEGMENTED, SELECT_SM, TABLE_HEAD_ROW, TH, TOOLBAR, TR, segmentButton,
+  OnlineIndicator, ConfirmModal, LoadErrorBar, StatusBadge, EmptyState, useToast, BTN_SM, BTN_SM_DANGER, BTN_SM_SUCCESS, BTN_SM_WARNING, CARD, COUNT_PILL, MUTED_DASH, SEARCH_INPUT, SEGMENTED, SELECT_SM, TABLE_HEAD_ROW, TH, TOOLBAR, TR, segmentButton, AppLink,
 } from "@shh/ui";
 import { deleteDevice, revalidateDeviceData, updateDeviceStatus } from "../../api/devices.api";
 import { useDebouncedValue, formatRelative } from "@shh/utils";
@@ -206,7 +205,7 @@ export default function DevicesPage() {
                       </td>
                       <td className="px-4 py-3 text-sm">
                         {device.home_id && device.home_name ? (
-                          <Link href={`/smart-homes/${device.home_id}`} className="text-brand hover:brightness-90">{device.home_name}</Link>
+                          <AppLink href={`/smart-homes/${device.home_id}`} className="text-brand hover:brightness-90">{device.home_name}</AppLink>
                         ) : <span className="text-gray-400 dark:text-slate-500">Chưa gán nhà</span>}
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-500 dark:text-slate-400">{device.room_name ?? <span className={MUTED_DASH}>—</span>}</td>
@@ -218,9 +217,9 @@ export default function DevicesPage() {
                       <td className="px-4 py-3 text-sm text-gray-400 dark:text-slate-500">{formatRelative(device.last_seen)}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          <Link href={detailHref} className={BTN_SM}>
+                          <AppLink href={detailHref} className={BTN_SM}>
                             <Eye className="h-3 w-3" /> Chi tiết
-                          </Link>
+                          </AppLink>
 
                           {canUpdateDeviceStatus && (
                             device.status === "inactive" ? (

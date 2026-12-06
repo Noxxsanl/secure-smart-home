@@ -55,7 +55,7 @@
 
 **Bề mặt hệ thống.** Node ESP32-S3 —ESP-NOW (CCMP, khoá LMK riêng từng cặp)→ Gateway ESP32-S3 —MQTT/TLS 8883 (mTLS, ACL
 theo CN)→ Mosquitto → Backend Express (4 chứng chỉ client tách quyền). ESP32-CAM —HTTP trong Local AP WPA2 của Gateway→
-Gateway —HTTPS/WSS 443→ nginx → Backend. Web (3 app Next.js) và app Flutter —HTTPS 443→ nginx → Backend → PostgreSQL
+Gateway —HTTPS/WSS 443→ nginx → Backend. Web (1 app Next.js, 3 cổng; nginx tách host) và app Flutter —HTTPS 443→ nginx → Backend → PostgreSQL
 (127.0.0.1:5433, role không superuser). Trợ lý AI (FastAPI) gọi backend qua `/api/service` (nginx chặn từ ngoài) bằng Bearer
 dịch vụ **và** credential của chính người dùng.
 
@@ -146,7 +146,8 @@ RBAC 2 tầng ([Kiến trúc sản phẩm](SMART_HOME_PRODUCT_ARCHITECTURE.md), 
 | Giới hạn thân | JSON 10 kb (riêng `/api/service/agent` 32 kb); upload firmware 4 MB, kiểm ADMIN **trước** khi đọc thân; nginx `/api/device/` 512 KB, `/api/agent/` 2 MB | Chống DoS bằng payload |
 | SQL injection | Mọi câu SQL dùng placeholder `?` (helper đổi sang `$n`, `infrastructure/database/db.ts`); chỗ nội suy chỉ là hằng hoặc số đã kẹp (`LIMIT`/`OFFSET` qua helper) | Pattern `LIMIT ${limit}` của Prototype đã bỏ |
 | Kiểm đầu vào | Hàm kiểm tay ở controller (`requireString`, kiểu/độ dài/miền giá trị) — không dùng thư viện schema | Đủ; thư viện schema là tuỳ chọn |
-| CORS | Chỉ origin trong `FRONTEND_URL` (danh sách), `credentials: true`, không `*` | Web gọi cùng origin qua nginx/rewrite |
+| CORS | Chỉ origin trong `FRONTEND_URL` (danh sách; dev mặc định `https://localhost,http://localhost:3000`), `credentials: true`, không `*` | Web gọi cùng origin qua nginx/rewrite |
+| Cô lập origin console ↔ khách | Web là 1 app Next.js, nhưng nginx **tách host**: `localhost` (cổng khách) · `admin.localhost` (chỉ `/admin/*`) · `operator.localhost` (chỉ `/operator/*`); gõ nhầm host → 302 sang host đúng. Cookie `sh_admin`/`sh_operator`/`sh_user` đều host-only (không `Domain`) nên phiên console không bao giờ đi kèm request từ origin cổng khách → XSS ở cổng khách không lấy được/không dùng được phiên console (localStorage cũng theo origin). Backend dùng chung 1 danh sách CORS `FRONTEND_URL` (có origin cổng khách, `credentials: true`) nên ở host `admin.`/`operator.` nginx **ẩn** `Access-Control-Allow-Origin`/`Access-Control-Allow-Credentials` và trả **403** cho `/api/` khi `Origin` có mà khác chính host đó (kể cả preflight; không có `Origin` — GET cùng origin — thì qua), để trang cổng khách không `fetch` chéo sang API console được (với tên miền thật `<domain>`/`admin.<domain>` là same-site nên `SameSite=Strict` không chặn). Chặn thêm theo **đường dẫn API**: host khách trả **404** cho `/api/dashboard/**` (không phân biệt hoa/thường), host console trả 404 cho `/api/portal|mobile|device/**` — nên XSS ở cổng khách dù chung `localhost` với cookie console không `Secure` (dev) cũng không gọi được `/api/dashboard` qua `https://localhost` | Dev chạy thẳng `next dev` `:3000` thì 3 cổng chung một origin `localhost` (chỉ dùng cho phát triển; cookie console đăng nhập qua `:3000` cũng đi kèm request tới `https://localhost`, nginx chỉ chặn được phần `/api/dashboard`); production nên bật thêm CSP (V-08) |
 | CSRF | Cookie `SameSite=Strict` **và** header `X-Portal` bắt buộc trên POST/PUT/PATCH/DELETE kênh cookie (thiếu/sai → `403 CSRF_CHECK_FAILED`); WebSocket dùng cookie kiểm `Origin` trước upgrade | Hai lớp |
 | Header bảo mật | `helmet()` cho `/api/**` | Trang Next không có CSP/X-Frame-Options, nginx ẩn HSTS (V-08) |
 | Lỗi trả về | Lỗi biết trước → `{error, detail}`; lỗi bất ngờ → `500 {"error":"INTERNAL_ERROR"}` + audit `UNHANDLED_ERROR`; stack chỉ in ở dev | Không lộ SQL/stack |
@@ -196,7 +197,7 @@ URL mặc định `http://10.0.2.2:5000` (dev), build release chưa từ chối 
   "Đăng ký Gateway" nhận secret từ CSV NVS do người vận hành nhập, response không bao giờ chứa secret.
 - Phiên nằm trong cookie `HttpOnly` (không token trong `localStorage`), không `dangerouslySetInnerHTML`; `proxy.ts` chỉ kiểm cookie
   **tồn tại** để điều hướng — backend mới là nơi xác thực.
-- Còn thiếu: CSP, `X-Frame-Options`, HSTS cho trang web; console admin là `default_server` của nginx (V-08).
+- Còn thiếu: CSP, `X-Frame-Options`, HSTS cho trang web; host cổng khách là `default_server` của nginx (cả IP LAN, Mobile/thiết bị cần) và console tách host riêng (V-08).
 
 ### 1.9. Logging / Secret Management / Key Management
 
@@ -247,8 +248,8 @@ chưa đổi từ đó). Tất cả còn **mở**.
 | V-04 | Medium | Log Center + danh sách gateway không lọc theo grant (lộ tên nhà, SSID, IP) | `audit/features/list-logs/`, `devices/features/list-gateways/` | Lọc `home_id` theo grant, che trường khách (P1) |
 | V-05 | Medium | Audit log xoá được (admin + legacy), role app sở hữu DB | `audit/features/delete-logs/`, `00_init.sh` | Bỏ API xoá, role app chỉ `INSERT/SELECT` trên `audit_log` (P1) |
 | V-06 | Medium | OTA chưa có; chữ ký lệnh OTA chỉ phủ `job_id:version:ts` | `control/features/publish-ota-command/`, `gw_app.c` | Ký toàn manifest + ECDSA code-signing + chống hạ cấp (P2) |
-| V-07 | Medium | Compose dev publish 5000/3001–3003 HTTP mọi interface, cookie không `Secure` ở dev | `compose.yaml` | Bind `127.0.0.1:`; demo qua nginx HTTPS (P0) |
-| V-08 | Low | Không CSP/X-Frame-Options/HSTS cho web; admin là `default_server` | `infra/nginx/nginx.conf`, `apps/*/next.config.ts` | Header ở nginx, `default_server` trả 444 (P2) |
+| V-07 | Medium | Compose dev publish 5000/3000 HTTP mọi interface, cookie không `Secure` ở dev | `compose.yaml` | Bind `127.0.0.1:`; demo qua nginx HTTPS (P0) |
+| V-08 | Low | Không CSP/X-Frame-Options/HSTS cho web; host cổng khách là `default_server` (phục vụ cả IP) | `infra/nginx/nginx.conf`, `apps/web/next.config.ts` | Header ở nginx; tên lạ trả 444 khi có tên miền (P2) |
 | V-09 | Medium (chưa xác minh) | ESP-NOW: PMK mặc định, Node chỉ nhớ 8 seq | `node_link.c`, `gw_espnow.c` | Bộ đếm đơn điệu trong khung lệnh, PMK riêng (P2) |
 | V-10 | Low | Camera ↔ Gateway HTTP trong Local AP; `cam-up` không phủ hash ảnh | `cam_snapshot.c`, `gw_local_http.c` | Thêm `sha256(jpeg)` vào `cam-up` (P2) |
 | V-11 | Low | Thu hồi cert cần restart broker; `--force` không thu hồi cert cũ; khoá DB không thu hồi cert | `mosquitto.conf`, `gen_mqtt_client.sh` | `--force` tự revoke, reload CRL bằng SIGHUP, bắt buộc `CA_KEY_PASS` (P1) |
@@ -629,7 +630,7 @@ Ký hiệu: ⚠️ = được nhưng có giới hạn ghi kèm. Nhà bị tạm 
 
 | Hạng mục | Hiện trạng | Đích / còn thiếu |
 |---|---|---|
-| **HTTPS** | nginx chỉ HTTPS: 80 → 301, 443 TLS 1.2/1.3 với `web.crt` (CA nội bộ) cho web, mobile, thiết bị (`/api/device/**`, WSS camera) | Dev publish 5000/3001–3003 HTTP (V-07); Let's Encrypt khi có tên miền ([Deploy VPS](guides/DEPLOY_VPS.md)) |
+| **HTTPS** | nginx chỉ HTTPS: 80 → 301, 443 TLS 1.2/1.3 với `web.crt` (CA nội bộ) cho web, mobile, thiết bị (`/api/device/**`, WSS camera) | Dev publish 5000/3000 HTTP (V-07); Let's Encrypt khi có tên miền ([Deploy VPS](guides/DEPLOY_VPS.md)) |
 | **JWT** | HS256 ghim thuật toán, `typ` theo kênh (`dashboard`/`portal`/`access`), `tv`, `exp`; `JWT_SECRET` ≥ 32 ký tự bắt buộc, access mobile ký khoá riêng `MOBILE_JWT_SECRET` (hoặc dẫn xuất) | Xoay vòng secret có grace period |
 | **Rate limit** | Nhiều tầng trong RAM (§1.4); đăng nhập theo cả IP và định danh; endpoint thiết bị đếm riêng lần bị từ chối | Redis khi chạy nhiều instance |
 | **Input validation** | Kiểm tay ở controller; thân JSON 10 kb | Thư viện schema (tuỳ chọn) |
@@ -669,14 +670,14 @@ hoặc mobile `WSS /api/mobile/cameras/:id/live` (khung `auth` đầu tiên mang
 
 ### 9.2. Trợ lý AI (giọng nói/chữ) — mô hình đe doạ
 
-Luồng: web (`user.localhost/api/agent/*`, cookie `sh_user` + `X-Portal: user`) hoặc mobile (`https://<IP>/api/agent/*`, nginx
-chỉ chuyển khi có `Authorization: Bearer`, bỏ Cookie; không Bearer → 404) → agent Python (STT + LLM, `agent/`) —
+Luồng: web khách (host khách `https://localhost/api/agent/*`, không Bearer → nginx chỉ chuyển cookie `sh_user` — lọc bỏ cookie khác —, kèm `X-Portal: user`; không có cookie → agent trả 401 `NO_TOKEN`, nginx không chặn 404) hoặc
+mobile (`https://<IP>/api/agent/*`, có `Authorization: Bearer` → nginx bỏ Cookie; `admin.localhost`/`operator.localhost` → 404) → agent Python (STT + LLM, `agent/`) —
 `/api/service/agent/**` → Backend. Hợp đồng và luật: [API](API_DESIGN.md) §5.1 "Trợ lý AI"; tổng quan: [AI Agent](AI_AGENT.md).
 Đã chạy với OpenAI thật (2026-11-17); chưa red-team có hệ thống.
 
 | Mối đe doạ | Kiểm soát |
 |---|---|
-| Agent giữ credential người dùng (chuyển tiếp) — agent bị chiếm = lộ phiên | Chỉ chuyển **đúng** cookie `sh_user` hoặc Bearer, giữ bằng `SecretStr`, không log, không đưa vào thông điệp lỗi, không lưu. Agent không publish cổng ở prod; đường vào duy nhất là nginx: `user.localhost/api/agent/` cho web, server mặc định (IP) chỉ chuyển khi có Bearer cho mobile, `operator.localhost` trả 404 |
+| Agent giữ credential người dùng (chuyển tiếp) — agent bị chiếm = lộ phiên | Chỉ chuyển **đúng** cookie `sh_user` hoặc Bearer, giữ bằng `SecretStr`, không log, không đưa vào thông điệp lỗi, không lưu. Agent không publish cổng ở prod; đường vào duy nhất là nginx, chỉ ở host khách (`localhost`/`user.localhost`/IP): request có Bearer (mobile) bị bỏ Cookie, request không Bearer (web khách) chỉ được chuyển cookie `sh_user` (nginx lọc cookie khác bằng `map $agent_user_cookie`) và agent kiểm `X-Portal: user` cho POST; `admin.localhost`/`operator.localhost` trả 404; 30 req/phút/IP |
 | Kênh service bị lạm dụng để hành động thay người khác | **Xác thực 2 lớp:** Bearer `SERVICE_API_TOKEN` **và** credential người dùng (`requireActingUser`, chỉ USER). Quyền thật là của người dùng: `requireDeviceAccess(control_device)` từng bước; nhà không thuộc quyền → 404; kênh `web`/`mobile` lấy từ phiên, không từ body |
 | Prompt injection (tên thiết bị/phòng chứa "lệnh", câu nói cố ép LLM) | LLM **không có công cụ thực thi** — chỉ `ask_clarification`/`propose_plan` (strict schema). Tên là dữ liệu JSON, prompt dặn bỏ qua "lệnh" trong dữ liệu. Danh mục hành động cố định (đèn/quạt/điều hoà: `turn_on/off`, `set_temp`), không có khoá cửa; nhãn hành động do backend sinh |
 | LLM "bịa" hoặc làm sai rồi tự chạy | Một bước chỉ chạy ngay/tự hẹn giờ khi là **lệnh rõ** — đủ **R1–R5 và C1–C5** kiểm tất định từ câu gốc (`agent/domain/explicit-step.ts`, `step-rules.ts`; chi tiết [API](API_DESIGN.md) §5.1): **R1** không phải câu điều kiện; **R2** không phải câu hỏi/kể lại; **R3** không phủ định/quá khứ/ý định trong 3 token trước động từ; **R4** bước chạy ngay không kèm giờ/dấu hiệu hoãn, dấu hiệu lặp ("mỗi ngày…") buộc xác nhận; **R5** bước hẹn giờ có biểu thức giờ khớp giá trị ("8h" trần là mơ hồ); **C1** `evidence_span` là cụm nguyên vẹn của câu sau chuẩn hoá; **C2** có từ chỉ đúng loại tải; **C3** động từ đúng hướng (đặt nhiệt độ phải có đúng số đó); **C5** đúng **một** thiết bị. Không đủ → chờ xác nhận. Lệnh rõ ghi `scheduled_actions` (`origin = ai_agent`) + `device_commands` + `user_behavior_logs` + audit `AGENT_REQUEST_CREATED`; lịch huỷ được tới lúc chạy, trần 50 lịch/nhà. Bước chờ xác nhận gắn `request_hash`, hết hạn 5 phút, chỉ người tạo xác nhận (khác → 404), `UPDATE … WHERE status='pending'` chống xác nhận 2 lần (bất biến 8) |
@@ -867,7 +868,7 @@ một lần), sự kiện camera (chống lặp 60 s), ảnh lên server (trùng
 
 **Kịch bản:** kẻ trên cùng LAN/kiểm soát router chặn và sửa lưu lượng Gateway ↔ Server hoặc người dùng ↔ Server.
 **Hiện trạng:** **thấp** — MQTT mTLS (gateway kiểm CA + hostname), HTTPS/WSS với CA nội bộ, không tắt kiểm chứng ở bất kỳ tầng
-nào (bất biến 3); chữ ký HMAC vẫn chặn sửa nội dung ngay cả khi TLS bị phá. **Còn lại:** dev publish cổng HTTP 5000/3001–3003
+nào (bất biến 3); chữ ký HMAC vẫn chặn sửa nội dung ngay cả khi TLS bị phá. **Còn lại:** dev publish cổng HTTP 5000/3000
 (V-07); không HSTS nên lần truy cập đầu có thể bị SSL-strip (V-08); chặng Camera ↔ Gateway chỉ WPA2 (V-10).
 
 ### 16.5. MQTT Sniffing
@@ -1012,7 +1013,7 @@ sequenceDiagram
 | Ưu tiên | Việc | Tiêu chí xác nhận |
 |---|---|---|
 | **P0** (trước bảo vệ) | Chỉ mount route legacy khi `LEGACY_ROUTES=true` ngoài production (V-01; `attack_demo*.sh` đã chuyển sang route V2 — 2026-11-28) | `curl -k https://localhost/api/devices` → 404 (= `attack_demo_extended.sh` S9g PASS); Operator không grant gọi route V2 → 403 (S9f) |
-| **P0** | Bind `127.0.0.1:` cho 5000/3001–3003 trong `compose.yaml` (V-07) | Từ máy khác `http://<IP>:5000` không kết nối được; `https://<IP>` vẫn chạy |
+| **P0** | Bind `127.0.0.1:` cho 5000/3000 trong `compose.yaml` (V-07) | Từ máy khác `http://<IP>:5000` không kết nối được; `https://<IP>` vẫn chạy |
 | **P0** | Chạy `check_mqtt_tls.sh`, `check_mqtt_acl.sh`, `attack_demo.sh`, `attack_demo_extended.sh` trên stack + phần cứng, lưu output (che secret) vào `tests/security/results/` | File kết quả có PASS/FAIL, ngày giờ, commit |
 | **P1** | Log Center + danh sách gateway lọc theo grant (V-04); grant tự cấp cần duyệt + báo OWNER, Operator không đặt lại secret thiết bị active (V-03) | Operator không grant không thấy dữ liệu nhà khách |
 | **P1** | Audit append-only + tách role owner/app (V-05) | `DELETE FROM audit_log` bằng role app → permission denied |

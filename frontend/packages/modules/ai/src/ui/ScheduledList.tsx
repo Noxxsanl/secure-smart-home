@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { CalendarClock, Loader2, X } from "lucide-react";
 import type { Schedule } from "@shh/api-client/portal";
 import { formatRunAt } from "../model/scheduleView";
+import { AppLink } from "@shh/ui";
 
 type ScheduledListProps = {
   schedules: Schedule[];
@@ -56,9 +56,9 @@ export default function ScheduledList({ schedules, timezone, nowMs, cancellingId
         })}
       </ul>
       <div className="border-t border-gray-100 px-3 py-2 text-xs dark:border-slate-700">
-        <Link href="/schedules" onClick={onNavigate} className="font-semibold text-brand hover:underline">
+        <AppLink href="/schedules" onClick={onNavigate} className="font-semibold text-brand hover:underline">
           Xem lịch hẹn
-        </Link>
+        </AppLink>
       </div>
     </section>
   );
