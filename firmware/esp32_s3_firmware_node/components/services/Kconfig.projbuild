@@ -20,6 +20,25 @@ menu "Node S3: services"
         help
             IOT_NODE_NETWORK §5.1: mất ack liên tiếp 3 lần thì quét lại kênh 1-13.
 
+    config NODE_WIFI_TX_POWER_DBM
+        int "Công suất phát tối đa (dBm)"
+        range 2 20
+        default 11
+        help
+            20 = mặc định ESP-IDF. Trên mạch Node thật (2026-12-07), phát 20 dBm làm khung ESP-NOW dài bị méo:
+            Gateway vẫn đo -28 dBm nhưng ~70% gói telemetry/ack mất (Node log "telemetry not sent: ESP_FAIL",
+            "lost gateway after 3 failed sends"), gói PING ngắn vẫn qua. Hạ còn 11 dBm: 10/10 gói qua. Node đặt
+            cùng nhà với Gateway thì 11 dBm vẫn dư biên; chỉ tăng lại khi đặt xa và đã sửa nguồn 3V3 (tụ lớn sát
+            module, nguồn 5 V ≥ 2 A).
+
+    config NODE_CMD_ACK_RETRIES
+        int "Số lần gửi lại ack của lệnh khi Gateway chưa nhận"
+        range 0 10
+        default 4
+        help
+            Mỗi lần cách nhau 150 ms; tổng thời gian phải nằm trong thời gian Gateway chờ CMD_ACK (3 s).
+            Gateway nhận trùng ack chỉ ghi cảnh báo "no pending command", không thực thi lại.
+
     config NODE_CMD_REQUIRE_TS
         bool "Bắt buộc lệnh CMD có trường ts (chống phát lại)"
         default n

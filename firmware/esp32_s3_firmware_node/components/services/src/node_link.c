@@ -37,6 +37,7 @@ static const char *CMD_TAG = "node_cmd";
 #define PING_INTERVAL_US ((int64_t)CONFIG_NODE_PING_INTERVAL_S * 1000 * 1000)
 #define HEARTBEAT_INTERVAL_US ((int64_t)CONFIG_NODE_HEARTBEAT_INTERVAL_S * 1000 * 1000)
 #define LINK_TASK_STACK 6144   /* callback lệnh của tầng trên chạy trên stack này */
+#define ACK_RETRY_GAP_MS 150
 
 #define COMMAND_ID_MAX 64
 #define ACTION_MAX 32
@@ -234,16 +235,32 @@ esp_err_t node_link_send_cmd_ack(const char *command_id, bool ok, node_power_t p
     int64_t rx_us = e->rx_us;
     xSemaphoreGive(s_cmd_lock);
 
-    esp_err_t err = atomic_load(&s_online) ? send_ack_body(command_id, ok, power) : ESP_ERR_INVALID_STATE;
+    /* Gateway chỉ chờ CMD_ACK ~3 s và không hỏi lại: gửi lại vài lần nếu chưa có ack tầng MAC. Đang dò lại kênh
+     * (s_online = false) thì đợi lượt sau thay vì gửi nhầm kênh. */
+    esp_err_t err = ESP_ERR_INVALID_STATE;
+    int attempts = 0;
+    for (int i = 0; i <= CONFIG_NODE_CMD_ACK_RETRIES; i++) {
+        if (i > 0) {
+            vTaskDelay(pdMS_TO_TICKS(ACK_RETRY_GAP_MS));
+        }
+        if (!atomic_load(&s_online)) {
+            continue;
+        }
+        attempts++;
+        err = send_ack_body(command_id, ok, power);
+        if (err == ESP_OK || err == ESP_ERR_INVALID_SIZE || err == ESP_ERR_NO_MEM) {
+            break;
+        }
+    }
     const char *state = power == NODE_POWER_ON ? " power=ON" : power == NODE_POWER_OFF ? " power=OFF" : "";
     int ms = rx_us > 0 ? (int)((esp_timer_get_time() - rx_us) / 1000) : -1;
     if (err == ESP_OK) {
-        ESP_LOGI(CMD_TAG, "[3] ack %s%s -> gateway, %d ms after receive   (cmd %s)", ok ? "OK" : "ERROR", state, ms,
-                 command_id);
+        ESP_LOGI(CMD_TAG, "[3] ack %s%s -> gateway (try %d), %d ms after receive   (cmd %s)", ok ? "OK" : "ERROR",
+                 state, attempts, ms, command_id);
     } else {
         /* Gateway không nhận được ack: Server sẽ báo hết giờ dù Node đã làm xong. */
-        ESP_LOGW(CMD_TAG, "[3] ack %s%s NOT delivered to gateway (%s), %d ms after receive   (cmd %s)",
-                 ok ? "OK" : "ERROR", state, esp_err_to_name(err), ms, command_id);
+        ESP_LOGW(CMD_TAG, "[3] ack %s%s NOT delivered to gateway (%s, %d tries), %d ms after receive   (cmd %s)",
+                 ok ? "OK" : "ERROR", state, esp_err_to_name(err), attempts, ms, command_id);
     }
     return err;
 }
@@ -544,6 +561,16 @@ static esp_err_t wifi_radio_init(void)
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "esp_wifi_start failed");
     /* Không kết nối AP nào; tắt tiết kiệm năng lượng để không lỡ khung ESP-NOW. */
     esp_wifi_set_ps(WIFI_PS_NONE);
+#if CONFIG_NODE_WIFI_TX_POWER_DBM < 20
+    /* Đơn vị 0,25 dBm. Phát tối đa trên mạch Node thật làm khung dài bị méo (mất ~70% gói dù RSSI mạnh) —
+     * xem help NODE_WIFI_TX_POWER_DBM. */
+    err = esp_wifi_set_max_tx_power((int8_t)(CONFIG_NODE_WIFI_TX_POWER_DBM * 4));
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "set TX power %d dBm failed: %s", CONFIG_NODE_WIFI_TX_POWER_DBM, esp_err_to_name(err));
+    } else {
+        ESP_LOGI(TAG, "TX power limited to %d dBm", CONFIG_NODE_WIFI_TX_POWER_DBM);
+    }
+#endif
     return ESP_OK;
 }
 
